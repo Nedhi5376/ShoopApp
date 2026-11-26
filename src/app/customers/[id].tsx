@@ -1,0 +1,189 @@
+import { useLocalSearchParams } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { TransactionRow } from '@/components/cards/TransactionRow';
+import { AppButton } from '@/components/ui/AppButton';
+import { AppCard } from '@/components/ui/AppCard';
+import { AppInput } from '@/components/ui/AppInput';
+import { ChipSelector } from '@/components/ui/ChipSelector';
+import { ModalSheet } from '@/components/ui/ModalSheet';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { EmptyState } from '@/components/ui/StateViews';
+import { Colors, Spacing, Typography } from '@/constants/theme';
+import { usePrototypeStore } from '@/store/usePrototypeStore';
+import type { PaymentMethod } from '@/types/domain';
+import {
+  calculateCustomerDebt,
+  formatCurrency,
+  formatDateTime,
+} from '@/utils/format';
+
+type DirectMethod = Exclude<PaymentMethod, 'credit'>;
+
+export default function CustomerDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { t } = useTranslation();
+
+  const customer = usePrototypeStore((s) => s.customers.find((c) => c.id === id));
+  const sales = usePrototypeStore((s) => s.sales);
+  const payments = usePrototypeStore((s) => s.payments);
+  const currency = usePrototypeStore((s) => s.shop.currency);
+  const recordPayment = usePrototypeStore((s) => s.recordPayment);
+
+  const [payOpen, setPayOpen] = useState(false);
+  const [amountText, setAmountText] = useState('');
+  const [method, setMethod] = useState<DirectMethod>('cash');
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | undefined>();
+
+  const customerSales = useMemo(
+    () => sales.filter((s) => s.customerId === id),
+    [sales, id]
+  );
+  const customerPayments = useMemo(
+    () =>
+      payments.filter(
+        (p) => p.counterpartyType === 'customer' && p.counterpartyId === id
+      ),
+    [payments, id]
+  );
+  const debt = useMemo(
+    () => (id ? calculateCustomerDebt(id, sales, payments) : 0),
+    [id, sales, payments]
+  );
+
+  if (!customer) {
+    return (
+      <View style={styles.container}>
+        <ScreenHeader title={t('customers.details')} showBack />
+        <EmptyState title={t('customers.emptyTitle')} />
+      </View>
+    );
+  }
+
+  const handlePay = () => {
+    const amount = Number(amountText);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError(t('validation.positive'));
+      return;
+    }
+    recordPayment({
+      counterpartyType: 'customer',
+      counterpartyId: customer.id,
+      amount,
+      paymentMethod: method,
+      notes: notes.trim() || undefined,
+    });
+    setAmountText('');
+    setNotes('');
+    setError(undefined);
+    setPayOpen(false);
+  };
+
+  return (
+    <View style={styles.container}>
+      <ScreenHeader title={customer.name} subtitle={customer.phone} showBack />
+      <ScrollView contentContainerStyle={styles.content}>
+        <AppCard style={styles.balanceCard}>
+          <Text style={styles.balanceLabel}>{t('customers.outstandingDebt')}</Text>
+          <Text style={styles.balanceVal}>{formatCurrency(debt, currency)}</Text>
+          <AppButton
+            title={t('customers.recordPayment')}
+            onPress={() => {
+              setAmountText(debt > 0 ? String(debt) : '');
+              setPayOpen(true);
+            }}
+          />
+        </AppCard>
+
+        <Text style={styles.sectionTitle}>{t('customers.creditSales')}</Text>
+        {customerSales.length === 0 ? (
+          <AppCard>
+            <Text style={styles.muted}>{t('common.noData')}</Text>
+          </AppCard>
+        ) : (
+          customerSales.map((s) => {
+            const unpaid = s.totalAmount - s.paidAmount;
+            return (
+              <TransactionRow
+                key={s.id}
+                icon="receipt-outline"
+                title={s.invoiceNumber}
+                subtitle={formatDateTime(s.createdAt)}
+                amount={formatCurrency(s.totalAmount, currency)}
+                badgeLabel={
+                  unpaid > 0
+                    ? `${t('common.balance')}: ${formatCurrency(unpaid, currency)}`
+                    : t('common.paid')
+                }
+                badgeTone={unpaid > 0 ? 'warning' : 'success'}
+              />
+            );
+          })
+        )}
+
+        <Text style={styles.sectionTitle}>{t('customers.paymentHistory')}</Text>
+        {customerPayments.length === 0 ? (
+          <AppCard>
+            <Text style={styles.muted}>{t('common.noData')}</Text>
+          </AppCard>
+        ) : (
+          customerPayments.map((p) => (
+            <TransactionRow
+              key={p.id}
+              icon="cash-outline"
+              iconBg={Colors.successSoft}
+              iconColor={Colors.success}
+              title={t(`sales.${p.paymentMethod}`)}
+              subtitle={`${formatDateTime(p.paymentDate)}${p.notes ? ` • ${p.notes}` : ''}`}
+              amount={`-${formatCurrency(p.amount, currency)}`}
+              badgeLabel={t('common.paid')}
+              badgeTone="success"
+            />
+          ))
+        )}
+      </ScrollView>
+
+      <ModalSheet
+        visible={payOpen}
+        title={t('customers.recordPayment')}
+        onClose={() => setPayOpen(false)}>
+        <AppInput
+          label={t('customers.paymentAmount')}
+          value={amountText}
+          onChangeText={setAmountText}
+          keyboardType="numeric"
+          required
+          error={error}
+        />
+        <ChipSelector<DirectMethod>
+          selected={method}
+          onSelect={setMethod}
+          options={[
+            { value: 'cash', label: t('sales.cash') },
+            { value: 'mobile_money', label: t('sales.mobile_money') },
+            { value: 'bank_transfer', label: t('sales.bank_transfer') },
+          ]}
+        />
+        <AppInput
+          label={`${t('common.notes')} (${t('common.optional')})`}
+          value={notes}
+          onChangeText={setNotes}
+        />
+        <AppButton title={t('common.save')} onPress={handlePay} />
+      </ModalSheet>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
+  balanceCard: { gap: Spacing.md, alignItems: 'stretch' },
+  balanceLabel: { ...Typography.caption },
+  balanceVal: { ...Typography.h1, color: Colors.warning },
+  sectionTitle: { ...Typography.h3, marginTop: Spacing.sm },
+  muted: { ...Typography.caption, textAlign: 'center' },
+});

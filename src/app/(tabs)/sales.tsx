@@ -1,0 +1,561 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { TransactionRow } from '@/components/cards/TransactionRow';
+import { AppButton } from '@/components/ui/AppButton';
+import { AppCard } from '@/components/ui/AppCard';
+import { AppInput } from '@/components/ui/AppInput';
+import { Badge } from '@/components/ui/Badge';
+import { ChipSelector } from '@/components/ui/ChipSelector';
+import { ModalSheet } from '@/components/ui/ModalSheet';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { SearchBar } from '@/components/ui/SearchBar';
+import { EmptyState } from '@/components/ui/StateViews';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { usePrototypeStore } from '@/store/usePrototypeStore';
+import type { PaymentMethod, Product, Sale } from '@/types/domain';
+import { formatCurrency, formatDateTime, roundMoney } from '@/utils/format';
+
+interface CartLine {
+  product: Product;
+  quantity: number;
+}
+
+export default function SalesScreen() {
+  const { t } = useTranslation();
+
+  const currency = usePrototypeStore((s) => s.shop.currency);
+  const shopName = usePrototypeStore((s) => s.shop.name);
+  const products = usePrototypeStore((s) => s.products);
+  const customers = usePrototypeStore((s) => s.customers);
+  const sales = usePrototypeStore((s) => s.sales);
+  const recordSale = usePrototypeStore((s) => s.recordSale);
+
+  const [tab, setTab] = useState<'new' | 'history'>('new');
+  const [search, setSearch] = useState('');
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [discountText, setDiscountText] = useState('0');
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>('walkin');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [amountPaidText, setAmountPaidText] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | undefined>();
+  const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
+
+  const activeProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter(
+      (p) => p.isActive && (q.length === 0 || p.name.toLowerCase().includes(q))
+    );
+  }, [products, search]);
+
+  const subtotal = useMemo(
+    () => roundMoney(cart.reduce((sum, line) => sum + line.product.sellingPrice * line.quantity, 0)),
+    [cart]
+  );
+  const discount = Math.max(0, Number(discountText) || 0);
+  const totalAmount = Math.max(0, roundMoney(subtotal - discount));
+  const effectivePaid =
+    paymentMethod === 'credit'
+      ? Math.min(totalAmount, Math.max(0, Number(amountPaidText) || 0))
+      : amountPaidText.trim() === ''
+        ? totalAmount
+        : Math.min(totalAmount, Math.max(0, Number(amountPaidText) || 0));
+  const remainingDebt = Math.max(0, roundMoney(totalAmount - effectivePaid));
+
+  const addToCart = (product: Product) => {
+    setErrorMsg(undefined);
+    if (product.currentStock <= 0) {
+      setErrorMsg(t('sales.insufficientStock', { name: product.name }));
+      return;
+    }
+    setCart((prev) => {
+      const existing = prev.find((c) => c.product.id === product.id);
+      if (existing) {
+        if (existing.quantity >= product.currentStock) {
+          setErrorMsg(t('sales.insufficientStock', { name: product.name }));
+          return prev;
+        }
+        return prev.map((c) =>
+          c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c
+        );
+      }
+      return [...prev, { product, quantity: 1 }];
+    });
+  };
+
+  const updateQty = (productId: string, delta: number) => {
+    setErrorMsg(undefined);
+    setCart((prev) =>
+      prev
+        .map((c) => {
+          if (c.product.id !== productId) return c;
+          const next = c.quantity + delta;
+          if (next > c.product.currentStock) {
+            setErrorMsg(t('sales.insufficientStock', { name: c.product.name }));
+            return c;
+          }
+          return { ...c, quantity: next };
+        })
+        .filter((c) => c.quantity > 0)
+    );
+  };
+
+  const handleCompleteSale = () => {
+    if (cart.length === 0) {
+      setErrorMsg(t('sales.cartEmpty'));
+      return;
+    }
+    if ((paymentMethod === 'credit' || remainingDebt > 0) && selectedCustomerId === 'walkin') {
+      setErrorMsg(t('sales.creditCustomerRequired'));
+      return;
+    }
+
+    const sale = recordSale({
+      customerId: selectedCustomerId === 'walkin' ? undefined : selectedCustomerId,
+      items: cart,
+      discount,
+      paidAmount: effectivePaid,
+      paymentMethod,
+    });
+    setCart([]);
+    setDiscountText('0');
+    setAmountPaidText('');
+    setSelectedCustomerId('walkin');
+    setPaymentMethod('cash');
+    setErrorMsg(undefined);
+    setReceiptSale(sale);
+  };
+
+  const customerMap = useMemo(
+    () => new Map(customers.map((c) => [c.id, c.name])),
+    [customers]
+  );
+
+  return (
+    <View style={styles.container}>
+      <ScreenHeader
+        title={t('sales.title')}
+        rightSlot={
+          <View style={styles.segmentWrap}>
+            <Pressable
+              onPress={() => setTab('new')}
+              style={[styles.segBtn, tab === 'new' && styles.segBtnActive]}>
+              <Text style={[styles.segText, tab === 'new' && styles.segTextActive]}>
+                {t('sales.newSale')}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setTab('history')}
+              style={[styles.segBtn, tab === 'history' && styles.segBtnActive]}>
+              <Text style={[styles.segText, tab === 'history' && styles.segTextActive]}>
+                {t('sales.history')}
+              </Text>
+            </Pressable>
+          </View>
+        }
+      />
+
+      {tab === 'history' ? (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {sales.length === 0 ? (
+            <EmptyState icon="receipt-outline" title={t('common.noData')} />
+          ) : (
+            sales.map((sale) => (
+              <TransactionRow
+                key={sale.id}
+                icon="receipt-outline"
+                title={`${sale.invoiceNumber} • ${
+                  sale.customerId ? customerMap.get(sale.customerId) ?? '' : t('sales.walkInCustomer')
+                }`}
+                subtitle={formatDateTime(sale.createdAt)}
+                amount={formatCurrency(sale.totalAmount, currency)}
+                badgeLabel={
+                  sale.paidAmount < sale.totalAmount
+                    ? `${t('common.balance')}: ${formatCurrency(
+                        sale.totalAmount - sale.paidAmount,
+                        currency
+                      )}`
+                    : t(`sales.${sale.paymentMethod}`)
+                }
+                badgeTone={sale.paidAmount < sale.totalAmount ? 'warning' : 'success'}
+                onPress={() => setReceiptSale(sale)}
+              />
+            ))
+          )}
+        </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <SearchBar
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t('products.searchPlaceholder')}
+          />
+
+          <Text style={styles.sectionLabel}>{t('sales.selectProducts')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.prodStrip}>
+            {activeProducts.map((p) => (
+              <Pressable
+                key={p.id}
+                onPress={() => addToCart(p)}
+                style={({ pressed }) => [
+                  styles.prodChipCard,
+                  p.currentStock <= 0 && styles.prodChipOut,
+                  pressed && styles.prodChipPressed,
+                ]}>
+                <Text style={styles.prodChipName} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <Text style={styles.prodChipPrice}>
+                  {formatCurrency(p.sellingPrice, currency)}
+                </Text>
+                <Text style={styles.prodChipStock}>
+                  {p.currentStock} {p.unit}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
+          <AppCard style={styles.cartCard}>
+            {cart.length === 0 ? (
+              <Text style={styles.emptyCart}>{t('sales.cartEmpty')}</Text>
+            ) : (
+              <View style={styles.cartList}>
+                {cart.map((line) => (
+                  <View key={line.product.id} style={styles.cartRow}>
+                    <View style={styles.cartInfo}>
+                      <Text style={styles.cartName}>{line.product.name}</Text>
+                      <Text style={styles.cartUnitPrice}>
+                        {formatCurrency(line.product.sellingPrice, currency)} × {line.quantity}{' '}
+                        {line.product.unit}
+                      </Text>
+                    </View>
+                    <View style={styles.qtyControls}>
+                      <Pressable
+                        onPress={() => updateQty(line.product.id, -1)}
+                        style={styles.qtyBtn}>
+                        <Ionicons name="remove" size={16} color={Colors.text} />
+                      </Pressable>
+                      <Text style={styles.qtyVal}>{line.quantity}</Text>
+                      <Pressable
+                        onPress={() => updateQty(line.product.id, 1)}
+                        style={styles.qtyBtn}>
+                        <Ionicons name="add" size={16} color={Colors.text} />
+                      </Pressable>
+                    </View>
+                    <Text style={styles.lineTotal}>
+                      {formatCurrency(line.product.sellingPrice * line.quantity, currency)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </AppCard>
+
+          <View style={styles.fieldBlock}>
+            <Text style={styles.sectionLabel}>{t('sales.selectCustomer')}</Text>
+            <ChipSelector
+              selected={selectedCustomerId}
+              onSelect={setSelectedCustomerId}
+              options={[
+                { value: 'walkin', label: t('sales.walkInCustomer') },
+                ...customers.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
+          </View>
+
+          <View style={styles.fieldBlock}>
+            <Text style={styles.sectionLabel}>{t('sales.paymentMethod')}</Text>
+            <ChipSelector<PaymentMethod>
+              selected={paymentMethod}
+              onSelect={(m) => {
+                setPaymentMethod(m);
+                if (m === 'credit') setAmountPaidText('0');
+                else setAmountPaidText('');
+              }}
+              options={[
+                { value: 'cash', label: t('sales.cash') },
+                { value: 'mobile_money', label: t('sales.mobile_money') },
+                { value: 'bank_transfer', label: t('sales.bank_transfer') },
+                { value: 'credit', label: t('sales.credit') },
+              ]}
+            />
+          </View>
+
+          <View style={styles.rowInputs}>
+            <AppInput
+              label={t('common.discount')}
+              value={discountText}
+              onChangeText={setDiscountText}
+              keyboardType="numeric"
+              containerStyle={styles.halfInput}
+            />
+            <AppInput
+              label={t('sales.amountPaid')}
+              value={amountPaidText}
+              onChangeText={setAmountPaidText}
+              placeholder={String(totalAmount)}
+              keyboardType="numeric"
+              containerStyle={styles.halfInput}
+            />
+          </View>
+
+          <AppCard style={styles.summaryBox}>
+            <View style={styles.sumRow}>
+              <Text style={styles.sumLabel}>{t('common.subtotal')}</Text>
+              <Text style={styles.sumVal}>{formatCurrency(subtotal, currency)}</Text>
+            </View>
+            <View style={styles.sumRow}>
+              <Text style={styles.sumLabel}>{t('common.discount')}</Text>
+              <Text style={styles.sumVal}>-{formatCurrency(discount, currency)}</Text>
+            </View>
+            <View style={styles.sumRow}>
+              <Text style={styles.sumTotalLabel}>{t('common.total')}</Text>
+              <Text style={styles.sumTotalVal}>{formatCurrency(totalAmount, currency)}</Text>
+            </View>
+            {remainingDebt > 0 ? (
+              <View style={styles.sumRow}>
+                <Text style={styles.debtLabel}>{t('sales.creditRemaining')}</Text>
+                <Text style={styles.debtVal}>{formatCurrency(remainingDebt, currency)}</Text>
+              </View>
+            ) : null}
+          </AppCard>
+
+          {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
+
+          <AppButton title={t('sales.completeSale')} onPress={handleCompleteSale} />
+        </ScrollView>
+      )}
+
+      <ModalSheet
+        visible={Boolean(receiptSale)}
+        title={t('sales.receiptTitle')}
+        onClose={() => setReceiptSale(null)}>
+        {receiptSale ? (
+          <View style={styles.receiptBox}>
+            <Text style={styles.receiptShop}>{shopName}</Text>
+            <Text style={styles.receiptMeta}>
+              {t('sales.invoiceNumber')}: {receiptSale.invoiceNumber}
+            </Text>
+            <Text style={styles.receiptMeta}>{formatDateTime(receiptSale.createdAt)}</Text>
+            <Badge label={t('sales.saleRecorded')} tone="success" />
+
+            <View style={styles.receiptDivider} />
+            {receiptSale.items.map((item) => (
+              <View key={item.id} style={styles.sumRow}>
+                <Text style={styles.sumLabel}>
+                  {item.productName} ({item.quantity} {item.unit})
+                </Text>
+                <Text style={styles.sumVal}>{formatCurrency(item.total, currency)}</Text>
+              </View>
+            ))}
+            <View style={styles.receiptDivider} />
+            <View style={styles.sumRow}>
+              <Text style={styles.sumTotalLabel}>{t('common.total')}</Text>
+              <Text style={styles.sumTotalVal}>
+                {formatCurrency(receiptSale.totalAmount, currency)}
+              </Text>
+            </View>
+            <View style={styles.sumRow}>
+              <Text style={styles.sumLabel}>{t('common.paid')}</Text>
+              <Text style={styles.sumVal}>{formatCurrency(receiptSale.paidAmount, currency)}</Text>
+            </View>
+            <View style={styles.sumRow}>
+              <Text style={styles.sumLabel}>{t('common.balance')}</Text>
+              <Text style={styles.sumVal}>
+                {formatCurrency(receiptSale.totalAmount - receiptSale.paidAmount, currency)}
+              </Text>
+            </View>
+            <AppButton title={t('common.close')} onPress={() => setReceiptSale(null)} />
+          </View>
+        ) : null}
+      </ModalSheet>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  segmentWrap: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceMuted,
+    padding: 3,
+    borderRadius: Radius.full,
+  },
+  segBtn: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+  },
+  segBtnActive: {
+    backgroundColor: Colors.primary,
+  },
+  segText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  segTextActive: {
+    color: Colors.textOnPrimary,
+  },
+  scroll: {
+    padding: Spacing.lg,
+    gap: Spacing.md,
+    paddingBottom: Spacing.xxl,
+  },
+  sectionLabel: {
+    ...Typography.captionMedium,
+    color: Colors.text,
+  },
+  prodStrip: {
+    gap: Spacing.sm,
+    paddingVertical: 2,
+  },
+  prodChipCard: {
+    width: 152,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    gap: 4,
+  },
+  prodChipOut: {
+    opacity: 0.5,
+  },
+  prodChipPressed: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primarySoft,
+  },
+  prodChipName: {
+    ...Typography.bodyMedium,
+    fontSize: 13,
+  },
+  prodChipPrice: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  prodChipStock: {
+    fontSize: 11,
+    color: Colors.textMuted,
+  },
+  cartCard: {
+    padding: Spacing.md,
+  },
+  emptyCart: {
+    ...Typography.caption,
+    textAlign: 'center',
+    paddingVertical: Spacing.sm,
+  },
+  cartList: {
+    gap: Spacing.md,
+  },
+  cartRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  cartInfo: {
+    flex: 1,
+  },
+  cartName: {
+    ...Typography.bodyMedium,
+    fontSize: 14,
+  },
+  cartUnitPrice: {
+    ...Typography.caption,
+    fontSize: 12,
+  },
+  qtyControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  qtyBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qtyVal: {
+    minWidth: 22,
+    textAlign: 'center',
+    fontWeight: '700',
+  },
+  lineTotal: {
+    minWidth: 70,
+    textAlign: 'right',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  fieldBlock: {
+    gap: Spacing.xs,
+  },
+  rowInputs: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
+  halfInput: {
+    flex: 1,
+  },
+  summaryBox: {
+    gap: Spacing.xs,
+  },
+  sumRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  sumLabel: {
+    ...Typography.caption,
+  },
+  sumVal: {
+    ...Typography.bodyMedium,
+    fontSize: 14,
+  },
+  sumTotalLabel: {
+    ...Typography.h3,
+  },
+  sumTotalVal: {
+    ...Typography.h2,
+    color: Colors.primaryDark,
+  },
+  debtLabel: {
+    ...Typography.captionMedium,
+    color: Colors.warning,
+  },
+  debtVal: {
+    fontWeight: '700',
+    color: Colors.warning,
+  },
+  errorBanner: {
+    backgroundColor: Colors.errorSoft,
+    color: Colors.error,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  receiptBox: {
+    gap: Spacing.sm,
+  },
+  receiptShop: {
+    ...Typography.h2,
+  },
+  receiptMeta: {
+    ...Typography.caption,
+  },
+  receiptDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: Spacing.xs,
+  },
+});

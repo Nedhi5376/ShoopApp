@@ -1,0 +1,135 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { AppButton } from '@/components/ui/AppButton';
+import { AppCard } from '@/components/ui/AppCard';
+import { APP_CONFIG } from '@/constants/config';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { usePrototypeStore } from '@/store/usePrototypeStore';
+
+export default function LanguageSelectionScreen() {
+  const router = useRouter();
+  const { fromSettings } = useLocalSearchParams<{ fromSettings?: string }>();
+  const { t } = useTranslation();
+  const language = usePrototypeStore((s) => s.language);
+  const setLanguage = usePrototypeStore((s) => s.setLanguage);
+
+  const handleContinue = () => {
+    if (fromSettings === '1') {
+      router.back();
+      return;
+    }
+    router.push('/(auth)/login');
+  };
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <View style={styles.iconCircle}>
+            <Ionicons name="language" size={30} color={Colors.primaryDark} />
+          </View>
+          <Text style={styles.title}>{t('language.title')}</Text>
+          <Text style={styles.subtitle}>{t('language.subtitle')}</Text>
+        </View>
+
+        <View style={styles.cards}>
+          {APP_CONFIG.languages.map((lang) => {
+            const selected = lang.code === language;
+            return (
+              <AppCard
+                key={lang.code}
+                onPress={() => setLanguage(lang.code)}
+                style={selected ? styles.selectedCard : undefined}>
+                <View style={styles.langRow}>
+                  <View style={styles.langInfo}>
+                    <Text style={styles.langLabel}>{lang.label}</Text>
+                    <Text style={styles.langNative}>
+                      {lang.nativeLabel} • {lang.region}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={26}
+                    color={selected ? Colors.primary : Colors.borderStrong}
+                  />
+                </View>
+              </AppCard>
+            );
+          })}
+        </View>
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <AppButton title={t('language.continue')} onPress={handleContinue} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  content: {
+    padding: Spacing.xl,
+    gap: Spacing.xl,
+  },
+  header: {
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingTop: Spacing.md,
+  },
+  iconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    ...Typography.h1,
+    textAlign: 'center',
+  },
+  subtitle: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  cards: {
+    gap: Spacing.md,
+  },
+  selectedCard: {
+    borderColor: Colors.primary,
+    borderWidth: 2,
+    backgroundColor: Colors.primarySoft,
+  },
+  langRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  langInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  langLabel: {
+    ...Typography.h3,
+  },
+  langNative: {
+    ...Typography.caption,
+  },
+  footer: {
+    padding: Spacing.xl,
+    backgroundColor: Colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+});
