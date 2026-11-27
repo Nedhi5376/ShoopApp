@@ -15,7 +15,9 @@ import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { EmptyState } from '@/components/ui/StateViews';
+import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { canCreateCustomer } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import {
   calculateCustomerDebt,
@@ -39,11 +41,13 @@ export default function CustomersScreen() {
   const customers = usePrototypeStore((s) => s.customers);
   const sales = usePrototypeStore((s) => s.sales);
   const payments = usePrototypeStore((s) => s.payments);
+  const license = usePrototypeStore((s) => s.license);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const addCustomer = usePrototypeStore((s) => s.addCustomer);
 
   const [query, setQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [limitError, setLimitError] = useState<string | undefined>();
 
   const {
     control,
@@ -71,6 +75,14 @@ export default function CustomersScreen() {
   }, [customers, query]);
 
   const onSave = (values: CustomerForm) => {
+    const allowed = canCreateCustomer(license, customers.length);
+    if (!allowed.ok) {
+      setLimitError(
+        t('upgrade.freeCustomerLimit', { count: APP_CONFIG.license.freeLimits.maxCustomers })
+      );
+      return;
+    }
+    setLimitError(undefined);
     addCustomer(values);
     reset();
     setModalOpen(false);
@@ -131,7 +143,24 @@ export default function CustomersScreen() {
       <ModalSheet
         visible={modalOpen}
         title={t('customers.addCustomer')}
-        onClose={() => setModalOpen(false)}>
+        onClose={() => {
+          setLimitError(undefined);
+          setModalOpen(false);
+        }}>
+        {limitError ? (
+          <View style={styles.limitBanner}>
+            <Text style={styles.limitText}>{limitError}</Text>
+            <AppButton
+              title={t('settings.upgradeToPremium')}
+              variant="secondary"
+              compact
+              onPress={() => {
+                setModalOpen(false);
+                router.push('/upgrade' as never);
+              }}
+            />
+          </View>
+        ) : null}
         <Controller
           control={control}
           name="name"
@@ -225,5 +254,18 @@ const styles = StyleSheet.create({
   },
   sep: {
     height: Spacing.sm,
+  },
+  limitBanner: {
+    backgroundColor: Colors.warningSoft,
+    borderWidth: 1,
+    borderColor: Colors.warning,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  limitText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
   },
 });

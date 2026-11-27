@@ -1,6 +1,17 @@
 import { INITIAL_SHOP } from '@/data/mockData';
 import { getDatabase } from '@/database/client';
 import {
+  SqliteCustomerRepository,
+  SqliteExpenseRepository,
+  SqlitePaymentRepository,
+  SqliteProductRepository,
+  SqlitePurchaseRepository,
+  SqliteSaleRepository,
+  SqliteStockMovementRepository,
+  SqliteSupplierRepository,
+  SqliteSyncOutboxRepository,
+} from '@/database/repositories/businessRepositories';
+import {
   SqliteCategoryRepository,
   SqliteLicenseRepository,
   SqliteSettingsRepository,
@@ -26,8 +37,7 @@ export interface BootstrapSnapshot {
 let bootstrapPromise: Promise<BootstrapSnapshot> | null = null;
 
 /**
- * Initializes Phase 2 foundation services (SQLite migrations, initial seed, SecureStore PIN/session)
- * and hydrates application state.
+ * Initializes Phase 2 & 3 SQLite foundation and business state, hydrating the Zustand store.
  */
 export async function bootstrapApp(): Promise<BootstrapSnapshot> {
   if (bootstrapPromise) {
@@ -43,6 +53,15 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
     const shopRepo = new SqliteShopRepository(db);
     const categoryRepo = new SqliteCategoryRepository(db);
     const licenseRepo = new SqliteLicenseRepository(db);
+    const productRepo = new SqliteProductRepository(db);
+    const customerRepo = new SqliteCustomerRepository(db);
+    const supplierRepo = new SqliteSupplierRepository(db);
+    const saleRepo = new SqliteSaleRepository(db);
+    const purchaseRepo = new SqlitePurchaseRepository(db);
+    const paymentRepo = new SqlitePaymentRepository(db);
+    const expenseRepo = new SqliteExpenseRepository(db);
+    const movementRepo = new SqliteStockMovementRepository(db);
+    const outboxRepo = new SqliteSyncOutboxRepository(db);
 
     const [
       hasCompletedOnboarding,
@@ -61,9 +80,30 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
     ]);
 
     const activeShop = shop ?? INITIAL_SHOP;
-    const [categories, license] = await Promise.all([
+    const [
+      categories,
+      license,
+      products,
+      customers,
+      suppliers,
+      sales,
+      purchases,
+      payments,
+      expenses,
+      stockMovements,
+      pendingSyncCount,
+    ] = await Promise.all([
       categoryRepo.listByShop(activeShop.id),
       licenseRepo.getByShop(activeShop.id),
+      productRepo.listByShop(activeShop.id, true),
+      customerRepo.listByShop(activeShop.id),
+      supplierRepo.listByShop(activeShop.id),
+      saleRepo.listByShop(activeShop.id),
+      purchaseRepo.listByShop(activeShop.id),
+      paymentRepo.listByShop(activeShop.id),
+      expenseRepo.listByShop(activeShop.id),
+      movementRepo.listByShop(activeShop.id),
+      outboxRepo.countPending(activeShop.id),
     ]);
 
     await changeAppLanguage(language);
@@ -87,6 +127,15 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       shop: snapshot.shop,
       categories: categories.length > 0 ? categories : undefined,
       license: snapshot.license,
+      products,
+      customers,
+      suppliers,
+      sales,
+      purchases,
+      payments,
+      expenses,
+      stockMovements,
+      pendingSyncCount,
     });
 
     return snapshot;

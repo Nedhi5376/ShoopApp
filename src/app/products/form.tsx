@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -13,6 +13,7 @@ import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Spacing, Typography } from '@/constants/theme';
+import { canCreateProduct } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 const productSchema = z.object({
@@ -36,7 +37,9 @@ export default function ProductFormScreen() {
 
   const products = usePrototypeStore((s) => s.products);
   const categories = usePrototypeStore((s) => s.categories);
+  const license = usePrototypeStore((s) => s.license);
   const upsertProduct = usePrototypeStore((s) => s.upsertProduct);
+  const [limitError, setLimitError] = useState<string | undefined>();
 
   const existing = id ? products.find((p) => p.id === id) : undefined;
 
@@ -60,6 +63,17 @@ export default function ProductFormScreen() {
   });
 
   const onSubmit = (values: ProductFormValues) => {
+    if (!existing) {
+      const activeCount = products.filter((p) => p.isActive).length;
+      const allowed = canCreateProduct(license, activeCount);
+      if (!allowed.ok) {
+        setLimitError(
+          t('upgrade.freeProductLimit', { count: APP_CONFIG.license.freeLimits.maxProducts })
+        );
+        return;
+      }
+    }
+    setLimitError(undefined);
     upsertProduct(values, existing?.id);
     router.back();
   };
@@ -71,6 +85,17 @@ export default function ProductFormScreen() {
         showBack
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {limitError ? (
+          <View style={styles.limitBanner}>
+            <Text style={styles.limitText}>{limitError}</Text>
+            <AppButton
+              title={t('settings.upgradeToPremium')}
+              variant="secondary"
+              compact
+              onPress={() => router.push('/upgrade' as never)}
+            />
+          </View>
+        ) : null}
         <Controller
           control={control}
           name="name"
@@ -241,6 +266,19 @@ const styles = StyleSheet.create({
   },
   half: {
     flex: 1,
+  },
+  limitBanner: {
+    backgroundColor: Colors.warningSoft,
+    borderWidth: 1,
+    borderColor: Colors.warning,
+    borderRadius: 10,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  limitText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
   },
   footer: {
     padding: Spacing.lg,

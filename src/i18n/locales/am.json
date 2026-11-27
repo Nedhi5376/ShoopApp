@@ -368,7 +368,9 @@
     "invalidCode": "ለማስጀመሪያ ኮድ ቢያንስ 6 ፊደላትን ያስገቡ።",
     "activatedToast": "Premium ተከፍቷል! Digital Shop Bookን ስለተጠቀሙ እናመሰግናለን።",
     "dashboardTrialBanner": "ነጻ ሙከራ ({{days}} ቀን ቀረ) • አሻሽል",
-    "dashboardFreeBanner": "ነጻ መሰረታዊ • ወደ Premium አሻሽል"
+    "dashboardFreeBanner": "ነጻ መሰረታዊ • ወደ Premium አሻሽል",
+    "freeProductLimit": "ነጻ መሰረታዊ ዕቅድ እስከ {{count}} ንቁ ምርቶችን ብቻ ይደግፋል። ያልተገደቡ ምርቶችን ለማግኘት ወደ Premium ያሻሽሉ።",
+    "freeCustomerLimit": "ነጻ መሰረታዊ ዕቅድ እስከ {{count}} ደንበኞችን ብቻ ይደግፋል። ያልተገደቡ ደንበኞችን ለማግኘት ወደ Premium ያሻሽሉ።"
   },
   "validation": {
     "required": "ይህ ቦታ መሞላት አለበት",

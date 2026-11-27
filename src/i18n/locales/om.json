@@ -368,7 +368,9 @@
     "invalidCode": "Koodii kakaasuu yoo xiqqaate qubee 6 galchaa.",
     "activatedToast": "Premium banameera! Digital Shop Book fayyadamuu keessaniif galatoomaa.",
     "dashboardTrialBanner": "Yaalii Bilisaa (Guyyaa {{days}}) • Ol-guddisi",
-    "dashboardFreeBanner": "Karoora Bilisaa • Premiumitti Ol-guddisi"
+    "dashboardFreeBanner": "Karoora Bilisaa • Premiumitti Ol-guddisi",
+    "freeProductLimit": "Karoorri Bu'uuraa Bilisaa meeshaalee hanga {{count}} qofa deeggara. Daangaa malee argachuuf Premium banaa.",
+    "freeCustomerLimit": "Karoorri Bu'uuraa Bilisaa maamiltoota hanga {{count}} qofa deeggara. Daangaa malee argachuuf Premium banaa."
   },
   "validation": {
     "required": "Bakki kun guutamuu qaba",

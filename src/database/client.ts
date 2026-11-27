@@ -23,6 +23,26 @@ export interface SQLiteDatabaseLike {
 
 let dbInstance: SQLiteDatabaseLike | null = null;
 let initPromise: Promise<SQLiteDatabaseLike> | null = null;
+let writeQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Serializes SQLite write transactions in strict FIFO order to prevent overlapping BEGIN/COMMIT collisions.
+ */
+export function enqueueDatabaseTask<T>(task: () => Promise<T>): Promise<T> {
+  const next = writeQueue.then(task, task);
+  writeQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+/**
+ * Waits for all queued SQLite persistence operations to finish.
+ */
+export async function flushDatabaseQueue(): Promise<void> {
+  await writeQueue;
+}
 
 /**
  * Opens (or returns the initialized singleton) SQLite database with foreign keys and migrations applied.
@@ -76,4 +96,5 @@ export async function setDatabaseForTests(db: SQLiteDatabaseLike): Promise<SQLit
 export function resetDatabaseForTests(): void {
   dbInstance = null;
   initPromise = null;
+  writeQueue = Promise.resolve();
 }

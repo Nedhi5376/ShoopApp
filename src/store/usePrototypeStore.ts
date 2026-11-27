@@ -15,6 +15,7 @@ import {
 } from '@/data/mockData';
 import { changeAppLanguage } from '@/i18n';
 import { authService } from '@/services/authService';
+import { businessPersistence } from '@/services/businessPersistence';
 import { foundationPersistence } from '@/services/foundationPersistence';
 import type {
   Category,
@@ -71,6 +72,15 @@ interface PrototypeState {
     shop: ShopProfile;
     categories?: Category[];
     license: LicenseInfo;
+    products?: Product[];
+    customers?: Customer[];
+    suppliers?: Supplier[];
+    sales?: Sale[];
+    purchases?: Purchase[];
+    payments?: Payment[];
+    expenses?: Expense[];
+    stockMovements?: StockMovement[];
+    pendingSyncCount?: number;
   }) => void;
   setLanguage: (lang: LanguageCode) => void;
   completeOnboarding: () => void;
@@ -161,6 +171,15 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       shop: snapshot.shop,
       categories: snapshot.categories ?? state.categories,
       license: snapshot.license,
+      products: snapshot.products ?? state.products,
+      customers: snapshot.customers ?? state.customers,
+      suppliers: snapshot.suppliers ?? state.suppliers,
+      sales: snapshot.sales ?? state.sales,
+      purchases: snapshot.purchases ?? state.purchases,
+      payments: snapshot.payments ?? state.payments,
+      expenses: snapshot.expenses ?? state.expenses,
+      stockMovements: snapshot.stockMovements ?? state.stockMovements,
+      pendingSyncCount: snapshot.pendingSyncCount ?? state.pendingSyncCount,
     })),
 
   setLanguage: (lang) => {
@@ -234,6 +253,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         }),
         pendingSyncCount: state.pendingSyncCount + 1,
       });
+      void businessPersistence.saveProduct(updatedProduct).catch(() => undefined);
       return updatedProduct;
     }
 
@@ -245,60 +265,70 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: now,
       updatedAt: now,
     };
-    const openingMovement: StockMovement[] =
+    const openingMovement: StockMovement | undefined =
       created.currentStock > 0
-        ? [
-            {
-              id: makeId('sm'),
-              shopId: state.shop.id,
-              productId: created.id,
-              movementType: 'opening',
-              quantityDelta: created.currentStock,
-              referenceType: 'opening',
-              referenceId: created.id,
-              note: 'Initial stock',
-              createdAt: now,
-            },
-          ]
-        : [];
+        ? {
+            id: makeId('sm'),
+            shopId: state.shop.id,
+            productId: created.id,
+            movementType: 'opening',
+            quantityDelta: created.currentStock,
+            referenceType: 'opening',
+            referenceId: created.id,
+            note: 'Initial stock',
+            createdAt: now,
+          }
+        : undefined;
+    void businessPersistence.saveProduct(created, openingMovement).catch(() => undefined);
     set({
       products: [created, ...state.products],
-      stockMovements: [...openingMovement, ...state.stockMovements],
+      stockMovements: openingMovement
+        ? [openingMovement, ...state.stockMovements]
+        : state.stockMovements,
       pendingSyncCount: state.pendingSyncCount + 1,
     });
     return created;
   },
 
   toggleArchiveProduct: (id) =>
-    set((state) => ({
-      products: state.products.map((p) => (p.id === id ? { ...p, isActive: !p.isActive } : p)),
-      pendingSyncCount: state.pendingSyncCount + 1,
-    })),
+    set((state) => {
+      const target = state.products.find((p) => p.id === id);
+      if (target) {
+        void businessPersistence.setProductArchived(id, !target.isActive).catch(() => undefined);
+      }
+      return {
+        products: state.products.map((p) => (p.id === id ? { ...p, isActive: !p.isActive } : p)),
+        pendingSyncCount: state.pendingSyncCount + 1,
+      };
+    }),
 
   adjustStock: (productId, delta, note) => {
     const now = new Date().toISOString();
-    set((state) => ({
-      products: state.products.map((p) =>
-        p.id === productId
-          ? { ...p, currentStock: Math.max(0, roundMoney(p.currentStock + delta)), updatedAt: now }
-          : p
-      ),
-      stockMovements: [
-        {
-          id: makeId('sm'),
-          shopId: state.shop.id,
-          productId,
-          movementType: 'adjustment',
-          quantityDelta: delta,
-          referenceType: 'adjustment',
-          referenceId: makeId('adj'),
-          note: note || 'Manual stock adjustment',
-          createdAt: now,
-        },
-        ...state.stockMovements,
-      ],
-      pendingSyncCount: state.pendingSyncCount + 1,
-    }));
+    set((state) => {
+      const existing = state.products.find((p) => p.id === productId);
+      const nextStock = existing ? Math.max(0, roundMoney(existing.currentStock + delta)) : 0;
+      const movement: StockMovement = {
+        id: makeId('sm'),
+        shopId: state.shop.id,
+        productId,
+        movementType: 'adjustment',
+        quantityDelta: delta,
+        referenceType: 'adjustment',
+        referenceId: makeId('adj'),
+        note: note || 'Manual stock adjustment',
+        createdAt: now,
+      };
+      if (existing) {
+        void businessPersistence.adjustStock(productId, movement, nextStock).catch(() => undefined);
+      }
+      return {
+        products: state.products.map((p) =>
+          p.id === productId ? { ...p, currentStock: nextStock, updatedAt: now } : p
+        ),
+        stockMovements: [movement, ...state.stockMovements],
+        pendingSyncCount: state.pendingSyncCount + 1,
+      };
+    });
   },
 
   addCustomer: (data) => {
@@ -308,6 +338,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       shopId: get().shop.id,
       createdAt: new Date().toISOString(),
     };
+    void businessPersistence.saveCustomer(customer).catch(() => undefined);
     set((state) => ({
       customers: [customer, ...state.customers],
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -316,10 +347,17 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
 
   updateCustomer: (id, updates) =>
-    set((state) => ({
-      customers: state.customers.map((c) => (c.id === id ? { ...c, ...updates } : c)),
-      pendingSyncCount: state.pendingSyncCount + 1,
-    })),
+    set((state) => {
+      const nextCustomers = state.customers.map((c) => (c.id === id ? { ...c, ...updates } : c));
+      const updated = nextCustomers.find((c) => c.id === id);
+      if (updated) {
+        void businessPersistence.saveCustomer(updated).catch(() => undefined);
+      }
+      return {
+        customers: nextCustomers,
+        pendingSyncCount: state.pendingSyncCount + 1,
+      };
+    }),
 
   addSupplier: (data) => {
     const supplier: Supplier = {
@@ -328,6 +366,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       shopId: get().shop.id,
       createdAt: new Date().toISOString(),
     };
+    void businessPersistence.saveSupplier(supplier).catch(() => undefined);
     set((state) => ({
       suppliers: [supplier, ...state.suppliers],
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -336,10 +375,17 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
 
   updateSupplier: (id, updates) =>
-    set((state) => ({
-      suppliers: state.suppliers.map((s) => (s.id === id ? { ...s, ...updates } : s)),
-      pendingSyncCount: state.pendingSyncCount + 1,
-    })),
+    set((state) => {
+      const nextSuppliers = state.suppliers.map((s) => (s.id === id ? { ...s, ...updates } : s));
+      const updated = nextSuppliers.find((s) => s.id === id);
+      if (updated) {
+        void businessPersistence.saveSupplier(updated).catch(() => undefined);
+      }
+      return {
+        suppliers: nextSuppliers,
+        pendingSyncCount: state.pendingSyncCount + 1,
+      };
+    }),
 
   recordSale: ({ customerId, items, discount, paidAmount, paymentMethod }) => {
     const state = get();
@@ -385,6 +431,8 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       note: sale.invoiceNumber,
       createdAt: now,
     }));
+
+    void businessPersistence.recordSale(sale, movements).catch(() => undefined);
 
     set({
       sales: [sale, ...state.sales],
@@ -444,6 +492,8 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: now,
     }));
 
+    void businessPersistence.recordPurchase(purchase, movements).catch(() => undefined);
+
     set({
       purchases: [purchase, ...state.purchases],
       products: state.products.map((p) => {
@@ -476,6 +526,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       paymentDate: new Date().toISOString(),
       notes,
     };
+    void businessPersistence.recordPayment(payment).catch(() => undefined);
     set((state) => ({
       payments: [payment, ...state.payments],
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -489,6 +540,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       id: makeId('exp'),
       shopId: get().shop.id,
     };
+    void businessPersistence.addExpense(expense).catch(() => undefined);
     set((state) => ({
       expenses: [expense, ...state.expenses],
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -546,7 +598,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       ) {
         return { ok: false, error: 'INVALID_SCHEMA' };
       }
-      set({
+      const restoredSnapshot = {
         shop: parsed.shop as ShopProfile,
         categories: Array.isArray(parsed.categories) ? (parsed.categories as Category[]) : get().categories,
         products: parsed.products as Product[],
@@ -559,6 +611,10 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         stockMovements: Array.isArray(parsed.stockMovements)
           ? (parsed.stockMovements as StockMovement[])
           : [],
+      };
+      void businessPersistence.restoreBackup(restoredSnapshot).catch(() => undefined);
+      set({
+        ...restoredSnapshot,
         lastBackupAt: new Date().toISOString(),
       });
       return { ok: true };

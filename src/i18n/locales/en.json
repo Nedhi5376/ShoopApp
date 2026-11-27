@@ -368,7 +368,9 @@
     "invalidCode": "Enter at least 6 characters for activation code.",
     "activatedToast": "Premium unlocked! Thank you for supporting Digital Shop Book.",
     "dashboardTrialBanner": "Free Trial ({{days}}d left) • Upgrade",
-    "dashboardFreeBanner": "Free Basic Plan • Upgrade to Premium"
+    "dashboardFreeBanner": "Free Basic Plan • Upgrade to Premium",
+    "freeProductLimit": "Free Basic plan supports up to {{count}} active products. Upgrade to Premium for unlimited products.",
+    "freeCustomerLimit": "Free Basic plan supports up to {{count}} customers. Upgrade to Premium for unlimited customers."
   },
   "validation": {
     "required": "This field is required",
