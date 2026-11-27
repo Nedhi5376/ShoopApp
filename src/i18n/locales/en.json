@@ -387,5 +387,27 @@
     "positive": "Value must be greater than zero",
     "minChars": "Enter at least {{count}} characters",
     "pinFourDigits": "PIN must be exactly 4 digits"
+  },
+  "sync": {
+    "title": "Cloud Sync & Account",
+    "subtitle": "Sync your offline records safely whenever internet is available.",
+    "statusLabel": "Sync Status",
+    "pendingLabel": "Pending Outbox",
+    "lastSyncLabel": "Last Successful Sync",
+    "serverLabel": "API Server",
+    "statusIdle": "Offline Ready",
+    "statusSyncing": "Syncing...",
+    "statusSynced": "All Synced",
+    "statusError": "Retry Needed",
+    "accountHeading": "Cloud Backup Account",
+    "accountDesc": "Sign in or register your shop phone & password to sync records across devices.",
+    "connectedAs": "Connected as {{phone}}",
+    "phoneLabel": "Phone Number",
+    "passwordLabel": "Password",
+    "loginBtn": "Sign In to Cloud",
+    "registerBtn": "Create Cloud Account",
+    "disconnectBtn": "Sign Out Cloud Account",
+    "syncNowBtn": "Sync Now",
+    "syncResult": "Synced! Pushed {{pushed}}, pulled {{pulled}}, remaining {{remaining}}."
   }
 }

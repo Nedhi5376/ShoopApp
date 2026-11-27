@@ -387,5 +387,27 @@
     "positive": "ዋጋው ከዜሮ በላይ መሆን አለበት",
     "minChars": "ቢያንስ {{count}} ፊደላትን ያስገቡ",
     "pinFourDigits": "PIN በትክክል 4 አሃዞች መሆን አለበት"
+  },
+  "sync": {
+    "title": "የደመና ማመሳሰል እና መለያ",
+    "subtitle": "ኢንተርኔት ሲገኝ ከመስመር ውጭ የተመዘገቡ መረጃዎችን በደህና ያመሳስሉ።",
+    "statusLabel": "የማመሳሰል ሁኔታ",
+    "pendingLabel": "በመጠባበቅ ላይ ያሉ",
+    "lastSyncLabel": "የመጨረሻ የተሳካ ማመሳሰል",
+    "serverLabel": "API አገልጋይ",
+    "statusIdle": "ለOffline ዝግጁ",
+    "statusSyncing": "በማመሳሰል ላይ...",
+    "statusSynced": "ሁሉም ተመሳስሏል",
+    "statusError": "እንደገና መሞከር ያስፈልጋል",
+    "accountHeading": "የደመና ምትኬ መለያ",
+    "accountDesc": "መረጃዎን በተለያዩ ስልኮች ለማመሳሰል በስልክ ቁጥር እና የይለፍ ቃል ይግቡ ወይም ይመዝገቡ።",
+    "connectedAs": "በ{{phone}} ተገናኝቷል",
+    "phoneLabel": "ስልክ ቁጥር",
+    "passwordLabel": "የይለፍ ቃል",
+    "loginBtn": "ወደ ደመና ግባ",
+    "registerBtn": "የደመና መለያ ፍጠር",
+    "disconnectBtn": "ከደመና መለያ ውጣ",
+    "syncNowBtn": "አሁን አመሳስል",
+    "syncResult": "ተመሳስሏል! የተላከ {{pushed}}፣ የመጣ {{pulled}}፣ የቀረ {{remaining}}።"
   }
 }

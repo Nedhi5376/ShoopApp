@@ -93,6 +93,7 @@ export default function SettingsScreen() {
             icon="sync-outline"
             title={t('settings.syncSettings')}
             value={t('app.syncPending', { count: pendingSyncCount })}
+            onPress={() => router.push('/sync' as never)}
           />
         </AppCard>
 

@@ -67,3 +67,8 @@
      - Verified App Owner admin protection (`403 FORBIDDEN` for shop owners) and `x-admin-key` single-use code generation.
      - Verified Shop Owner activation code redemption (`trial` -> `active`), duplicate code rejection (`409 ALREADY_USED`), and App Owner revenue overview (`totalLicenseRevenue: 200`).
      - Verified idempotent `/sync/push` deduplication and cursor-based `/sync/pull`.
+
+## Phase 6 Offline Synchronization Verification
+**Status:** Passed  
+**Date:** 2026-11-27
+- `tests/sync.test.ts`: Verified `cloudAuthService`, `syncNow()` FIFO outbox batch push, retry-count preservation on offline failure, idempotent deduplication, and remote delta pull into local SQLite (`customers`).

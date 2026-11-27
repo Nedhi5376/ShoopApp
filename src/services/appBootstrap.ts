@@ -17,6 +17,7 @@ import {
   SqliteSettingsRepository,
   SqliteShopRepository,
 } from '@/database/repositories/sqliteRepositories';
+import { SqliteSyncRepository } from '@/database/repositories/syncRepositories';
 import { ensureInitialFoundationData } from '@/database/seed';
 import { changeAppLanguage } from '@/i18n';
 import { authService } from '@/services/authService';
@@ -62,6 +63,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
     const expenseRepo = new SqliteExpenseRepository(db);
     const movementRepo = new SqliteStockMovementRepository(db);
     const outboxRepo = new SqliteSyncOutboxRepository(db);
+    const syncRepo = new SqliteSyncRepository(db);
 
     const [
       hasCompletedOnboarding,
@@ -94,6 +96,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       expenses,
       stockMovements,
       pendingSyncCount,
+      syncMeta,
     ] = await Promise.all([
       categoryRepo.listByShop(activeShop.id),
       licenseRepo.getByShop(activeShop.id),
@@ -106,6 +109,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       expenseRepo.listByShop(activeShop.id),
       movementRepo.listByShop(activeShop.id),
       outboxRepo.countPending(activeShop.id),
+      syncRepo.getMetadata(activeShop.id),
     ]);
 
     await changeAppLanguage(language);
@@ -139,6 +143,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       stockMovements,
       pendingSyncCount,
       lastBackupAt: lastBackupAt ?? undefined,
+      lastSyncAt: syncMeta.lastSyncAt ?? undefined,
     });
 
     return snapshot;

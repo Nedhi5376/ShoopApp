@@ -3,6 +3,9 @@ import type { LanguageCode } from '@/types/domain';
 export const APP_CONFIG = {
   appName: 'Digital Shop Book',
   version: '1.0.0',
+  api: {
+    baseUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1',
+  },
   defaultCurrency: 'ETB',
   supportedCurrencies: ['ETB', 'USD'] as const,
   license: {

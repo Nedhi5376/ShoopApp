@@ -387,5 +387,27 @@
     "positive": "Zeeroo ol ta'uu qaba",
     "minChars": "Yoo xiqqaate qubee {{count}} galchaa",
     "pinFourDigits": "PIN dijiitii 4 qofa ta'uu qaba"
+  },
+  "sync": {
+    "title": "Wal-simsiisa Duumessaa fi Herrega",
+    "subtitle": "Yeroo intarneetiin jiru galmeewwan offline kee nageenyaan wal-simsiisi.",
+    "statusLabel": "Haala Wal-simsiisaa",
+    "pendingLabel": "Eegaa Jiran",
+    "lastSyncLabel": "Wal-simsiisa Dhumaa",
+    "serverLabel": "Sarvarii API",
+    "statusIdle": "Offline Qophii",
+    "statusSyncing": "Wal-simsiisaa jira...",
+    "statusSynced": "Hundi Wal-simeera",
+    "statusError": "Irra Deebi'i",
+    "accountHeading": "Herrega Kuusaa Duumessaa",
+    "accountDesc": "Bilbila biraa irratti deebisuuf bilbilaa fi jecha iccitii galmeessi ykn seeni.",
+    "connectedAs": "{{phone}} tiin walqabateera",
+    "phoneLabel": "Lakkoofsa Bilbilaa",
+    "passwordLabel": "Jecha Iccitii",
+    "loginBtn": "Gara Duumessaatti Seeni",
+    "registerBtn": "Herrega Duumessaa Uumi",
+    "disconnectBtn": "Herrega Duumessaa Ba'i",
+    "syncNowBtn": "Amma Wal-simsiisi",
+    "syncResult": "Wal-simeera! Ergame {{pushed}}, fudhatame {{pulled}}, hafe {{remaining}}."
   }
 }

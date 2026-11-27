@@ -61,6 +61,8 @@ interface PrototypeState {
   stockMovements: StockMovement[];
   license: LicenseInfo;
   lastBackupAt: string | null;
+  lastSyncAt: string | null;
+  syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
   pendingSyncCount: number;
 
   // Actions
@@ -83,6 +85,16 @@ interface PrototypeState {
     stockMovements?: StockMovement[];
     pendingSyncCount?: number;
     lastBackupAt?: string;
+    lastSyncAt?: string;
+  }) => void;
+  setSyncStatus: (status: 'idle' | 'syncing' | 'synced' | 'error') => void;
+  applySyncSnapshot: (snapshot: {
+    products: Product[];
+    customers: Customer[];
+    suppliers: Supplier[];
+    pendingSyncCount: number;
+    lastSyncAt: string;
+    syncStatus: 'synced' | 'error' | 'idle';
   }) => void;
   setLanguage: (lang: LanguageCode) => void;
   completeOnboarding: () => void;
@@ -161,6 +173,8 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   stockMovements: INITIAL_STOCK_MOVEMENTS,
   license: INITIAL_LICENSE,
   lastBackupAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+  lastSyncAt: null,
+  syncStatus: 'idle',
   pendingSyncCount: 3,
 
   hydrateFoundationState: (snapshot) =>
@@ -183,7 +197,20 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       stockMovements: snapshot.stockMovements ?? state.stockMovements,
       pendingSyncCount: snapshot.pendingSyncCount ?? state.pendingSyncCount,
       lastBackupAt: snapshot.lastBackupAt ?? state.lastBackupAt,
+      lastSyncAt: snapshot.lastSyncAt ?? state.lastSyncAt,
     })),
+
+  setSyncStatus: (syncStatus) => set({ syncStatus }),
+
+  applySyncSnapshot: (snapshot) =>
+    set({
+      products: snapshot.products,
+      customers: snapshot.customers,
+      suppliers: snapshot.suppliers,
+      pendingSyncCount: snapshot.pendingSyncCount,
+      lastSyncAt: snapshot.lastSyncAt,
+      syncStatus: snapshot.syncStatus,
+    }),
 
   setLanguage: (lang) => {
     void changeAppLanguage(lang);
