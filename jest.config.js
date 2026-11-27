@@ -1,6 +1,7 @@
 module.exports = {
   preset: 'jest-expo',
   testMatch: ['**/tests/**/*.test.ts?(x)'],
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/backend/'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^expo-modules-core$': '<rootDir>/node_modules/expo/node_modules/expo-modules-core/src/index.ts',

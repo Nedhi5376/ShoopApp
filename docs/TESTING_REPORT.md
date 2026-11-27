@@ -50,3 +50,20 @@
      - Verified `generateFinancialReport` cash flow (`cashCollected`, `cashPaidOut`), `grossMarginPct`, `topProducts`, `expenseBreakdown`, and `formatReportShareText`.
      - Verified `createBackupSnapshot` (v2 checksummed envelope) and `validateBackupJson` (canonical checksum verification, tamper rejection, malformed JSON rejection, and v1 legacy compatibility).
    - Total: **5 test suites passed, 24 tests passed, 0 failed**.
+
+## Phase 5 Backend & SaaS Infrastructure Verification
+**Status:** Passed  
+**Date:** 2026-11-27
+
+### Checks Executed
+1. **Prisma Schema & Client Generation (`npm --prefix backend run prisma:generate`)**
+   - Result: Generated Prisma Client (`v6.19.3`) cleanly from `backend/prisma/schema.prisma`.
+2. **Backend TypeScript Strict Check (`npm --prefix backend run typecheck`)**
+   - Result: Passed with 0 errors.
+3. **API Integration Tests (`npm --prefix backend test` / Supertest + Jest)**
+   - `backend/tests/api.test.ts`: Passed (1/1 comprehensive end-to-end flow):
+     - Verified `/health`, shop owner registration, login, refresh token rotation, and logout revocation.
+     - Verified strict tenant isolation (Shop Owner B receives `403 FORBIDDEN` accessing Shop A).
+     - Verified App Owner admin protection (`403 FORBIDDEN` for shop owners) and `x-admin-key` single-use code generation.
+     - Verified Shop Owner activation code redemption (`trial` -> `active`), duplicate code rejection (`409 ALREADY_USED`), and App Owner revenue overview (`totalLicenseRevenue: 200`).
+     - Verified idempotent `/sync/push` deduplication and cursor-based `/sync/pull`.
