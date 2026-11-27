@@ -26,9 +26,11 @@ ShopAPP/
 │   ├── components/           # ui/, cards/, forms/, navigation/
 │   ├── constants/            # theme.ts, config.ts
 │   ├── data/                 # Realistic mock dataset for Phase 1 UI prototype
+│   ├── database/             # SQLite client, versioned migrations, seed, repositories
 │   ├── features/             # Feature-specific helpers/components
 │   ├── hooks/                # Custom hooks
 │   ├── i18n/                 # i18next setup & locales (en, om, am)
+│   ├── services/             # SecureStore PIN/session auth, bootstrap, persistence
 │   ├── store/                # Zustand stores
 │   ├── types/                # Domain TypeScript interfaces
 │   └── utils/                # Formatting (ETB currency, dates), pure helpers

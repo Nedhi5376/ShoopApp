@@ -10,6 +10,7 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { authService } from '@/services/authService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 type AuthStep = 'login' | 'create' | 'confirm';
@@ -19,6 +20,7 @@ export default function PinAuthScreen() {
   const { t } = useTranslation();
   const hasPinConfigured = usePrototypeStore((s) => s.hasPinConfigured);
   const hasCompletedShopSetup = usePrototypeStore((s) => s.hasCompletedShopSetup);
+  const shopId = usePrototypeStore((s) => s.shop.id);
   const unlockWithPin = usePrototypeStore((s) => s.unlockWithPin);
   const setPinAndUnlock = usePrototypeStore((s) => s.setPinAndUnlock);
 
@@ -41,40 +43,54 @@ export default function PinAuthScreen() {
 
   useEffect(() => {
     if (pin.length < 4) return;
+    let active = true;
 
-    if (step === 'login') {
-      const ok = unlockWithPin(pin);
-      if (ok) {
+    const processPin = async () => {
+      if (step === 'login') {
+        const res = await authService.verifyPin(pin, 'user-owner-1', shopId);
+        const matched = res.ok ? res.data : unlockWithPin(pin);
+        if (!active) return;
+
+        if (matched) {
+          usePrototypeStore.setState({ isAuthenticated: true });
+          setPin('');
+          setError(undefined);
+          proceedAfterAuth();
+        } else {
+          setError(t('auth.invalidPin'));
+          setPin('');
+        }
+        return;
+      }
+
+      if (step === 'create') {
+        setFirstPin(pin);
         setPin('');
         setError(undefined);
-        proceedAfterAuth();
-      } else {
-        setError(t('auth.invalidPin'));
-        setPin('');
+        setStep('confirm');
+        return;
       }
-      return;
-    }
 
-    if (step === 'create') {
-      setFirstPin(pin);
-      setPin('');
-      setError(undefined);
-      setStep('confirm');
-      return;
-    }
-
-    if (step === 'confirm') {
-      if (pin === firstPin) {
-        setPinAndUnlock(pin);
-        setPin('');
-        setError(undefined);
-        router.replace('/(auth)/shop-setup');
-      } else {
-        setError(t('auth.pinMismatch'));
-        setPin('');
-        setStep('create');
+      if (step === 'confirm') {
+        if (pin === firstPin) {
+          await authService.setPin(pin, 'user-owner-1', shopId);
+          setPinAndUnlock(pin);
+          if (!active) return;
+          setPin('');
+          setError(undefined);
+          router.replace('/(auth)/shop-setup');
+        } else {
+          setError(t('auth.pinMismatch'));
+          setPin('');
+          setStep('create');
+        }
       }
-    }
+    };
+
+    void processPin();
+    return () => {
+      active = false;
+    };
   }, [pin]);
 
   const title =
@@ -91,8 +107,9 @@ export default function PinAuthScreen() {
         ? t('auth.createPinSubtitle')
         : t('auth.confirmPinSubtitle');
 
-  const handleRecoveryVerify = () => {
-    if (recoveryKey.trim().toUpperCase() !== 'HARAR-2026') {
+  const handleRecoveryVerify = async () => {
+    const res = await authService.verifyRecoveryKey(recoveryKey);
+    if (!res.ok || !res.data) {
       setRecoveryError(t('auth.recoveryInvalid'));
       return;
     }
@@ -129,8 +146,9 @@ export default function PinAuthScreen() {
               <AppButton
                 title={t('auth.useDemoUser')}
                 variant="secondary"
-                onPress={() => {
-                  unlockWithPin('1234');
+                onPress={async () => {
+                  await authService.setSessionUnlocked('user-owner-1', shopId);
+                  usePrototypeStore.setState({ isAuthenticated: true });
                   proceedAfterAuth();
                 }}
               />

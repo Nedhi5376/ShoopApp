@@ -8,15 +8,20 @@
 1. **TypeScript Strict Check (`npm run typecheck` / `tsc --noEmit`)**
    - Result: Passed with 0 errors across `src/` and `tests/`.
 2. **Unit & Component Tests (`npm test` / `jest`)**
-   - `tests/prototype.test.ts`: Passed (7/7 tests)
-     - Verified 100% key parity across `en.json`, `om.json`, and `am.json`.
-     - Verified live `i18next` language switching (`en`, `om`, `am`).
-     - Verified ETB currency formatting, customer debt derivation, supplier payable derivation, COGS/gross/net profit calculations, stock status classification (`out`, `low`, `ok`), and backup JSON export/validation.
-   - `tests/ui.test.tsx`: Passed (6/6 tests)
-     - Verified `OnboardingScreen` rendering and CTA.
-     - Verified live trilingual switching on `LanguageSelectionScreen` (`en` -> `om` -> `am`).
-     - Verified `DashboardScreen` KPI cards and realistic mock shop rendering.
-     - Verified `ProductsTabScreen` Normal, Loading, Empty, and Error UI states.
-     - Verified `SalesScreen` cart addition and credit sale customer validation error.
-     - Verified standalone `LoadingState`, `EmptyState`, and `ErrorState` components.
-   - Total: **2 test suites passed, 13 tests passed, 0 failed**.
+   - `tests/prototype.test.ts`: Passed (including Option C hybrid license transitions and i18n parity across `en`, `om`, `am`).
+   - `tests/ui.test.tsx`: Passed (onboarding, live trilingual switch, dashboard KPIs, products states, sales validation, state views, and `UpgradeScreen`).
+
+## Phase 2 Application Foundation Verification
+**Status:** Passed  
+**Date:** 2026-11-27
+
+### Checks Executed
+1. **TypeScript Strict Check (`npm run typecheck` / `tsc --noEmit`)**
+   - Result: Passed with 0 errors across `src/` and `tests/`.
+2. **Unit, SQLite Migration & Security Tests (`npm test` / `jest`)**
+   - `tests/foundation.test.ts`: Passed (5/5 tests) against an in-memory `node:sqlite` database:
+     - Verified idempotent execution of versioned migrations (`v1` 17 canonical tables + indexes, `v2` `app_settings` and hybrid Option C `licenses` columns).
+     - Verified `SqliteSettingsRepository`, `SqliteShopRepository`, `SqliteCategoryRepository`, and `SqliteLicenseRepository` upserts and reads.
+     - Verified salted SHA-256 PIN & recovery key hashing, `authService` validation, session unlock/lock, and `bootstrapApp()` state hydration.
+     - Verified `AppError` & `Result` normalization.
+   - Total: **3 test suites passed, 20 tests passed, 0 failed**.

@@ -14,6 +14,8 @@ import {
   INITIAL_SUPPLIERS,
 } from '@/data/mockData';
 import { changeAppLanguage } from '@/i18n';
+import { authService } from '@/services/authService';
+import { foundationPersistence } from '@/services/foundationPersistence';
 import type {
   Category,
   Customer,
@@ -60,6 +62,16 @@ interface PrototypeState {
   pendingSyncCount: number;
 
   // Actions
+  hydrateFoundationState: (snapshot: {
+    hasCompletedOnboarding: boolean;
+    hasCompletedShopSetup: boolean;
+    hasPinConfigured: boolean;
+    isAuthenticated: boolean;
+    language: LanguageCode;
+    shop: ShopProfile;
+    categories?: Category[];
+    license: LicenseInfo;
+  }) => void;
   setLanguage: (lang: LanguageCode) => void;
   completeOnboarding: () => void;
   setPinAndUnlock: (pin: string) => void;
@@ -139,43 +151,75 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   lastBackupAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
   pendingSyncCount: 3,
 
+  hydrateFoundationState: (snapshot) =>
+    set((state) => ({
+      hasCompletedOnboarding: snapshot.hasCompletedOnboarding,
+      hasCompletedShopSetup: snapshot.hasCompletedShopSetup,
+      hasPinConfigured: snapshot.hasPinConfigured,
+      isAuthenticated: snapshot.isAuthenticated,
+      language: snapshot.language,
+      shop: snapshot.shop,
+      categories: snapshot.categories ?? state.categories,
+      license: snapshot.license,
+    })),
+
   setLanguage: (lang) => {
     void changeAppLanguage(lang);
+    void foundationPersistence.saveLanguage(lang).catch(() => undefined);
     set((state) => ({
       language: lang,
       shop: { ...state.shop, defaultLanguage: lang },
     }));
   },
 
-  completeOnboarding: () => set({ hasCompletedOnboarding: true }),
+  completeOnboarding: () => {
+    void foundationPersistence.saveOnboardingCompleted(true).catch(() => undefined);
+    set({ hasCompletedOnboarding: true });
+  },
 
-  setPinAndUnlock: (pin) =>
+  setPinAndUnlock: (pin) => {
+    const shopId = get().shop.id;
+    void authService.setPin(pin, 'user-owner-1', shopId).catch(() => undefined);
     set({
       pinCode: pin,
       hasPinConfigured: true,
       isAuthenticated: true,
-    }),
+    });
+  },
 
   unlockWithPin: (pin) => {
     if (pin === get().pinCode) {
+      const shopId = get().shop.id;
+      void authService.setSessionUnlocked('user-owner-1', shopId).catch(() => undefined);
       set({ isAuthenticated: true });
       return true;
     }
     return false;
   },
 
-  lockApp: () => set({ isAuthenticated: false }),
+  lockApp: () => {
+    void authService.lockSession().catch(() => undefined);
+    set({ isAuthenticated: false });
+  },
 
   completeShopSetup: (updates) =>
-    set((state) => ({
-      hasCompletedShopSetup: true,
-      shop: { ...state.shop, ...updates },
-    })),
+    set((state) => {
+      const nextShop = { ...state.shop, ...updates };
+      void foundationPersistence.saveShopProfile(nextShop, true).catch(() => undefined);
+      return {
+        hasCompletedShopSetup: true,
+        shop: nextShop,
+      };
+    }),
 
   updateShop: (updates) =>
-    set((state) => ({
-      shop: { ...state.shop, ...updates },
-    })),
+    set((state) => {
+      const nextShop = { ...state.shop, ...updates };
+      void foundationPersistence.saveShopProfile(nextShop, false).catch(() => undefined);
+      return {
+        shop: nextShop,
+      };
+    }),
 
   upsertProduct: (data, existingId) => {
     const now = new Date().toISOString();
@@ -526,21 +570,25 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   activateLicense: (code, phone) => {
     const cleaned = code.trim().toUpperCase();
     if (cleaned.length < 6) return false;
-    set((state) => ({
-      license: {
+    set((state) => {
+      const nextLicense: LicenseInfo = {
         ...state.license,
         status: 'active',
         activationCode: cleaned,
         activatedAt: new Date().toISOString(),
         linkedAccountPhone: phone?.trim() || state.license.linkedAccountPhone,
-      },
-    }));
+      };
+      void foundationPersistence
+        .saveLicense(state.shop.id, nextLicense, cleaned)
+        .catch(() => undefined);
+      return { license: nextLicense };
+    });
     return true;
   },
 
   setLicensePreviewStatus: (status) =>
-    set((state) => ({
-      license: {
+    set((state) => {
+      const nextLicense: LicenseInfo = {
         ...state.license,
         status,
         trialEndsAt:
@@ -555,14 +603,18 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           status === 'active'
             ? state.license.activatedAt ?? new Date().toISOString()
             : undefined,
-      },
-    })),
+      };
+      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
+      return { license: nextLicense };
+    }),
 
   linkAccountPhone: (phone) =>
-    set((state) => ({
-      license: {
+    set((state) => {
+      const nextLicense: LicenseInfo = {
         ...state.license,
         linkedAccountPhone: phone.trim() || undefined,
-      },
-    })),
+      };
+      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
+      return { license: nextLicense };
+    }),
 }));

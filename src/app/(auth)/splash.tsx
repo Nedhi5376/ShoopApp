@@ -5,27 +5,48 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { bootstrapApp } from '@/services/appBootstrap';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 export default function SplashScreenView() {
   const router = useRouter();
   const { t } = useTranslation();
-  const hasCompletedOnboarding = usePrototypeStore((s) => s.hasCompletedOnboarding);
-  const isAuthenticated = usePrototypeStore((s) => s.isAuthenticated);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (isAuthenticated) {
-        router.replace('/(tabs)');
-      } else if (hasCompletedOnboarding) {
-        router.replace('/(auth)/login');
-      } else {
-        router.replace('/(auth)/onboarding');
-      }
-    }, 850);
+    let cancelled = false;
 
-    return () => clearTimeout(timer);
-  }, [hasCompletedOnboarding, isAuthenticated, router]);
+    const init = async () => {
+      const minDelay = new Promise((resolve) => setTimeout(resolve, 650));
+      try {
+        const [snapshot] = await Promise.all([bootstrapApp(), minDelay]);
+        if (cancelled) return;
+        if (snapshot.isAuthenticated) {
+          router.replace('/(tabs)');
+        } else if (snapshot.hasCompletedOnboarding) {
+          router.replace('/(auth)/login');
+        } else {
+          router.replace('/(auth)/onboarding');
+        }
+      } catch {
+        await minDelay;
+        if (cancelled) return;
+        const state = usePrototypeStore.getState();
+        if (state.isAuthenticated) {
+          router.replace('/(tabs)');
+        } else if (state.hasCompletedOnboarding) {
+          router.replace('/(auth)/login');
+        } else {
+          router.replace('/(auth)/onboarding');
+        }
+      }
+    };
+
+    void init();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   return (
     <View style={styles.container}>
