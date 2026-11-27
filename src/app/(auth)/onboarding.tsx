@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/ui/AppButton';
@@ -52,7 +52,11 @@ export default function OnboardingScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <View style={styles.badge}>
-            <Ionicons name="book" size={28} color={Colors.primary} />
+            <Image
+              source={require('../../../assets/images/icon.png')}
+              style={styles.logoImage}
+              resizeMode="cover"
+            />
           </View>
           <Text style={styles.title}>{t('onboarding.title')}</Text>
           <Text style={styles.subtitle}>{t('onboarding.subtitle')}</Text>
@@ -95,14 +99,19 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
   },
   badge: {
-    width: 60,
-    height: 60,
+    width: 72,
+    height: 72,
     borderRadius: Radius.lg,
+    overflow: 'hidden',
     backgroundColor: Colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.primaryBorder,
+  },
+  logoImage: {
+    width: 72,
+    height: 72,
   },
   title: {
     ...Typography.h1,

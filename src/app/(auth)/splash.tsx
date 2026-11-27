@@ -1,8 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { bootstrapApp } from '@/services/appBootstrap';
@@ -51,7 +50,11 @@ export default function SplashScreenView() {
   return (
     <View style={styles.container}>
       <View style={styles.logoCard}>
-        <Ionicons name="book" size={48} color={Colors.textOnPrimary} />
+        <Image
+          source={require('../../../assets/images/icon.png')}
+          style={styles.logoImage}
+          resizeMode="cover"
+        />
       </View>
       <Text style={styles.title}>{t('app.name')}</Text>
       <Text style={styles.tagline}>{t('app.tagline')}</Text>
@@ -74,13 +77,18 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   logoCard: {
-    width: 96,
-    height: 96,
+    width: 112,
+    height: 112,
     borderRadius: Radius.xl,
+    overflow: 'hidden',
     backgroundColor: Colors.primaryDark,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.sm,
+  },
+  logoImage: {
+    width: 112,
+    height: 112,
   },
   title: {
     fontSize: 28,
