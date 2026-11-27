@@ -513,10 +513,12 @@ export const INITIAL_STOCK_MOVEMENTS: StockMovement[] = [
   },
 ];
 
+const daysFromNow = (days: number) =>
+  new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+
 export const INITIAL_LICENSE: LicenseInfo = {
-  status: 'active',
-  activationCode: 'DSB-HARAR-2026-001',
-  activatedAt: daysAgo(45),
+  status: 'trial',
+  trialEndsAt: daysFromNow(21),
   deviceId: 'ANDROID-DEMO-8841',
   feeAmount: APP_CONFIG.license.defaultActivationFee,
   currency: APP_CONFIG.license.currency,

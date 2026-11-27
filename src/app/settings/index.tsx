@@ -103,20 +103,39 @@ export default function SettingsScreen() {
               label={
                 license.status === 'active'
                   ? t('settings.licenseActive')
-                  : t('settings.licenseTrial')
+                  : license.status === 'trial'
+                    ? t('settings.licenseTrial')
+                    : t('settings.licenseFreeBasic')
               }
-              tone={license.status === 'active' ? 'success' : 'warning'}
+              tone={
+                license.status === 'active'
+                  ? 'success'
+                  : license.status === 'trial'
+                    ? 'warning'
+                    : 'neutral'
+              }
             />
           </View>
           <Text style={styles.metaText}>
             {t('settings.licenseFee')}: {formatCurrency(license.feeAmount, license.currency)}
           </Text>
+          {license.linkedAccountPhone ? (
+            <Text style={styles.metaText}>
+              {t('settings.linkedAccount')}: {license.linkedAccountPhone}
+            </Text>
+          ) : null}
           {license.activationCode ? (
             <Text style={styles.metaText}>Code: {license.activationCode}</Text>
           ) : null}
           <AppButton
-            title={t('settings.activateLicense')}
+            title={t('settings.upgradeToPremium')}
             variant="secondary"
+            compact
+            onPress={() => router.push('/upgrade' as never)}
+          />
+          <AppButton
+            title={t('settings.activateLicense')}
+            variant="outline"
             compact
             onPress={() => setLicenseModal(true)}
           />

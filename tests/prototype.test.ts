@@ -112,4 +112,22 @@ describe('Prototype store workflows', () => {
     const validResult = store.importBackupJson(exported.json);
     expect(validResult.ok).toBe(true);
   });
+
+  it('supports Option C hybrid license transitions (trial -> free_basic -> active with phone link)', () => {
+    const store = usePrototypeStore.getState();
+    expect(store.license.status).toBe('trial');
+
+    store.setLicensePreviewStatus('free_basic');
+    expect(usePrototypeStore.getState().license.status).toBe('free_basic');
+
+    expect(store.activateLicense('bad')).toBe(false);
+    expect(store.activateLicense('dsb-harar-2026-001', '+251911223344')).toBe(true);
+
+    const updated = usePrototypeStore.getState().license;
+    expect(updated.status).toBe('active');
+    expect(updated.activationCode).toBe('DSB-HARAR-2026-001');
+    expect(updated.linkedAccountPhone).toBe('+251911223344');
+
+    store.setLicensePreviewStatus('trial');
+  });
 });

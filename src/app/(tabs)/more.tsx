@@ -7,10 +7,12 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppCard } from '@/components/ui/AppCard';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 export default function MoreTabScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const lockApp = usePrototypeStore((s) => s.lockApp);
 
   const modules: Array<{
     title: string;
@@ -69,6 +71,13 @@ export default function MoreTabScreen() {
       bg: Colors.infoSoft,
     },
     {
+      title: t('more.upgradeTitle'),
+      icon: 'sparkles-outline',
+      route: '/upgrade',
+      color: Colors.primary,
+      bg: Colors.primarySoft,
+    },
+    {
       title: t('settings.title'),
       icon: 'settings-outline',
       route: '/settings',
@@ -94,6 +103,18 @@ export default function MoreTabScreen() {
               <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
             </AppCard>
           ))}
+          <AppCard
+            onPress={() => {
+              lockApp();
+              router.replace('/(auth)/login');
+            }}
+            style={styles.card}>
+            <View style={[styles.iconCircle, { backgroundColor: Colors.errorSoft }]}>
+              <Ionicons name="log-out-outline" size={24} color={Colors.error} />
+            </View>
+            <Text style={[styles.cardTitle, { color: Colors.error }]}>{t('more.logoutTitle')}</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+          </AppCard>
         </View>
       </ScrollView>
     </View>

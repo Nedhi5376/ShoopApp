@@ -20,6 +20,7 @@ import type {
   Expense,
   LanguageCode,
   LicenseInfo,
+  LicenseStatus,
   Payment,
   PaymentMethod,
   Product,
@@ -108,7 +109,9 @@ interface PrototypeState {
   // Backup & License
   exportBackupJson: () => { json: string; recordCount: number };
   importBackupJson: (json: string) => { ok: boolean; error?: string };
-  activateLicense: (code: string) => void;
+  activateLicense: (code: string, phone?: string) => boolean;
+  setLicensePreviewStatus: (status: LicenseStatus) => void;
+  linkAccountPhone: (phone: string) => void;
 }
 
 const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -520,13 +523,46 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     }
   },
 
-  activateLicense: (code) =>
+  activateLicense: (code, phone) => {
+    const cleaned = code.trim().toUpperCase();
+    if (cleaned.length < 6) return false;
     set((state) => ({
       license: {
         ...state.license,
         status: 'active',
-        activationCode: code.trim().toUpperCase(),
+        activationCode: cleaned,
         activatedAt: new Date().toISOString(),
+        linkedAccountPhone: phone?.trim() || state.license.linkedAccountPhone,
+      },
+    }));
+    return true;
+  },
+
+  setLicensePreviewStatus: (status) =>
+    set((state) => ({
+      license: {
+        ...state.license,
+        status,
+        trialEndsAt:
+          status === 'trial'
+            ? state.license.trialEndsAt ?? new Date(Date.now() + 21 * 86400000).toISOString()
+            : state.license.trialEndsAt,
+        activationCode:
+          status === 'active'
+            ? state.license.activationCode ?? 'DSB-HARAR-2026-001'
+            : undefined,
+        activatedAt:
+          status === 'active'
+            ? state.license.activatedAt ?? new Date().toISOString()
+            : undefined,
+      },
+    })),
+
+  linkAccountPhone: (phone) =>
+    set((state) => ({
+      license: {
+        ...state.license,
+        linkedAccountPhone: phone.trim() || undefined,
       },
     })),
 }));

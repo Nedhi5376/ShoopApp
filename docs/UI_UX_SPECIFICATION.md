@@ -41,6 +41,7 @@ Root Stack
     ├── inventory/index -> Stock Levels, Low-Stock Warnings, Adjustments & Movement History
     ├── reports/index   -> Daily/Weekly/Monthly Sales, Purchases, Expenses, Debts, Inventory, Gross & Net Profit
     ├── backup/index    -> Local Export/Import Backup + Validation + Restore Confirmation
+    ├── upgrade/index   -> Hybrid Plan & Upgrade (30-Day Trial -> Free Basic vs. 200 ETB Premium + Phone Link)
     └── settings/index  -> Language, Shop Profile, Currency, PIN, Sync Status, License, About, Privacy, Support
 ```
 

@@ -145,10 +145,14 @@ export interface StockMovement {
   createdAt: string;
 }
 
+export type LicenseStatus = 'trial' | 'free_basic' | 'active';
+
 export interface LicenseInfo {
-  status: 'trial' | 'active';
+  status: LicenseStatus;
   activationCode?: string;
   activatedAt?: string;
+  trialEndsAt?: string;
+  linkedAccountPhone?: string;
   deviceId: string;
   feeAmount: number;
   currency: string;

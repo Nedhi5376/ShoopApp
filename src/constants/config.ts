@@ -9,6 +9,11 @@ export const APP_CONFIG = {
     defaultActivationFee: 200,
     currency: 'ETB',
     billingModel: 'one_time_activation' as const,
+    trialDays: 30,
+    freeLimits: {
+      maxProducts: 50,
+      maxCustomers: 25,
+    },
     supportPhone: '+251 91 500 2026',
     supportEmail: 'support@digitalshopbook.et',
   },

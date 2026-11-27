@@ -35,6 +35,14 @@ export default function DashboardScreen() {
   const payments = usePrototypeStore((s) => s.payments);
   const expenses = usePrototypeStore((s) => s.expenses);
   const pendingSyncCount = usePrototypeStore((s) => s.pendingSyncCount);
+  const license = usePrototypeStore((s) => s.license);
+
+  const trialDaysLeft = license.trialEndsAt
+    ? Math.max(
+        0,
+        Math.ceil((new Date(license.trialEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+      )
+    : 30;
 
   const todaySalesList = sales.filter((s) => isSameLocalDay(s.createdAt));
   const todayPurchasesList = purchases.filter((p) => isSameLocalDay(p.createdAt));
@@ -122,6 +130,21 @@ export default function DashboardScreen() {
         </View>
 
         <View style={styles.body}>
+          {license.status !== 'active' ? (
+            <Pressable
+              onPress={() => router.push('/upgrade' as never)}
+              style={styles.planBanner}
+              accessibilityRole="button">
+              <Ionicons name="sparkles-outline" size={18} color={Colors.primaryDark} />
+              <Text style={styles.planBannerText}>
+                {license.status === 'trial'
+                  ? t('upgrade.dashboardTrialBanner', { days: trialDaysLeft })
+                  : t('upgrade.dashboardFreeBanner')}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={Colors.primaryDark} />
+            </Pressable>
+          ) : null}
+
           <View style={styles.kpiGrid}>
             <SummaryCard
               title={t('dashboard.todaySales')}
@@ -336,6 +359,23 @@ const styles = StyleSheet.create({
   body: {
     padding: Spacing.lg,
     gap: Spacing.xl,
+  },
+  planBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.primarySoft,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+  },
+  planBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primaryDark,
   },
   kpiGrid: {
     flexDirection: 'row',

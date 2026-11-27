@@ -19,3 +19,7 @@
 ## DEC-005: Strict Phase 1 Boundary (Mock Data & Prototype Store Only)
 - **Decision:** Keep Phase 1 backed by realistic mock data (`src/data/mockData.ts`) and an in-memory Zustand prototype store (`src/store/usePrototypeStore.ts`), deferring SQLite, SecureStore, and backend APIs to Phases 2–5.
 - **Rationale:** Required by Part 5 & Part 16.4 ("UI/UX MUST BE THE FIRST DEVELOPMENT PHASE").
+
+## DEC-006: Hybrid Free-to-Premium Licensing Model (Option C)
+- **Decision:** Adopt a 3-state hybrid monetization model (`trial` -> `free_basic` -> `active`): 30-day full-feature free trial on install, falling back to Free Basic Mode (never locking out read access, daily sales, or local backup export) with a 200 ETB one-time Premium activation and optional owner phone linking for license/backup recovery.
+- **Rationale:** Builds shopkeeper trust in an offline-first market while supporting Telebirr/CBE/agent activation codes and phone-linked cloud backup in later phases.

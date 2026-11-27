@@ -8,6 +8,7 @@ import OnboardingScreen from '@/app/(auth)/onboarding';
 import DashboardScreen from '@/app/(tabs)/index';
 import ProductsTabScreen from '@/app/(tabs)/products';
 import SalesScreen from '@/app/(tabs)/sales';
+import UpgradeScreen from '@/app/upgrade/index';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 import i18n, { changeAppLanguage } from '@/i18n';
 
@@ -106,5 +107,17 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
     expect(screen.getByText('Loading...')).toBeTruthy();
     expect(screen.getByText('Empty box')).toBeTruthy();
     expect(screen.getByText('Failed')).toBeTruthy();
+  });
+
+  it('renders UpgradeScreen with Free Basic vs Premium comparison and activates demo code', async () => {
+    await renderWithI18n(<UpgradeScreen />);
+    expect(screen.getByText('Plan & Upgrade')).toBeTruthy();
+    expect(screen.getByText('Free Basic (Forever)')).toBeTruthy();
+    expect(screen.getByText('Premium Shop Book')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Try Demo Activation'));
+    expect(
+      screen.getByText('Premium unlocked! Thank you for supporting Digital Shop Book.')
+    ).toBeTruthy();
   });
 });
