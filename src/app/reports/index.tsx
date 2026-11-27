@@ -1,28 +1,29 @@
+import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { SummaryCard } from '@/components/cards/SummaryCard';
+import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { Colors, Spacing, Typography } from '@/constants/theme';
-import { usePrototypeStore } from '@/store/usePrototypeStore';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { isPremiumOrTrial } from '@/services/licensePolicy';
 import {
-  calculateSalesFinancials,
-  calculateTotalCustomerReceivables,
-  calculateTotalSupplierPayables,
-  formatCurrency,
-  isSameLocalDay,
-  isWithinDays,
-  roundMoney,
-} from '@/utils/format';
-
-type DateRangeKey = 'today' | 'week' | 'month' | 'all';
+  formatReportShareText,
+  generateFinancialReport,
+  type ReportRangeKey,
+} from '@/services/reportService';
+import { usePrototypeStore } from '@/store/usePrototypeStore';
+import { formatCurrency } from '@/utils/format';
 
 export default function ReportsScreen() {
+  const router = useRouter();
   const { t } = useTranslation();
 
+  const shop = usePrototypeStore((s) => s.shop);
+  const license = usePrototypeStore((s) => s.license);
   const sales = usePrototypeStore((s) => s.sales);
   const purchases = usePrototypeStore((s) => s.purchases);
   const expenses = usePrototypeStore((s) => s.expenses);
@@ -30,43 +31,46 @@ export default function ReportsScreen() {
   const suppliers = usePrototypeStore((s) => s.suppliers);
   const payments = usePrototypeStore((s) => s.payments);
   const products = usePrototypeStore((s) => s.products);
-  const currency = usePrototypeStore((s) => s.shop.currency);
+  const currency = shop.currency;
 
-  const [range, setRange] = useState<DateRangeKey>('month');
+  const hasFullAnalytics = isPremiumOrTrial(license);
+  const [range, setRange] = useState<ReportRangeKey>(hasFullAnalytics ? 'month' : 'today');
+  const activeRange: ReportRangeKey = hasFullAnalytics ? range : 'today';
 
-  const inRange = (iso: string) => {
-    if (range === 'today') return isSameLocalDay(iso);
-    if (range === 'week') return isWithinDays(iso, 7);
-    if (range === 'month') return isWithinDays(iso, 30);
-    return true;
+  const report = useMemo(
+    () =>
+      generateFinancialReport({
+        range: activeRange,
+        sales,
+        purchases,
+        expenses,
+        payments,
+        products,
+        customers,
+        suppliers,
+      }),
+    [activeRange, sales, purchases, expenses, payments, products, customers, suppliers]
+  );
+
+  const handleShare = async () => {
+    const message = formatReportShareText(report, shop.name, currency);
+    await Share.share({ message });
   };
-
-  const filteredSales = useMemo(() => sales.filter((s) => inRange(s.createdAt)), [sales, range]);
-  const filteredPurchases = useMemo(
-    () => purchases.filter((p) => inRange(p.createdAt)),
-    [purchases, range]
-  );
-  const filteredExpenses = useMemo(
-    () => expenses.filter((e) => inRange(e.expenseDate)),
-    [expenses, range]
-  );
-
-  const financials = calculateSalesFinancials(filteredSales, filteredExpenses);
-  const totalPurchases = roundMoney(filteredPurchases.reduce((s, p) => s + p.totalAmount, 0));
-  const receivables = calculateTotalCustomerReceivables(customers, sales, payments);
-  const payables = calculateTotalSupplierPayables(suppliers, purchases, payments);
-  const inventoryValuation = roundMoney(
-    products.filter((p) => p.isActive).reduce((s, p) => s + p.currentStock * p.buyingPrice, 0)
-  );
 
   return (
     <View style={styles.container}>
       <ScreenHeader title={t('reports.title')} showBack />
 
       <ScrollView contentContainerStyle={styles.content}>
-        <ChipSelector<DateRangeKey>
-          selected={range}
-          onSelect={setRange}
+        <ChipSelector<ReportRangeKey>
+          selected={activeRange}
+          onSelect={(val) => {
+            if (!hasFullAnalytics && val !== 'today') {
+              router.push('/upgrade' as never);
+              return;
+            }
+            setRange(val);
+          }}
           options={[
             { value: 'today', label: t('reports.today') },
             { value: 'week', label: t('reports.week') },
@@ -75,78 +79,135 @@ export default function ReportsScreen() {
           ]}
         />
 
+        {!hasFullAnalytics ? (
+          <AppCard style={styles.freeHintCard}>
+            <Text style={styles.freeHintText}>{t('reports.freeRangeHint')}</Text>
+            <AppButton
+              title={t('settings.upgradeToPremium')}
+              variant="secondary"
+              compact
+              onPress={() => router.push('/upgrade' as never)}
+            />
+          </AppCard>
+        ) : null}
+
         <View style={styles.grid}>
           <SummaryCard
             title={t('reports.salesRevenue')}
-            value={formatCurrency(financials.revenue, currency)}
+            value={formatCurrency(report.revenue, currency)}
             icon="trending-up-outline"
             tone="success"
           />
           <SummaryCard
             title={t('reports.totalPurchases')}
-            value={formatCurrency(totalPurchases, currency)}
+            value={formatCurrency(report.totalPurchases, currency)}
             icon="bag-handle-outline"
             tone="info"
           />
           <SummaryCard
             title={t('reports.grossProfit')}
-            value={formatCurrency(financials.grossProfit, currency)}
+            value={formatCurrency(report.grossProfit, currency)}
             icon="cash-outline"
             tone="primary"
           />
           <SummaryCard
             title={t('reports.netProfit')}
-            value={formatCurrency(financials.netProfit, currency)}
+            value={formatCurrency(report.netProfit, currency)}
             icon="stats-chart-outline"
-            tone={financials.netProfit >= 0 ? 'success' : 'error'}
+            tone={report.netProfit >= 0 ? 'success' : 'error'}
           />
         </View>
 
         <AppCard style={styles.ledgerCard}>
           <View style={styles.row}>
             <Text style={styles.label}>{t('reports.salesRevenue')}</Text>
-            <Text style={styles.val}>{formatCurrency(financials.revenue, currency)}</Text>
+            <Text style={styles.val}>{formatCurrency(report.revenue, currency)}</Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.label}>{t('reports.cogs')}</Text>
-            <Text style={styles.val}>-{formatCurrency(financials.cogs, currency)}</Text>
+            <Text style={styles.val}>-{formatCurrency(report.cogs, currency)}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.label}>{t('reports.grossMargin')}</Text>
+            <Text style={styles.val}>{report.grossMarginPct}%</Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.row}>
             <Text style={styles.labelBold}>{t('reports.grossProfit')}</Text>
-            <Text style={styles.valBold}>{formatCurrency(financials.grossProfit, currency)}</Text>
+            <Text style={styles.valBold}>{formatCurrency(report.grossProfit, currency)}</Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.label}>{t('reports.operatingExpenses')}</Text>
-            <Text style={styles.val}>-{formatCurrency(financials.totalExpenses, currency)}</Text>
+            <Text style={styles.val}>-{formatCurrency(report.totalExpenses, currency)}</Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.row}>
             <Text style={styles.labelBold}>{t('reports.netProfit')}</Text>
             <Text style={[styles.valBold, { color: Colors.primaryDark }]}>
-              {formatCurrency(financials.netProfit, currency)}
+              {formatCurrency(report.netProfit, currency)}
             </Text>
           </View>
         </AppCard>
 
         <AppCard style={styles.ledgerCard}>
           <View style={styles.row}>
+            <Text style={styles.label}>{t('reports.cashCollected')}</Text>
+            <Text style={[styles.valBold, { color: Colors.success }]}>
+              {formatCurrency(report.cashCollected, currency)}
+            </Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.label}>{t('reports.cashPaidOut')}</Text>
+            <Text style={[styles.valBold, { color: Colors.error }]}>
+              {formatCurrency(report.cashPaidOut, currency)}
+            </Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.row}>
             <Text style={styles.label}>{t('reports.customerReceivables')}</Text>
             <Text style={[styles.valBold, { color: Colors.warning }]}>
-              {formatCurrency(receivables, currency)}
+              {formatCurrency(report.receivables, currency)}
             </Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.label}>{t('reports.supplierPayables')}</Text>
             <Text style={[styles.valBold, { color: Colors.error }]}>
-              {formatCurrency(payables, currency)}
+              {formatCurrency(report.payables, currency)}
             </Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.label}>{t('reports.inventorySummary')}</Text>
-            <Text style={styles.valBold}>{formatCurrency(inventoryValuation, currency)}</Text>
+            <Text style={styles.valBold}>{formatCurrency(report.inventoryCostValue, currency)}</Text>
           </View>
         </AppCard>
+
+        {report.topProducts.length > 0 ? (
+          <AppCard style={styles.ledgerCard}>
+            <Text style={styles.sectionHeading}>{t('reports.topProducts')}</Text>
+            {report.topProducts.map((item) => (
+              <View key={item.productId} style={styles.row}>
+                <Text style={styles.label}>
+                  {item.productName} ({item.quantitySold})
+                </Text>
+                <Text style={styles.val}>{formatCurrency(item.revenue, currency)}</Text>
+              </View>
+            ))}
+          </AppCard>
+        ) : null}
+
+        {report.expenseBreakdown.length > 0 ? (
+          <AppCard style={styles.ledgerCard}>
+            <Text style={styles.sectionHeading}>{t('reports.expenseBreakdown')}</Text>
+            {report.expenseBreakdown.map((item) => (
+              <View key={item.category} style={styles.row}>
+                <Text style={styles.label}>{item.category}</Text>
+                <Text style={styles.val}>{formatCurrency(item.amount, currency)}</Text>
+              </View>
+            ))}
+          </AppCard>
+        ) : null}
+
+        <AppButton title={t('reports.shareReport')} variant="secondary" onPress={handleShare} />
       </ScrollView>
     </View>
   );
@@ -155,10 +216,18 @@ export default function ReportsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
+  freeHintCard: {
+    backgroundColor: Colors.warningSoft,
+    borderColor: Colors.warning,
+    borderRadius: Radius.md,
+    gap: Spacing.sm,
+  },
+  freeHintText: { fontSize: 13, fontWeight: '600', color: Colors.text },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
   ledgerCard: { gap: Spacing.sm },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  label: { ...Typography.caption },
+  sectionHeading: { ...Typography.h3, fontSize: 15 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm },
+  label: { ...Typography.caption, flex: 1 },
   labelBold: { ...Typography.bodyMedium },
   val: { ...Typography.bodyMedium },
   valBold: { ...Typography.h3 },

@@ -37,4 +37,16 @@
      - Verified sequential FIFO write queue (`enqueueDatabaseTask` / `flushDatabaseQueue`) prevents concurrent transaction collisions.
      - Verified atomic SQLite persistence of Products + opening `stock_movements`, Customers, Suppliers, Purchases (stock increment + buying price update), Sales (stock deduction + COGS snapshot), Payments (inbound/outbound), Expenses, derived debt invariants, and `sync_outbox` queuing.
      - Verified Option C Free Basic caps (`50` active products, `25` customers) vs. unlimited Trial and Premium modes.
-   - Total: **4 test suites passed, 22 tests passed, 0 failed**.
+
+## Phase 4 Reports & Backup Verification
+**Status:** Passed  
+**Date:** 2026-11-27
+
+### Checks Executed
+1. **TypeScript Strict Check (`npm run typecheck` / `tsc --noEmit`)**
+   - Result: Passed with 0 errors across `src/` and `tests/`.
+2. **Financial Report & Checksummed Backup Tests (`npm test` / `jest`)**
+   - `tests/reportsBackup.test.ts`: Passed (2/2 tests):
+     - Verified `generateFinancialReport` cash flow (`cashCollected`, `cashPaidOut`), `grossMarginPct`, `topProducts`, `expenseBreakdown`, and `formatReportShareText`.
+     - Verified `createBackupSnapshot` (v2 checksummed envelope) and `validateBackupJson` (canonical checksum verification, tamper rejection, malformed JSON rejection, and v1 legacy compatibility).
+   - Total: **5 test suites passed, 24 tests passed, 0 failed**.

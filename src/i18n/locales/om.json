@@ -288,7 +288,14 @@
     "totalPurchases": "Ida'ama Bittaa",
     "customerReceivables": "Liqii Maamiltootaa",
     "supplierPayables": "Liqii Dhiyeessitootaa",
-    "inventorySummary": "Tilmaama Kuusaa"
+    "inventorySummary": "Tilmaama Kuusaa",
+    "cashCollected": "Kaashii Sassaabame",
+    "cashPaidOut": "Kaashii Kaffalame",
+    "grossMargin": "Dhibbeentaa Bu'aa",
+    "topProducts": "Meeshaalee Baay'ee Gurguraman",
+    "expenseBreakdown": "Qoqqoodama Baasii",
+    "shareReport": "Cuunfaa Qoodi",
+    "freeRangeHint": "Haalli Bilisaa gabaasa Har'aa ni agarsiisa. Gabaasa ji'aa fi bu'aa guutuuf Premiumitti ol-guddisaa."
   },
   "backup": {
     "title": "Kuusaa Eegumsaa fi Deebisa",
@@ -296,12 +303,14 @@
     "statusLabel": "Haala Kuusaa",
     "statusHealthy": "Bilbila irratti eegameera",
     "exportBtn": "Kuusaa Suuqii Baasi (JSON)",
+    "shareBtn": "Faayila Kuusaa Qoodi / Olkaa'i",
     "importBtn": "Kuusaa Galchii Deebisi",
-    "exportReady": "Kuusaan qophaa'eera (galmeewwan {{records}}). Nageenyaan olkaa'uuf qophii dha.",
+    "exportReady": "Kuusaan mirkaneeffame qophaa'eera (galmeewwan {{records}}). Nageenyaan olkaa'uuf qophii dha.",
     "restoreConfirmTitle": "Deebisuu Mirkaneessi",
-    "restoreConfirmDesc": "Kuusaan mirkanaa'eera. Deebisuun odeeffannoo ammaa galmee kuusaa kanaan bakka buusa.",
-    "validationError": "Gosti faayila kuusaa sirrii miti. Odeeffannoo eeguuf deebisuun dhaabameera.",
-    "restoreSuccess": "Odeeffannoon suuqii milkaa'inaan deebifameera!"
+    "restoreConfirmDesc": "Kuusaan {{shop}} mirkanaa'eera (galmeewwan {{records}}). Deebisuun odeeffannoo ammaa ni bakka buusa.",
+    "checksumVerified": "Qulqullinni faayilaa (checksum) mirkanaa'eera",
+    "validationError": "Faayilli kuusaa sirrii miti ykn manca'eera. Odeeffannoo eeguuf deebisuun dhaabameera.",
+    "restoreSuccess": "Odeeffannoon suuqii milkaa'inaan deebifamee kuufameera!"
   },
   "more": {
     "title": "Kutaalee Dabalataa",

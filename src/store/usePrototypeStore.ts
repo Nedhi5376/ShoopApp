@@ -15,6 +15,7 @@ import {
 } from '@/data/mockData';
 import { changeAppLanguage } from '@/i18n';
 import { authService } from '@/services/authService';
+import { createBackupSnapshot, validateBackupJson } from '@/services/backupService';
 import { businessPersistence } from '@/services/businessPersistence';
 import { foundationPersistence } from '@/services/foundationPersistence';
 import type {
@@ -81,6 +82,7 @@ interface PrototypeState {
     expenses?: Expense[];
     stockMovements?: StockMovement[];
     pendingSyncCount?: number;
+    lastBackupAt?: string;
   }) => void;
   setLanguage: (lang: LanguageCode) => void;
   completeOnboarding: () => void;
@@ -180,6 +182,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       expenses: snapshot.expenses ?? state.expenses,
       stockMovements: snapshot.stockMovements ?? state.stockMovements,
       pendingSyncCount: snapshot.pendingSyncCount ?? state.pendingSyncCount,
+      lastBackupAt: snapshot.lastBackupAt ?? state.lastBackupAt,
     })),
 
   setLanguage: (lang) => {
@@ -560,9 +563,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
 
   exportBackupJson: () => {
     const s = get();
-    const payload = {
-      schemaVersion: 1,
-      exportedAt: new Date().toISOString(),
+    const snapshot = createBackupSnapshot({
       shop: s.shop,
       categories: s.categories,
       products: s.products,
@@ -573,54 +574,26 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       payments: s.payments,
       expenses: s.expenses,
       stockMovements: s.stockMovements,
-    };
-    const recordCount =
-      s.products.length +
-      s.customers.length +
-      s.suppliers.length +
-      s.sales.length +
-      s.purchases.length +
-      s.payments.length +
-      s.expenses.length;
-    set({ lastBackupAt: payload.exportedAt });
-    return { json: JSON.stringify(payload, null, 2), recordCount };
+    });
+    void foundationPersistence.saveLastBackupAt(snapshot.exportedAt).catch(() => undefined);
+    set({ lastBackupAt: snapshot.exportedAt });
+    return { json: snapshot.json, recordCount: snapshot.recordCount };
   },
 
   importBackupJson: (raw) => {
-    try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (
-        !parsed ||
-        typeof parsed.schemaVersion !== 'number' ||
-        !parsed.shop ||
-        !Array.isArray(parsed.products) ||
-        !Array.isArray(parsed.sales)
-      ) {
-        return { ok: false, error: 'INVALID_SCHEMA' };
-      }
-      const restoredSnapshot = {
-        shop: parsed.shop as ShopProfile,
-        categories: Array.isArray(parsed.categories) ? (parsed.categories as Category[]) : get().categories,
-        products: parsed.products as Product[],
-        customers: Array.isArray(parsed.customers) ? (parsed.customers as Customer[]) : [],
-        suppliers: Array.isArray(parsed.suppliers) ? (parsed.suppliers as Supplier[]) : [],
-        sales: parsed.sales as Sale[],
-        purchases: Array.isArray(parsed.purchases) ? (parsed.purchases as Purchase[]) : [],
-        payments: Array.isArray(parsed.payments) ? (parsed.payments as Payment[]) : [],
-        expenses: Array.isArray(parsed.expenses) ? (parsed.expenses as Expense[]) : [],
-        stockMovements: Array.isArray(parsed.stockMovements)
-          ? (parsed.stockMovements as StockMovement[])
-          : [],
-      };
-      void businessPersistence.restoreBackup(restoredSnapshot).catch(() => undefined);
-      set({
-        ...restoredSnapshot,
-        lastBackupAt: new Date().toISOString(),
-      });
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'PARSE_ERROR' };
+    const validation = validateBackupJson(raw);
+    if (!validation.ok) {
+      return { ok: false, error: validation.error.message };
     }
+    const restoredSnapshot = validation.data.data;
+    const restoredAt = new Date().toISOString();
+    void businessPersistence.restoreBackup(restoredSnapshot).catch(() => undefined);
+    void foundationPersistence.saveLastBackupAt(restoredAt).catch(() => undefined);
+    set({
+      ...restoredSnapshot,
+      lastBackupAt: restoredAt,
+    });
+    return { ok: true };
   },
 
   activateLicense: (code, phone) => {

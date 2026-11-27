@@ -67,6 +67,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       hasCompletedOnboarding,
       hasCompletedShopSetup,
       language,
+      lastBackupAt,
       shop,
       hasPinConfigured,
       session,
@@ -74,6 +75,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       settingsRepo.getBoolean('onboarding_completed', false),
       settingsRepo.getBoolean('shop_setup_completed', true),
       settingsRepo.getLanguage('om'),
+      settingsRepo.get('last_backup_at'),
       shopRepo.getActiveShop(),
       authService.hasConfiguredPin(),
       authService.getSessionState(),
@@ -136,6 +138,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       expenses,
       stockMovements,
       pendingSyncCount,
+      lastBackupAt: lastBackupAt ?? undefined,
     });
 
     return snapshot;

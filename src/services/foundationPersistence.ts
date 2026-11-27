@@ -28,6 +28,14 @@ export const foundationPersistence = {
     });
   },
 
+  saveLastBackupAt(isoDate: string): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteSettingsRepository(db).set('last_backup_at', isoDate);
+    });
+  },
+
   saveShopProfile(shop: ShopProfile, markSetupCompleted = true): Promise<void> {
     if (!isDatabaseInitialized()) return Promise.resolve();
     return enqueueDatabaseTask(async () => {

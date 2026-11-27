@@ -1,7 +1,7 @@
 # Project Status — Digital Shop Book
 
 **Last Updated:** 2026-11-27  
-**Current Phase:** Phase 3 — Core Business Modules (Completed) -> Ready for Phase 4 (Backup Encryption & Verification) or Phase 5 (Backend SaaS API)  
+**Current Phase:** Phase 4 — Reports & Backup (Completed) -> Ready for Phase 5 (Backend & SaaS Infrastructure)  
 **Target Platform:** Android Mobile Application (React Native + Expo SDK 58 + TypeScript)
 
 ## Phase Tracker
@@ -12,7 +12,7 @@
 | Phase 1 | UI/UX Design & Prototype | Completed | Design system, trilingual i18n (`om`, `am`, `en`), reusable component library, realistic mock data, all 19 screens + Option C hybrid upgrade UI |
 | Phase 2 | Application Foundation | Completed | Expo SQLite schema & versioned migrations (17 core tables + `app_settings`), repository layer, `expo-secure-store` + `expo-crypto` salted SHA-256 PIN/session security, shared `AppError`/`Result`, app bootstrap |
 | Phase 3 | Core Business Modules | Completed | Full SQLite persistence for Products, Categories, Customers, Suppliers, Purchases, Inventory/Stock Movements, Atomic Sales + COGS snapshots, Customer/Supplier Debts & Payments, Expenses, Backup Restore DB replacement, Sync Outbox queuing, and Option C Free Basic caps |
-| Phase 4 | Reports & Backup | Pending | Financial calculations, date-ranged reports, local JSON/encrypted backup export/import & validation |
+| Phase 4 | Reports & Backup | Completed | Date-ranged financial report engine (cash flow, gross margin %, top products, expense breakdown, Share export), v2 checksummed + Zod-validated JSON backup/restore persisted to SQLite & `last_backup_at` |
 | Phase 5 | Backend & SaaS Infrastructure | Pending | Node.js + Express + PostgreSQL + Prisma REST API & tenant isolation |
 | Phase 6 | Offline Synchronization | Pending | Sync outbox, connectivity listener, idempotent push/pull, conflict detection |
 | Phase 7 | Production Preparation | Pending | Regression, security & device testing, APK/AAB builds via EAS, user docs |

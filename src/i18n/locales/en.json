@@ -288,7 +288,14 @@
     "totalPurchases": "Total Purchases",
     "customerReceivables": "Customer Receivables",
     "supplierPayables": "Supplier Payables",
-    "inventorySummary": "Inventory Valuation"
+    "inventorySummary": "Inventory Valuation",
+    "cashCollected": "Cash Collected",
+    "cashPaidOut": "Cash Paid Out",
+    "grossMargin": "Gross Margin",
+    "topProducts": "Top Selling Products",
+    "expenseBreakdown": "Expense Breakdown",
+    "shareReport": "Share Summary",
+    "freeRangeHint": "Free Basic shows Today's summary. Upgrade to Premium for full multi-month profit analytics."
   },
   "backup": {
     "title": "Backup & Restore",
@@ -296,12 +303,14 @@
     "statusLabel": "Backup Status",
     "statusHealthy": "Protected locally",
     "exportBtn": "Export Shop Backup (JSON)",
+    "shareBtn": "Share / Save Backup File",
     "importBtn": "Import & Restore Backup",
-    "exportReady": "Backup snapshot generated ({{records}} records). Ready to save safely.",
+    "exportReady": "Checksummed backup snapshot generated ({{records}} records). Ready to save safely.",
     "restoreConfirmTitle": "Confirm Restore",
-    "restoreConfirmDesc": "Backup validated successfully. Restoring will replace current prototype state with the backup snapshot.",
-    "validationError": "Invalid backup file format. Restore cancelled to protect your shop data.",
-    "restoreSuccess": "Shop data restored and verified!"
+    "restoreConfirmDesc": "Backup validated for {{shop}} ({{records}} records). Restoring will replace current shop records.",
+    "checksumVerified": "Integrity checksum verified",
+    "validationError": "Invalid or corrupted backup file. Restore cancelled to protect your shop data.",
+    "restoreSuccess": "Shop data restored and saved to local database!"
   },
   "more": {
     "title": "More Modules",

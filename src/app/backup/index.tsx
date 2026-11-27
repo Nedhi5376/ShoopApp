@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Colors, Spacing, Typography } from '@/constants/theme';
+import { validateBackupJson, type ValidatedBackupSummary } from '@/services/backupService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatDateTime } from '@/utils/format';
 
@@ -25,7 +26,7 @@ export default function BackupScreen() {
   const [statusMsg, setStatusMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(
     null
   );
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pendingSummary, setPendingSummary] = useState<ValidatedBackupSummary | null>(null);
 
   const handleExport = () => {
     const res = exportBackupJson();
@@ -37,22 +38,27 @@ export default function BackupScreen() {
     });
   };
 
-  const handleValidateRestore = () => {
-    try {
-      const parsed = JSON.parse(importInput) as Record<string, unknown>;
-      if (!parsed || typeof parsed.schemaVersion !== 'number' || !parsed.shop) {
-        setStatusMsg({ tone: 'error', text: t('backup.validationError') });
-        return;
-      }
-      setConfirmOpen(true);
-    } catch {
-      setStatusMsg({ tone: 'error', text: t('backup.validationError') });
+  const handleShareBackup = async () => {
+    const jsonToShare = exportedText || exportBackupJson().json;
+    if (!exportedText) {
+      setExportedText(jsonToShare);
+      setImportInput(jsonToShare);
     }
+    await Share.share({ message: jsonToShare });
+  };
+
+  const handleValidateRestore = () => {
+    const validation = validateBackupJson(importInput);
+    if (!validation.ok) {
+      setStatusMsg({ tone: 'error', text: t('backup.validationError') });
+      return;
+    }
+    setPendingSummary(validation.data);
   };
 
   const handleConfirmRestore = () => {
     const res = importBackupJson(importInput);
-    setConfirmOpen(false);
+    setPendingSummary(null);
     if (res.ok) {
       setStatusMsg({ tone: 'success', text: t('backup.restoreSuccess') });
     } else {
@@ -98,6 +104,7 @@ export default function BackupScreen() {
         ) : null}
 
         <AppButton title={t('backup.exportBtn')} onPress={handleExport} />
+        <AppButton title={t('backup.shareBtn')} variant="outline" onPress={handleShareBackup} />
 
         {exportedText ? (
           <AppCard style={styles.previewCard}>
@@ -123,12 +130,24 @@ export default function BackupScreen() {
       </ScrollView>
 
       <ModalSheet
-        visible={confirmOpen}
+        visible={pendingSummary !== null}
         title={t('backup.restoreConfirmTitle')}
-        onClose={() => setConfirmOpen(false)}>
-        <Text style={styles.modalDesc}>{t('backup.restoreConfirmDesc')}</Text>
+        onClose={() => setPendingSummary(null)}>
+        {pendingSummary ? (
+          <>
+            <Text style={styles.modalDesc}>
+              {t('backup.restoreConfirmDesc', {
+                shop: pendingSummary.shopName,
+                records: pendingSummary.recordCount,
+              })}
+            </Text>
+            {pendingSummary.checksumVerified ? (
+              <Badge label={t('backup.checksumVerified')} tone="success" />
+            ) : null}
+          </>
+        ) : null}
         <AppButton title={t('common.restore')} onPress={handleConfirmRestore} />
-        <AppButton title={t('common.cancel')} variant="outline" onPress={() => setConfirmOpen(false)} />
+        <AppButton title={t('common.cancel')} variant="outline" onPress={() => setPendingSummary(null)} />
       </ModalSheet>
     </View>
   );

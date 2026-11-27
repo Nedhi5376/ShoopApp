@@ -288,7 +288,14 @@
     "totalPurchases": "ጠቅላላ ግዢ",
     "customerReceivables": "የደንበኞች እዳ",
     "supplierPayables": "የአቅራቢዎች እዳ",
-    "inventorySummary": "የክምችት ግምት"
+    "inventorySummary": "የክምችት ግምት",
+    "cashCollected": "የተሰበሰበ ጥሬ ገንዘብ",
+    "cashPaidOut": "የተከፈለ ጥሬ ገንዘብ",
+    "grossMargin": "ጠቅላላ የትርፍ መጠን",
+    "topProducts": "በብዛት የተሸጡ ምርቶች",
+    "expenseBreakdown": "የወጪ ዝርዝር",
+    "shareReport": "ማጠቃለያ አጋራ",
+    "freeRangeHint": "ነጻ መሰረታዊ የዛሬን ማጠቃለያ ያሳያል። ሙሉ የብዙ ወር የትርፍ ትንታኔ ለማየት ወደ Premium ያሻሽሉ።"
   },
   "backup": {
     "title": "ምትኬ እና መልሶ ማግኛ",
@@ -296,12 +303,14 @@
     "statusLabel": "የምትኬ ሁኔታ",
     "statusHealthy": "በስልኩ ላይ ተጠብቋል",
     "exportBtn": "የሱቅ ምትኬ አውጣ (JSON)",
+    "shareBtn": "የምትኬ ፋይል አጋራ / አስቀምጥ",
     "importBtn": "ምትኬ አስገባ እና መልስ",
-    "exportReady": "ምትኬ ተዘጋጅቷል ({{records}} መዝገቦች)። በጥንቃቄ ለማስቀመጥ ዝግጁ ነው።",
+    "exportReady": "የተረጋገጠ ምትኬ ተዘጋጅቷል ({{records}} መዝገቦች)። በጥንቃቄ ለማስቀመጥ ዝግጁ ነው።",
     "restoreConfirmTitle": "መልሶ ማግኛን ያረጋግጡ",
-    "restoreConfirmDesc": "ምትኬው በተሳካ ሁኔታ ተረጋግጧል። መመለስ የአሁኑን መረጃ በምትኬው ይተካል።",
-    "validationError": "ልክ ያልሆነ የምትኬ ፋይል ቅርጸት። መረጃዎን ለመጠበቅ መመለሱ ተሰርዟል።",
-    "restoreSuccess": "የሱቅ መረጃ ተመልሶ ተረጋግጧል!"
+    "restoreConfirmDesc": "ለ{{shop}} የተዘጋጀ ምትኬ ተረጋግጧል ({{records}} መዝገቦች)። መመለስ የአሁኑን የሱቅ መዝገብ ይተካል።",
+    "checksumVerified": "የፋይል ትክክለኛነት (checksum) ተረጋግጧል",
+    "validationError": "ልክ ያልሆነ ወይም የተበላሸ የምትኬ ፋይል። መረጃዎን ለመጠበቅ መመለሱ ተሰርዟል።",
+    "restoreSuccess": "የሱቅ መረጃ ተመልሶ በስልኩ ዳታቤዝ ተቀምጧል!"
   },
   "more": {
     "title": "ተጨማሪ ክፍሎች",
