@@ -52,6 +52,7 @@ export default function ProductsTabScreen() {
       <ScreenHeader
         title={t('products.title')}
         subtitle={`${products.filter((p) => p.isActive).length} ${t('products.inStock')}`}
+        showBack
         rightSlot={
           <Pressable
             onPress={() => router.push('/products/form')}

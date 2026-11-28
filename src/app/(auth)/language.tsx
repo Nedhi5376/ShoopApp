@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/ui/AppButton';
@@ -26,8 +26,22 @@ export default function LanguageSelectionScreen() {
     router.push('/(auth)/login');
   };
 
+  const showBackButton =
+    fromSettings === '1' || (typeof router.canGoBack === 'function' && router.canGoBack());
+
   return (
     <SafeAreaView style={styles.safe}>
+      {showBackButton ? (
+        <View style={styles.topBar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back', { defaultValue: 'Back' })}
+            onPress={() => router.back()}
+            style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}>
+            <Ionicons name="arrow-back" size={22} color={Colors.text} />
+          </Pressable>
+        </View>
+      ) : null}
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <View style={styles.iconCircle}>
@@ -75,6 +89,23 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  topBar: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceMuted,
+  },
+  backBtnPressed: {
+    opacity: 0.75,
   },
   content: {
     padding: Spacing.xl,

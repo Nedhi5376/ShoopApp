@@ -137,6 +137,7 @@ export default function SalesScreen() {
     <View style={styles.container}>
       <ScreenHeader
         title={t('sales.title')}
+        showBack
         rightSlot={
           <View style={styles.segmentWrap}>
             <Pressable

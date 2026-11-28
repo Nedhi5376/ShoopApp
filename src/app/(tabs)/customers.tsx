@@ -92,6 +92,7 @@ export default function CustomersScreen() {
     <View style={styles.container}>
       <ScreenHeader
         title={t('customers.title')}
+        showBack
         rightSlot={
           <Pressable onPress={() => setModalOpen(true)} style={styles.addBtn}>
             <Ionicons name="person-add-outline" size={20} color={Colors.textOnPrimary} />

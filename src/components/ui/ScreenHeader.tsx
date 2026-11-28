@@ -10,6 +10,7 @@ interface ScreenHeaderProps {
   title: string;
   subtitle?: string;
   showBack?: boolean;
+  onBack?: () => void;
   rightSlot?: React.ReactNode;
 }
 
@@ -17,9 +18,22 @@ export function ScreenHeader({
   title,
   subtitle,
   showBack = false,
+  onBack,
   rightSlot,
 }: ScreenHeaderProps) {
   const router = useRouter();
+
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
+    if (typeof router.canGoBack === 'function' && !router.canGoBack()) {
+      router.replace('/(tabs)');
+      return;
+    }
+    router.back();
+  };
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeTop}>
@@ -28,7 +42,7 @@ export function ScreenHeader({
           {showBack ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.back()}
+              onPress={handleBack}
               style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}>
               <Ionicons name="arrow-back" size={22} color={Colors.text} />
             </Pressable>

@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import LanguageSelectionScreen from '@/app/(auth)/language';
 import OnboardingScreen from '@/app/(auth)/onboarding';
+import TabsLayout from '@/app/(tabs)/_layout';
 import DashboardScreen from '@/app/(tabs)/index';
 import ProductsTabScreen from '@/app/(tabs)/products';
 import SalesScreen from '@/app/(tabs)/sales';
@@ -12,14 +13,29 @@ import UpgradeScreen from '@/app/upgrade/index';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 import i18n, { changeAppLanguage } from '@/i18n';
 
-jest.mock('expo-router', () => ({
-  useRouter: () => ({
-    push: jest.fn(),
-    replace: jest.fn(),
-    back: jest.fn(),
-  }),
-  useLocalSearchParams: () => ({}),
-}));
+jest.mock('expo-router', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const Tabs = ({ screenOptions, children }: any) => (
+    <View
+      testID="tabs-navigator"
+      accessibilityState={{ busy: Boolean(screenOptions?.tabBarHideOnKeyboard) }}
+      style={screenOptions?.tabBarStyle}>
+      {children}
+    </View>
+  );
+  Tabs.Screen = () => null;
+
+  return {
+    Tabs,
+    useRouter: () => ({
+      push: jest.fn(),
+      replace: jest.fn(),
+      back: jest.fn(),
+    }),
+    useLocalSearchParams: () => ({}),
+  };
+});
 
 jest.mock('@expo/vector-icons', () => {
   const { Text } = require('react-native');
@@ -74,6 +90,7 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
 
   it('toggles Loading, Empty, and Error states on Products screen', async () => {
     await renderWithI18n(<ProductsTabScreen />);
+    expect(screen.getByText('arrow-back')).toBeTruthy();
     expect(screen.getByText('White Sugar (1kg)')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Loading'));
@@ -119,5 +136,42 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
     expect(
       screen.getByText('Premium unlocked! Thank you for supporting Digital Shop Book.')
     ).toBeTruthy();
+  });
+
+  it('adds bottom safe area inset to tabBarStyle and hides tab bar on keyboard', async () => {
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 24, left: 0, right: 0, bottom: 48 },
+        }}>
+        <I18nextProvider i18n={i18n}>
+          <TabsLayout />
+        </I18nextProvider>
+      </SafeAreaProvider>
+    );
+
+    const tabs = screen.getByTestId('tabs-navigator');
+    expect(tabs.props.accessibilityState).toMatchObject({ busy: true });
+    expect(tabs.props.style).toMatchObject({
+      height: 102,
+      paddingBottom: 48,
+      paddingTop: 6,
+    });
+
+    await render(
+      <SafeAreaProvider initialMetrics={INITIAL_METRICS}>
+        <I18nextProvider i18n={i18n}>
+          <TabsLayout />
+        </I18nextProvider>
+      </SafeAreaProvider>
+    );
+
+    const fallbackTabs = screen.getByTestId('tabs-navigator');
+    expect(fallbackTabs.props.style).toMatchObject({
+      height: 62,
+      paddingBottom: 8,
+      paddingTop: 6,
+    });
   });
 });
