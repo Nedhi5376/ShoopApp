@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Image,
   Platform,
   Pressable,
@@ -49,34 +50,34 @@ const PROVIDER_THEMES: Record<ManualPaymentMethod, ProviderTheme> = {
   Telebirr: {
     label: 'Telebirr',
     icon: 'phone-portrait-outline',
-    accent: '#0284C7',
-    tint: '#E0F2FE',
-    border: '#38BDF8',
-    numberColor: '#0369A1',
+    accent: '#16A34A',
+    tint: '#DCFCE7',
+    border: '#4ADE80',
+    numberColor: '#15803D',
   },
   CBE: {
     label: 'CBE Bank',
     icon: 'business-outline',
-    accent: '#059669',
-    tint: '#ECFDF5',
-    border: '#34D399',
-    numberColor: '#047857',
+    accent: '#7C1D78',
+    tint: '#FAF0FA',
+    border: '#C064BD',
+    numberColor: '#631460',
   },
   'E-Birr': {
     label: 'E-Birr',
     icon: 'wallet-outline',
-    accent: '#7C3AED',
-    tint: '#F5F3FF',
-    border: '#A78BFA',
-    numberColor: '#6D28D9',
+    accent: '#009E49',
+    tint: '#ECFDF3',
+    border: '#34D37B',
+    numberColor: '#007A38',
   },
   Coopebirr: {
     label: 'Coopebirr',
     icon: 'card-outline',
-    accent: '#EA580C',
-    tint: '#FFF7ED',
-    border: '#FB923C',
-    numberColor: '#C2410C',
+    accent: '#008FD5',
+    tint: '#E6F6FD',
+    border: '#00AEEF',
+    numberColor: '#006B9F',
   },
 };
 
@@ -112,6 +113,7 @@ export default function PayTabScreen() {
     uri: string;
     mimeType?: string;
     fileName?: string;
+    base64?: string;
   } | null>(null);
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -165,6 +167,43 @@ export default function PayTabScreen() {
     void loadRemoteState();
   }, []);
 
+  const refreshStatusSilently = useCallback(async () => {
+    const activeSession = session ?? (await cloudAuthService.getSession());
+    if (!activeSession) return;
+    const statusRes = await fetchMyPaymentStatus(activeSession);
+    if (statusRes.ok) {
+      setLatestSubmission(statusRes.data.latestSubmission);
+      setSubscriptionFee(statusRes.data.subscriptionFee);
+      setCurrency(statusRes.data.currency);
+      syncRemoteLicenseStatus(
+        statusRes.data.subscriptionStatus,
+        statusRes.data.subscriptionFee,
+        statusRes.data.currency
+      );
+    }
+  }, [session, syncRemoteLicenseStatus]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void refreshStatusSilently();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [refreshStatusSilently]);
+
+  useEffect(() => {
+    if (!session || latestSubmission?.status !== 'pending') return;
+    const intervalId = setInterval(() => {
+      void refreshStatusSilently();
+    }, 3000);
+    return () => {
+      clearInterval(intervalId);
+    };
+  }, [session, latestSubmission?.status, refreshStatusSilently]);
+
   useEffect(() => {
     if (!fullName.trim() && shop.ownerName) {
       setFullName(shop.ownerName);
@@ -208,14 +247,17 @@ export default function PayTabScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
-        quality: 0.85,
+        quality: 0.25,
+        base64: true,
       });
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
+        const mimeType = asset.mimeType ?? 'image/jpeg';
         setReceiptAsset({
           uri: asset.uri,
-          mimeType: asset.mimeType ?? 'image/jpeg',
+          mimeType,
           fileName: asset.fileName ?? `receipt-${Date.now()}.jpg`,
+          base64: asset.base64 ? `data:${mimeType};base64,${asset.base64}` : undefined,
         });
       }
     } catch {
@@ -234,14 +276,17 @@ export default function PayTabScreen() {
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
-        quality: 0.85,
+        quality: 0.25,
+        base64: true,
       });
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
+        const mimeType = asset.mimeType ?? 'image/jpeg';
         setReceiptAsset({
           uri: asset.uri,
-          mimeType: asset.mimeType ?? 'image/jpeg',
+          mimeType,
           fileName: asset.fileName ?? `receipt-camera-${Date.now()}.jpg`,
+          base64: asset.base64 ? `data:${mimeType};base64,${asset.base64}` : undefined,
         });
       }
     } catch {
@@ -249,24 +294,79 @@ export default function PayTabScreen() {
     }
   };
 
-  const submitWithSession = async (activeSession: CloudSession) => {
+  const tryAutoConnect = async (): Promise<CloudSession | null> => {
+    const autoPassword = `shop-${license.deviceId || 'default'}`;
+    const rawPhone = (license.linkedAccountPhone ?? shop.phone ?? '').trim();
+    const deviceFallbackId = `dev-${(license.deviceId || 'shopapp').replace(/\s+/g, '')}`;
+    const candidates = [
+      ...(rawPhone.length >= 7 ? [rawPhone] : []),
+      deviceFallbackId,
+    ];
+
+    for (const phone of candidates) {
+      const payload = {
+        phone,
+        password: autoPassword,
+        shop: { ...shop, ownerName: fullName.trim() || shop.ownerName },
+        deviceId: license.deviceId,
+      };
+
+      const regRes = await cloudAuthService.connectAccount({ mode: 'register', ...payload });
+      if (regRes.ok) {
+        linkAccountPhone(phone);
+        setSession(regRes.data);
+        return regRes.data;
+      }
+
+      const loginRes = await cloudAuthService.connectAccount({ mode: 'login', ...payload });
+      if (loginRes.ok) {
+        linkAccountPhone(phone);
+        setSession(loginRes.data);
+        return loginRes.data;
+      }
+    }
+
+    return null;
+  };
+
+  const submitWithSession = async (activeSession: CloudSession, allowReauth = true) => {
     setSubmitting(true);
     setFormError(null);
-    const parsedAmount = Number(amountPaid) || subscriptionFee;
-    const res = await submitManualPayment(activeSession, {
-      fullName: fullName.trim(),
+    const resolvedName =
+      fullName.trim() || shop.ownerName?.trim() || shop.name?.trim() || 'Shop Owner';
+    const parsedAmount = Number(amountPaid);
+    const resolvedAmount =
+      Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : subscriptionFee;
+    const payload = {
+      fullName: resolvedName,
       paymentMethod: selectedMethod,
       verificationMethod,
       transactionNumber:
         verificationMethod === 'transaction_info'
           ? transactionNumber.trim()
           : screenshotNote.trim() || undefined,
-      amountPaid: parsedAmount,
+      amountPaid: resolvedAmount,
       shopId: activeSession.cloudShopId,
       receiptImageUri: verificationMethod === 'screenshot' ? receiptAsset?.uri : undefined,
+      receiptImageBase64: verificationMethod === 'screenshot' ? receiptAsset?.base64 : undefined,
       receiptMimeType: receiptAsset?.mimeType,
       receiptFileName: receiptAsset?.fileName,
-    });
+    };
+    const res = await submitManualPayment(activeSession, payload);
+
+    if (!res.ok && res.error.code === 'UNAUTHORIZED' && allowReauth) {
+      await cloudAuthService.clearSession();
+      setSession(null);
+      const freshSession = await tryAutoConnect();
+      if (freshSession) {
+        await submitWithSession(freshSession, false);
+        return;
+      }
+      setSubmitting(false);
+      setFormError('Unable to reach server. Please check your internet connection and try again.');
+      return;
+    }
+
     setSubmitting(false);
 
     if (!res.ok) {
@@ -279,19 +379,10 @@ export default function PayTabScreen() {
 
   const handleSubmit = async () => {
     setFormError(null);
-    if (!fullName.trim() || fullName.trim().length < 2) {
-      setFormError('Please enter your Full Name.');
-      return;
-    }
 
     if (verificationMethod === 'transaction_info') {
-      if (!transactionNumber.trim() || transactionNumber.trim().length < 3) {
-        setFormError('Please enter a valid Transaction Number from your SMS or receipt.');
-        return;
-      }
-      const amt = Number(amountPaid);
-      if (!Number.isFinite(amt) || amt <= 0) {
-        setFormError('Please enter a valid Amount Paid.');
+      if (!transactionNumber.trim()) {
+        setFormError('Please enter the Transaction Number from your SMS or receipt.');
         return;
       }
     } else if (!receiptAsset?.uri) {
@@ -299,9 +390,17 @@ export default function PayTabScreen() {
       return;
     }
 
-    const activeSession = session ?? (await cloudAuthService.getSession());
+    let activeSession = session ?? (await cloudAuthService.getSession());
     if (!activeSession) {
-      setAuthModalOpen(true);
+      setSubmitting(true);
+      activeSession = await tryAutoConnect();
+      if (!activeSession) {
+        setSubmitting(false);
+      }
+    }
+
+    if (!activeSession) {
+      setFormError('Unable to reach server. Please check your internet connection and try again.');
       return;
     }
 
@@ -333,17 +432,6 @@ export default function PayTabScreen() {
     setSession(res.data);
     setAuthModalOpen(false);
     setAuthPassword('');
-
-    const statusRes = await fetchMyPaymentStatus(res.data);
-    if (statusRes.ok && statusRes.data.latestSubmission?.status === 'pending') {
-      setLatestSubmission(statusRes.data.latestSubmission);
-      syncRemoteLicenseStatus(
-        statusRes.data.subscriptionStatus,
-        statusRes.data.subscriptionFee,
-        statusRes.data.currency
-      );
-      return;
-    }
 
     await submitWithSession(res.data);
   };
@@ -488,9 +576,7 @@ export default function PayTabScreen() {
             <CopyInfoBox
               label="Account Number / Phone"
               value={activeAccount.accountNumber}
-              valueColor={
-                selectedMethod === 'CBE' ? '#047857' : activeTheme.numberColor
-              }
+              valueColor={activeTheme.numberColor}
               copied={copiedField === 'accountNumber'}
               onCopy={() => void handleCopy('accountNumber', activeAccount.accountNumber)}
               testID="copy-account-number"

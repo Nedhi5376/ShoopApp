@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { APP_CONFIG } from '@/constants/config';
 import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
 import type { LicenseStatus } from '@/types/domain';
@@ -206,41 +208,16 @@ export async function submitManualPayment(
     amountPaid: number;
     shopId?: string;
     receiptImageUri?: string;
+    receiptImageBase64?: string;
     receiptMimeType?: string;
     receiptFileName?: string;
   },
   baseUrl?: string
 ): Promise<Result<PaymentSubmission>> {
   const origin = resolveBackendOrigin(baseUrl);
-  const sendRequest = async (token: string) => {
-    if (input.verificationMethod === 'screenshot' && input.receiptImageUri) {
-      const formData = new FormData();
-      formData.append('fullName', input.fullName.trim());
-      formData.append('paymentMethod', input.paymentMethod);
-      formData.append('verificationMethod', input.verificationMethod);
-      formData.append('amountPaid', String(input.amountPaid));
-      if (input.transactionNumber?.trim()) {
-        formData.append('transactionNumber', input.transactionNumber.trim());
-      }
-      if (input.shopId) {
-        formData.append('shopId', input.shopId);
-      }
-      formData.append('receiptImage', {
-        uri: input.receiptImageUri,
-        name: input.receiptFileName ?? `receipt-${Date.now()}.jpg`,
-        type: input.receiptMimeType ?? 'image/jpeg',
-      } as unknown as Blob);
 
-      return fetch(`${origin}/api/payments/submit`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-    }
-
-    return fetch(`${origin}/api/payments/submit`, {
+  const sendJson = async (token: string) =>
+    fetch(`${origin}/api/payments/submit`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -253,8 +230,73 @@ export async function submitManualPayment(
         transactionNumber: input.transactionNumber?.trim() || undefined,
         amountPaid: input.amountPaid,
         shopId: input.shopId,
+        ...(input.verificationMethod === 'screenshot' && input.receiptImageBase64
+          ? { receiptImageBase64: input.receiptImageBase64 }
+          : {}),
       }),
     });
+
+  const sendMultipart = async (token: string) => {
+    const formData = new FormData();
+    formData.append('fullName', input.fullName.trim());
+    formData.append('paymentMethod', input.paymentMethod);
+    formData.append('verificationMethod', input.verificationMethod);
+    formData.append('amountPaid', String(input.amountPaid));
+    if (input.transactionNumber?.trim()) {
+      formData.append('transactionNumber', input.transactionNumber.trim());
+    }
+    if (input.shopId) {
+      formData.append('shopId', input.shopId);
+    }
+
+    const fileName = input.receiptFileName ?? `receipt-${Date.now()}.jpg`;
+    const uri = input.receiptImageUri!;
+    if (Platform.OS === 'web' || uri.startsWith('blob:') || uri.startsWith('data:')) {
+      const fileResp = await fetch(uri);
+      const blob = await fileResp.blob();
+      formData.append('receiptImage', blob, fileName);
+    } else {
+      formData.append('receiptImage', {
+        uri,
+        name: fileName,
+        type: input.receiptMimeType ?? 'image/jpeg',
+      } as unknown as Blob);
+    }
+
+    return fetch(`${origin}/api/payments/submit`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+  };
+
+  const sendRequest = async (token: string) => {
+    if (input.verificationMethod === 'screenshot') {
+      if (input.receiptImageBase64) {
+        try {
+          const jsonRes = await sendJson(token);
+          if (jsonRes.ok || jsonRes.status === 401 || jsonRes.status === 409) {
+            return jsonRes;
+          }
+          if (input.receiptImageUri) {
+            return await sendMultipart(token);
+          }
+          return jsonRes;
+        } catch {
+          if (input.receiptImageUri) {
+            return await sendMultipart(token);
+          }
+          throw new Error('Upload failed');
+        }
+      }
+      if (input.receiptImageUri) {
+        return sendMultipart(token);
+      }
+    }
+
+    return sendJson(token);
   };
 
   try {
@@ -268,20 +310,44 @@ export async function submitManualPayment(
       }
     }
 
-    const body = (await res.json()) as Record<string, unknown>;
+    let body: Record<string, unknown> = {};
+    if (typeof res.text === 'function') {
+      const rawText = await res.text();
+      try {
+        body = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+      } catch {
+        body = {};
+      }
+    } else if (typeof res.json === 'function') {
+      try {
+        body = (await res.json()) as Record<string, unknown>;
+      } catch {
+        body = {};
+      }
+    }
+
     if (!res.ok) {
       if (res.status === 409 && body.submission) {
         return ok(body.submission as PaymentSubmission);
       }
       return err(
         res.status === 401 ? 'UNAUTHORIZED' : 'VALIDATION_ERROR',
-        typeof body.message === 'string' ? body.message : 'Payment submission failed.'
+        typeof body.message === 'string'
+          ? body.message
+          : `Payment submission failed (HTTP ${res.status}).`
       );
     }
 
     return ok(body.submission as PaymentSubmission);
   } catch (error) {
-    return err('UNKNOWN_ERROR', 'Network error while submitting payment verification.', error);
+    const detail = error instanceof Error ? error.message : '';
+    return err(
+      'UNKNOWN_ERROR',
+      detail
+        ? `Unable to upload receipt (${detail}). Please check your internet and try again.`
+        : 'Unable to reach server. Please check your internet and try again.',
+      error
+    );
   }
 }
 

@@ -66,10 +66,12 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (silent = false) => {
     if (!creds) return;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [statsRes, paymentsRes, usersRes, acctsRes, settingsRes, codesRes] = await Promise.all([
         fetchAdminStats(creds),
@@ -90,15 +92,45 @@ export default function App() {
       setSettings(settingsRes);
       setCodes(codesRes);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load admin data.');
+      const msg = err instanceof Error ? err.message : 'Failed to load admin data.';
+      if (
+        msg.includes('App Owner (platform_admin) credentials required') ||
+        msg.includes('Invalid or expired') ||
+        msg.includes('UNAUTHORIZED')
+      ) {
+        saveStoredCredentials(null);
+        setCreds(null);
+        setStats(null);
+        return;
+      }
+      if (!silent) {
+        setError(msg);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [creds, paymentStatus, paymentMethod, paymentSearch, userSearch, userStatus]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!creds) return;
+    const intervalId = window.setInterval(() => {
+      void loadAll(true);
+    }, 3000);
+    const handleFocus = () => {
+      void loadAll(true);
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [creds, loadAll]);
 
   const handleLoginSuccess = (nextCreds: AdminCredentials) => {
     saveStoredCredentials(nextCreds);

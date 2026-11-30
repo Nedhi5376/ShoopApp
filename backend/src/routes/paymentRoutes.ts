@@ -9,11 +9,11 @@ const paymentMethodSchema = z.enum(['CBE', 'Telebirr', 'E-Birr', 'Coopebirr']);
 const verificationMethodSchema = z.enum(['transaction_info', 'screenshot']);
 
 const submitPaymentSchema = z.object({
-  fullName: z.string().trim().min(2, 'Full name is required.'),
+  fullName: z.string().trim().optional(),
   paymentMethod: paymentMethodSchema,
   verificationMethod: verificationMethodSchema,
   transactionNumber: z.string().trim().optional(),
-  amountPaid: z.coerce.number().positive().optional(),
+  amountPaid: z.coerce.number().optional(),
   shopId: z.string().trim().optional(),
   receiptImageBase64: z.string().optional(),
   receiptImageUrl: z.string().optional(),
@@ -71,20 +71,17 @@ export function createPaymentRouter(store: BackendStore): Router {
 
     const data = parsed.data;
     const settings = await store.getAppSettings();
-    const amountPaid = data.amountPaid ?? settings.subscriptionFee;
+    const fullName = data.fullName?.trim() || 'Shop Owner';
+    const amountPaid =
+      data.amountPaid && Number.isFinite(data.amountPaid) && data.amountPaid > 0
+        ? data.amountPaid
+        : settings.subscriptionFee;
 
     if (data.verificationMethod === 'transaction_info') {
-      if (!data.transactionNumber || data.transactionNumber.trim().length < 3) {
+      if (!data.transactionNumber || data.transactionNumber.trim().length < 1) {
         res.status(400).json({
           error: 'VALIDATION_ERROR',
           message: 'Transaction number is required for Method A verification.',
-        });
-        return;
-      }
-      if (!data.amountPaid || data.amountPaid <= 0) {
-        res.status(400).json({
-          error: 'VALIDATION_ERROR',
-          message: 'Amount paid must be greater than 0.',
         });
         return;
       }
@@ -108,7 +105,7 @@ export function createPaymentRouter(store: BackendStore): Router {
     const result = await store.createPaymentSubmission({
       userId,
       shopId: data.shopId,
-      fullName: data.fullName,
+      fullName,
       paymentMethod: data.paymentMethod,
       verificationMethod: data.verificationMethod,
       transactionNumber: data.transactionNumber || undefined,

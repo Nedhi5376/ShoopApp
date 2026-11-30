@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { Pressable, type PressableProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
@@ -33,6 +34,13 @@ export default function TabsLayout() {
           fontSize: 11,
           fontWeight: '600',
         },
+        tabBarButton: ({
+          android_ripple: _androidRipple,
+          hoverEffect: _hoverEffect,
+          pressOpacity: _pressOpacity,
+          href: _href,
+          ...props
+        }) => <Pressable {...(props as PressableProps)} android_ripple={undefined} />,
       }}>
       <Tabs.Screen
         name="index"
