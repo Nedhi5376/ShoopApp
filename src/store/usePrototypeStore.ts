@@ -60,6 +60,7 @@ interface PrototypeState {
   customExpenseCategories: string[];
   stockMovements: StockMovement[];
   license: LicenseInfo;
+  freeUsesUsed: number;
   lastBackupAt: string | null;
   lastSyncAt: string | null;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
@@ -75,6 +76,7 @@ interface PrototypeState {
     shop: ShopProfile;
     categories?: Category[];
     license: LicenseInfo;
+    freeUsesUsed?: number;
     products?: Product[];
     customers?: Customer[];
     suppliers?: Supplier[];
@@ -145,8 +147,10 @@ interface PrototypeState {
   // Backup & License
   exportBackupJson: () => { json: string; recordCount: number };
   importBackupJson: (json: string) => { ok: boolean; error?: string };
+  importBackupJsonAsync: (json: string) => Promise<{ ok: boolean; error?: string }>;
   activateLicense: (code: string, phone?: string) => boolean;
   setLicensePreviewStatus: (status: LicenseStatus) => void;
+  syncRemoteLicenseStatus: (status: LicenseStatus, feeAmount?: number, currency?: string) => void;
   linkAccountPhone: (phone: string) => void;
 }
 
@@ -172,6 +176,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   customExpenseCategories: [],
   stockMovements: INITIAL_STOCK_MOVEMENTS,
   license: INITIAL_LICENSE,
+  freeUsesUsed: 0,
   lastBackupAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
   lastSyncAt: null,
   syncStatus: 'idle',
@@ -187,6 +192,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       shop: snapshot.shop,
       categories: snapshot.categories ?? state.categories,
       license: snapshot.license,
+      freeUsesUsed: snapshot.freeUsesUsed ?? state.freeUsesUsed,
       products: snapshot.products ?? state.products,
       customers: snapshot.customers ?? state.customers,
       suppliers: snapshot.suppliers ?? state.suppliers,
@@ -309,6 +315,11 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
             createdAt: now,
           }
         : undefined;
+    const nextFreeUses =
+      state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
+    if (state.license.status !== 'active') {
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+    }
     void businessPersistence.saveProduct(created, openingMovement).catch(() => undefined);
     set({
       products: [created, ...state.products],
@@ -316,6 +327,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         ? [openingMovement, ...state.stockMovements]
         : state.stockMovements,
       pendingSyncCount: state.pendingSyncCount + 1,
+      freeUsesUsed: nextFreeUses,
     });
     return created;
   },
@@ -369,10 +381,18 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: new Date().toISOString(),
     };
     void businessPersistence.saveCustomer(customer).catch(() => undefined);
-    set((state) => ({
-      customers: [customer, ...state.customers],
-      pendingSyncCount: state.pendingSyncCount + 1,
-    }));
+    set((state) => {
+      const nextFreeUses =
+        state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
+      if (state.license.status !== 'active') {
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+      }
+      return {
+        customers: [customer, ...state.customers],
+        pendingSyncCount: state.pendingSyncCount + 1,
+        freeUsesUsed: nextFreeUses,
+      };
+    });
     return customer;
   },
 
@@ -397,10 +417,18 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: new Date().toISOString(),
     };
     void businessPersistence.saveSupplier(supplier).catch(() => undefined);
-    set((state) => ({
-      suppliers: [supplier, ...state.suppliers],
-      pendingSyncCount: state.pendingSyncCount + 1,
-    }));
+    set((state) => {
+      const nextFreeUses =
+        state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
+      if (state.license.status !== 'active') {
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+      }
+      return {
+        suppliers: [supplier, ...state.suppliers],
+        pendingSyncCount: state.pendingSyncCount + 1,
+        freeUsesUsed: nextFreeUses,
+      };
+    });
     return supplier;
   },
 
@@ -462,6 +490,12 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: now,
     }));
 
+    const nextFreeUses =
+      state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
+    if (state.license.status !== 'active') {
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+    }
+
     void businessPersistence.recordSale(sale, movements).catch(() => undefined);
 
     set({
@@ -474,6 +508,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       }),
       stockMovements: [...movements, ...state.stockMovements],
       pendingSyncCount: state.pendingSyncCount + 1,
+      freeUsesUsed: nextFreeUses,
     });
 
     return sale;
@@ -522,6 +557,12 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: now,
     }));
 
+    const nextFreeUses =
+      state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
+    if (state.license.status !== 'active') {
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+    }
+
     void businessPersistence.recordPurchase(purchase, movements).catch(() => undefined);
 
     set({
@@ -539,6 +580,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       }),
       stockMovements: [...movements, ...state.stockMovements],
       pendingSyncCount: state.pendingSyncCount + 1,
+      freeUsesUsed: nextFreeUses,
     });
 
     return purchase;
@@ -571,10 +613,18 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       shopId: get().shop.id,
     };
     void businessPersistence.addExpense(expense).catch(() => undefined);
-    set((state) => ({
-      expenses: [expense, ...state.expenses],
-      pendingSyncCount: state.pendingSyncCount + 1,
-    }));
+    set((state) => {
+      const nextFreeUses =
+        state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
+      if (state.license.status !== 'active') {
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+      }
+      return {
+        expenses: [expense, ...state.expenses],
+        pendingSyncCount: state.pendingSyncCount + 1,
+        freeUsesUsed: nextFreeUses,
+      };
+    });
     return expense;
   },
 
@@ -616,6 +666,30 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const restoredAt = new Date().toISOString();
     void businessPersistence.restoreBackup(restoredSnapshot).catch(() => undefined);
     void foundationPersistence.saveLastBackupAt(restoredAt).catch(() => undefined);
+    set({
+      ...restoredSnapshot,
+      lastBackupAt: restoredAt,
+    });
+    return { ok: true };
+  },
+
+  importBackupJsonAsync: async (raw) => {
+    const validation = validateBackupJson(raw);
+    if (!validation.ok) {
+      return { ok: false, error: validation.error.message };
+    }
+    const restoredSnapshot = validation.data.data;
+    const restoredAt = new Date().toISOString();
+    try {
+      await businessPersistence.restoreBackup(restoredSnapshot);
+      await foundationPersistence.saveLastBackupAt(restoredAt);
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error ? error.message : 'Failed to write restored data to local database.',
+      };
+    }
     set({
       ...restoredSnapshot,
       lastBackupAt: restoredAt,
@@ -669,6 +743,20 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       const nextLicense: LicenseInfo = {
         ...state.license,
         linkedAccountPhone: phone.trim() || undefined,
+      };
+      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
+      return { license: nextLicense };
+    }),
+
+  syncRemoteLicenseStatus: (status, feeAmount, currency) =>
+    set((state) => {
+      const nextLicense: LicenseInfo = {
+        ...state.license,
+        status,
+        activatedAt:
+          status === 'active' ? state.license.activatedAt ?? new Date().toISOString() : state.license.activatedAt,
+        feeAmount: feeAmount ?? state.license.feeAmount,
+        currency: currency ?? state.license.currency,
       };
       void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
       return { license: nextLicense };

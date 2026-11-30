@@ -31,9 +31,13 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
 backend/.env
 backend/dist/
+backend/uploads/
+admin-web/dist/
+admin-web/node_modules/
 
 # typescript
 *.tsbuildinfo

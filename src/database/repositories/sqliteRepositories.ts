@@ -82,9 +82,21 @@ export class SqliteShopRepository implements ShopRepository {
 
   async getActiveShop(): Promise<ShopProfile | null> {
     try {
-      const row = await this.db.getFirstAsync<ShopRow>(
-        'SELECT id, owner_id, owner_name, name, phone, address, business_type, currency, default_language, created_at FROM shops ORDER BY created_at ASC LIMIT 1'
+      const preferred = await this.db.getFirstAsync<{ value: string }>(
+        "SELECT value FROM app_settings WHERE key = 'active_shop_id'"
       );
+      let row: ShopRow | null = null;
+      if (preferred?.value) {
+        row = await this.db.getFirstAsync<ShopRow>(
+          'SELECT id, owner_id, owner_name, name, phone, address, business_type, currency, default_language, created_at FROM shops WHERE id = ? LIMIT 1',
+          preferred.value
+        );
+      }
+      if (!row) {
+        row = await this.db.getFirstAsync<ShopRow>(
+          'SELECT id, owner_id, owner_name, name, phone, address, business_type, currency, default_language, created_at FROM shops ORDER BY created_at ASC LIMIT 1'
+        );
+      }
       if (!row) return null;
       const lang: LanguageCode =
         row.default_language === 'am' || row.default_language === 'en' ? row.default_language : 'om';

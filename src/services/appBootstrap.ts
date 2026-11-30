@@ -21,6 +21,7 @@ import { SqliteSyncRepository } from '@/database/repositories/syncRepositories';
 import { ensureInitialFoundationData } from '@/database/seed';
 import { changeAppLanguage } from '@/i18n';
 import { authService } from '@/services/authService';
+import { syncRemotePaymentStatusInBackground } from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { LanguageCode, LicenseInfo, ShopProfile } from '@/types/domain';
 import { toAppError } from '@/utils/errors';
@@ -70,6 +71,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       hasCompletedShopSetup,
       language,
       lastBackupAt,
+      freeUsesRaw,
       shop,
       hasPinConfigured,
       session,
@@ -78,10 +80,12 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       settingsRepo.getBoolean('shop_setup_completed', true),
       settingsRepo.getLanguage('om'),
       settingsRepo.get('last_backup_at'),
+      settingsRepo.get('free_uses_used'),
       shopRepo.getActiveShop(),
       authService.hasConfiguredPin(),
       authService.getSessionState(),
     ]);
+    const freeUsesUsed = Math.max(0, Number.parseInt(freeUsesRaw ?? '0', 10) || 0);
 
     const activeShop = shop ?? INITIAL_SHOP;
     const [
@@ -144,6 +148,14 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       pendingSyncCount,
       lastBackupAt: lastBackupAt ?? undefined,
       lastSyncAt: syncMeta.lastSyncAt ?? undefined,
+      freeUsesUsed,
+    });
+
+    // Non-blocking background sync so admin-approved payments unlock automatically on startup
+    void syncRemotePaymentStatusInBackground((remote) => {
+      usePrototypeStore
+        .getState()
+        .syncRemoteLicenseStatus(remote.subscriptionStatus, remote.subscriptionFee, remote.currency);
     });
 
     return snapshot;

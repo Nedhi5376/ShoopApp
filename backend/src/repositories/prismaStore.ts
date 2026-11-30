@@ -1,15 +1,23 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type User as PrismaUser } from '@prisma/client';
 
 import { backendConfig } from '../config';
+import { DEFAULT_APP_SETTINGS, DEFAULT_PAYMENT_ACCOUNTS } from '../constants/defaults';
 import type {
   ActivationCodeRecord,
+  AdminDashboardStats,
   AdminOverviewStats,
+  AdminUserSummary,
+  AppSettingsRecord,
   BackendStore,
   ExpenseRecord,
   LicenseRecord,
   LicenseStatus,
+  ManualPaymentMethod,
   PartyRecord,
+  PaymentAccountRecord,
   PaymentRecord,
+  PaymentSubmissionRecord,
+  PaymentSubmissionStatus,
   ProductRecord,
   PurchaseRecord,
   SaleRecord,
@@ -17,7 +25,23 @@ import type {
   SyncEventRecord,
   SyncMutationInput,
   UserRecord,
+  VerificationMethod,
 } from './types';
+
+function mapUser(row: PrismaUser): UserRecord {
+  return {
+    id: row.id,
+    email: row.email ?? undefined,
+    phone: row.phone ?? undefined,
+    fullName: row.fullName,
+    passwordHash: row.passwordHash,
+    role: row.role as UserRecord['role'],
+    isActive: row.isActive,
+    subscriptionStatus: row.subscriptionStatus as LicenseStatus,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
 
 /**
  * PostgreSQL-backed Prisma implementation of BackendStore for production deployment.
@@ -34,19 +58,14 @@ export class PrismaBackendStore implements BackendStore {
       data: {
         email: input.email,
         phone: input.phone,
+        fullName: input.fullName ?? '',
         passwordHash: input.passwordHash,
         role: input.role,
+        isActive: input.isActive ?? true,
+        subscriptionStatus: input.subscriptionStatus ?? 'trial',
       },
     });
-    return {
-      id: row.id,
-      email: row.email ?? undefined,
-      phone: row.phone ?? undefined,
-      passwordHash: row.passwordHash,
-      role: row.role as UserRecord['role'],
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
+    return mapUser(row);
   }
 
   async findUserByIdentifier(identifier: {
@@ -61,30 +80,12 @@ export class PrismaBackendStore implements BackendStore {
         ],
       },
     });
-    if (!row) return null;
-    return {
-      id: row.id,
-      email: row.email ?? undefined,
-      phone: row.phone ?? undefined,
-      passwordHash: row.passwordHash,
-      role: row.role as UserRecord['role'],
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
+    return row ? mapUser(row) : null;
   }
 
   async findUserById(id: string): Promise<UserRecord | null> {
     const row = await this.prisma.user.findUnique({ where: { id } });
-    if (!row) return null;
-    return {
-      id: row.id,
-      email: row.email ?? undefined,
-      phone: row.phone ?? undefined,
-      passwordHash: row.passwordHash,
-      role: row.role as UserRecord['role'],
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
+    return row ? mapUser(row) : null;
   }
 
   async storeRefreshToken(tokenHash: string, userId: string): Promise<void> {
@@ -793,5 +794,507 @@ export class PrismaBackendStore implements BackendStore {
       totalLicenseRevenue,
       currency: backendConfig.defaultCurrency,
     };
+  }
+
+  private async ensureDefaultPaymentAccounts(): Promise<void> {
+    const count = await this.prisma.paymentAccount.count();
+    if (count > 0) return;
+    await this.prisma.paymentAccount.createMany({
+      data: DEFAULT_PAYMENT_ACCOUNTS.map((a) => ({
+        providerKey: a.providerKey,
+        displayName: a.displayName,
+        accountType: a.accountType,
+        accountNumber: a.accountNumber,
+        accountName: a.accountName,
+        isActive: a.isActive,
+        sortOrder: a.sortOrder,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  private mapPaymentSubmission(
+    row: {
+      id: string;
+      userId: string;
+      shopId: string | null;
+      fullName: string;
+      paymentMethod: string;
+      verificationMethod: string;
+      transactionNumber: string | null;
+      amountPaid: unknown;
+      receiptImageUrl: string | null;
+      status: string;
+      adminNote: string | null;
+      reviewedByAdminId: string | null;
+      reviewedAt: Date | null;
+      createdAt: Date;
+      updatedAt: Date;
+      user?: {
+        email: string | null;
+        phone: string | null;
+        ownedShops?: Array<{ name: string }>;
+      };
+    }
+  ): PaymentSubmissionRecord {
+    return {
+      id: row.id,
+      userId: row.userId,
+      shopId: row.shopId ?? undefined,
+      fullName: row.fullName,
+      paymentMethod: row.paymentMethod as ManualPaymentMethod,
+      verificationMethod: row.verificationMethod as VerificationMethod,
+      transactionNumber: row.transactionNumber ?? undefined,
+      amountPaid: Number(row.amountPaid),
+      receiptImageUrl: row.receiptImageUrl ?? undefined,
+      status: row.status as PaymentSubmissionStatus,
+      adminNote: row.adminNote ?? undefined,
+      reviewedByAdminId: row.reviewedByAdminId ?? undefined,
+      reviewedAt: row.reviewedAt?.toISOString(),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      userEmail: row.user?.email ?? undefined,
+      userPhone: row.user?.phone ?? undefined,
+      shopName: row.user?.ownedShops?.[0]?.name,
+    };
+  }
+
+  async listPaymentAccounts(): Promise<PaymentAccountRecord[]> {
+    await this.ensureDefaultPaymentAccounts();
+    const rows = await this.prisma.paymentAccount.findMany({ orderBy: { sortOrder: 'asc' } });
+    return rows.map((r) => ({
+      id: r.id,
+      providerKey: r.providerKey as ManualPaymentMethod,
+      displayName: r.displayName,
+      accountType: r.accountType as PaymentAccountRecord['accountType'],
+      accountNumber: r.accountNumber,
+      accountName: r.accountName,
+      isActive: r.isActive,
+      sortOrder: r.sortOrder,
+      updatedAt: r.updatedAt.toISOString(),
+    }));
+  }
+
+  async updatePaymentAccount(
+    providerKey: ManualPaymentMethod,
+    updates: Partial<Pick<PaymentAccountRecord, 'displayName' | 'accountType' | 'accountNumber' | 'accountName' | 'isActive'>>
+  ): Promise<PaymentAccountRecord | null> {
+    await this.ensureDefaultPaymentAccounts();
+    const existing = await this.prisma.paymentAccount.findUnique({ where: { providerKey } });
+    if (!existing) return null;
+    const r = await this.prisma.paymentAccount.update({
+      where: { providerKey },
+      data: {
+        displayName: updates.displayName,
+        accountType: updates.accountType,
+        accountNumber: updates.accountNumber,
+        accountName: updates.accountName,
+        isActive: updates.isActive,
+      },
+    });
+    return {
+      id: r.id,
+      providerKey: r.providerKey as ManualPaymentMethod,
+      displayName: r.displayName,
+      accountType: r.accountType as PaymentAccountRecord['accountType'],
+      accountNumber: r.accountNumber,
+      accountName: r.accountName,
+      isActive: r.isActive,
+      sortOrder: r.sortOrder,
+      updatedAt: r.updatedAt.toISOString(),
+    };
+  }
+
+  async createPaymentSubmission(input: {
+    userId: string;
+    shopId?: string;
+    fullName: string;
+    paymentMethod: ManualPaymentMethod;
+    verificationMethod: VerificationMethod;
+    transactionNumber?: string;
+    amountPaid: number;
+    receiptImageUrl?: string;
+  }): Promise<
+    | { ok: true; submission: PaymentSubmissionRecord }
+    | { ok: false; reason: 'PENDING_EXISTS'; existing: PaymentSubmissionRecord }
+  > {
+    const existingPending = await this.prisma.paymentSubmission.findFirst({
+      where: { userId: input.userId, status: 'pending' },
+      include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
+    });
+    if (existingPending) {
+      return {
+        ok: false,
+        reason: 'PENDING_EXISTS',
+        existing: this.mapPaymentSubmission(existingPending),
+      };
+    }
+
+    const created = await this.prisma.paymentSubmission.create({
+      data: {
+        userId: input.userId,
+        shopId: input.shopId,
+        fullName: input.fullName,
+        paymentMethod: input.paymentMethod,
+        verificationMethod: input.verificationMethod,
+        transactionNumber: input.transactionNumber,
+        amountPaid: input.amountPaid,
+        receiptImageUrl: input.receiptImageUrl,
+        status: 'pending',
+      },
+      include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
+    });
+
+    return { ok: true, submission: this.mapPaymentSubmission(created) };
+  }
+
+  async listPaymentSubmissionsForUser(userId: string): Promise<PaymentSubmissionRecord[]> {
+    const rows = await this.prisma.paymentSubmission.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
+    });
+    return rows.map((r) => this.mapPaymentSubmission(r));
+  }
+
+  async getUserPaymentStatus(userId: string): Promise<{
+    user: UserRecord;
+    subscriptionStatus: LicenseStatus;
+    isActive: boolean;
+    license: LicenseRecord | null;
+    latestSubmission: PaymentSubmissionRecord | null;
+    submissions: PaymentSubmissionRecord[];
+  } | null> {
+    const userRow = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!userRow) return null;
+    const user = mapUser(userRow);
+    const shops = await this.listShopsForUser(userId);
+    const license = shops[0] ? await this.getShopLicense(shops[0].id) : null;
+    const submissions = await this.listPaymentSubmissionsForUser(userId);
+    const subscriptionStatus: LicenseStatus =
+      user.subscriptionStatus === 'active' || license?.status === 'active'
+        ? 'active'
+        : license?.status ?? user.subscriptionStatus ?? 'trial';
+
+    return {
+      user,
+      subscriptionStatus,
+      isActive: user.isActive ?? true,
+      license,
+      latestSubmission: submissions[0] ?? null,
+      submissions,
+    };
+  }
+
+  async listAdminPayments(filter?: {
+    status?: PaymentSubmissionStatus;
+    paymentMethod?: ManualPaymentMethod;
+    search?: string;
+  }): Promise<PaymentSubmissionRecord[]> {
+    const rows = await this.prisma.paymentSubmission.findMany({
+      where: {
+        ...(filter?.status ? { status: filter.status } : {}),
+        ...(filter?.paymentMethod ? { paymentMethod: filter.paymentMethod } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: {
+            email: true,
+            phone: true,
+            ownedShops: { select: { name: true }, take: 1 },
+          },
+        },
+      },
+    });
+    const mapped = rows.map((r) => this.mapPaymentSubmission(r));
+    const q = filter?.search?.trim().toLowerCase();
+    if (!q) return mapped;
+    return mapped.filter((s) =>
+      [s.fullName, s.transactionNumber, s.userPhone, s.userEmail, s.shopName]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    );
+  }
+
+  private async updateUserAndShopLicenses(
+    userId: string,
+    status: LicenseStatus,
+    feeAmount?: number
+  ): Promise<LicenseRecord | null> {
+    const now = new Date();
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { subscriptionStatus: status },
+    });
+    const memberships = await this.prisma.shopUser.findMany({
+      where: { userId },
+      select: { shopId: true },
+    });
+    let primary: LicenseRecord | null = null;
+    for (const m of memberships) {
+      const l = await this.prisma.license.upsert({
+        where: { shopId: m.shopId },
+        create: {
+          shopId: m.shopId,
+          status,
+          activatedAt: status === 'active' ? now : undefined,
+          feeAmount: feeAmount ?? backendConfig.defaultLicenseFee,
+          currency: backendConfig.defaultCurrency,
+          deviceId: 'MANUAL-PAYMENT',
+        },
+        update: {
+          status,
+          ...(status === 'active' ? { activatedAt: now } : {}),
+          ...(feeAmount !== undefined ? { feeAmount } : {}),
+        },
+      });
+      if (!primary) {
+        primary = {
+          id: l.id,
+          shopId: l.shopId,
+          status: l.status as LicenseStatus,
+          activatedAt: l.activatedAt?.toISOString(),
+          trialEndsAt: l.trialEndsAt?.toISOString(),
+          linkedAccountPhone: l.linkedAccountPhone ?? undefined,
+          feeAmount: Number(l.feeAmount),
+          currency: l.currency,
+          deviceId: l.deviceId,
+          createdAt: l.createdAt.toISOString(),
+        };
+      }
+    }
+    return primary;
+  }
+
+  async approvePaymentSubmission(
+    paymentId: string,
+    adminId: string,
+    adminNote?: string
+  ): Promise<{
+    payment: PaymentSubmissionRecord;
+    user: UserRecord;
+    license: LicenseRecord | null;
+  } | null> {
+    const existing = await this.prisma.paymentSubmission.findUnique({ where: { id: paymentId } });
+    if (!existing) return null;
+
+    const updated = await this.prisma.paymentSubmission.update({
+      where: { id: paymentId },
+      data: {
+        status: 'approved',
+        adminNote: adminNote?.trim() || existing.adminNote,
+        reviewedByAdminId: adminId,
+        reviewedAt: new Date(),
+      },
+      include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
+    });
+    const license = await this.updateUserAndShopLicenses(
+      existing.userId,
+      'active',
+      Number(existing.amountPaid)
+    );
+    const userRow = await this.prisma.user.findUnique({ where: { id: existing.userId } });
+    if (!userRow) return null;
+
+    return {
+      payment: this.mapPaymentSubmission(updated),
+      user: mapUser(userRow),
+      license,
+    };
+  }
+
+  async rejectPaymentSubmission(
+    paymentId: string,
+    adminId: string,
+    adminNote?: string
+  ): Promise<PaymentSubmissionRecord | null> {
+    const existing = await this.prisma.paymentSubmission.findUnique({ where: { id: paymentId } });
+    if (!existing) return null;
+
+    const updated = await this.prisma.paymentSubmission.update({
+      where: { id: paymentId },
+      data: {
+        status: 'rejected',
+        adminNote: adminNote?.trim() || existing.adminNote,
+        reviewedByAdminId: adminId,
+        reviewedAt: new Date(),
+      },
+      include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
+    });
+    return this.mapPaymentSubmission(updated);
+  }
+
+  async getAdminDashboardStats(): Promise<AdminDashboardStats> {
+    const [
+      totalUsers,
+      activeUsers,
+      activePaidUsers,
+      pendingVerifications,
+      approvedPayments,
+      rejectedPaymentsCount,
+      totalShops,
+      recentRows,
+      settings,
+    ] = await Promise.all([
+      this.prisma.user.count({ where: { role: { not: 'platform_admin' } } }),
+      this.prisma.user.count({ where: { role: { not: 'platform_admin' }, isActive: true } }),
+      this.prisma.user.count({
+        where: { role: { not: 'platform_admin' }, subscriptionStatus: 'active' },
+      }),
+      this.prisma.paymentSubmission.count({ where: { status: 'pending' } }),
+      this.prisma.paymentSubmission.findMany({
+        where: { status: 'approved' },
+        select: { amountPaid: true },
+      }),
+      this.prisma.paymentSubmission.count({ where: { status: 'rejected' } }),
+      this.prisma.shop.count(),
+      this.prisma.paymentSubmission.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
+      }),
+      this.getAppSettings(),
+    ]);
+
+    return {
+      totalUsers,
+      activeUsers,
+      activeSubscriptions: activePaidUsers,
+      activePaidUsers,
+      pendingVerifications,
+      approvedPaymentsCount: approvedPayments.length,
+      rejectedPaymentsCount,
+      totalRevenue: approvedPayments.reduce((sum, p) => sum + Number(p.amountPaid), 0),
+      currency: settings.currency,
+      totalShops,
+      recentPayments: recentRows.map((r) => this.mapPaymentSubmission(r)),
+    };
+  }
+
+  async listAdminUsers(filter?: {
+    search?: string;
+    status?: 'all' | 'active' | 'inactive' | 'paid' | 'trial' | 'free_basic';
+  }): Promise<AdminUserSummary[]> {
+    const rows = await this.prisma.user.findMany({
+      where: { role: { not: 'platform_admin' } },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        ownedShops: {
+          include: { license: true },
+        },
+        paymentSubmissions: {
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    const q = filter?.search?.trim().toLowerCase();
+    return rows
+      .map((u): AdminUserSummary => {
+        const payments = u.paymentSubmissions.map((p) =>
+          this.mapPaymentSubmission({
+            ...p,
+            user: {
+              email: u.email,
+              phone: u.phone,
+              ownedShops: u.ownedShops.map((s) => ({ name: s.name })),
+            },
+          })
+        );
+        const totalPaid = payments
+          .filter((p) => p.status === 'approved')
+          .reduce((sum, p) => sum + p.amountPaid, 0);
+        return {
+          id: u.id,
+          email: u.email ?? undefined,
+          phone: u.phone ?? undefined,
+          fullName: u.fullName,
+          role: u.role as UserRecord['role'],
+          isActive: u.isActive,
+          subscriptionStatus: (u.subscriptionStatus ||
+            u.ownedShops[0]?.license?.status ||
+            'trial') as LicenseStatus,
+          createdAt: u.createdAt.toISOString(),
+          updatedAt: u.updatedAt.toISOString(),
+          shops: u.ownedShops.map((s) => ({
+            id: s.id,
+            name: s.name,
+            licenseStatus: (s.license?.status ?? 'trial') as LicenseStatus,
+          })),
+          totalPaid,
+          paymentCount: payments.length,
+          lastPaymentStatus: payments[0]?.status,
+          payments,
+        };
+      })
+      .filter((u) => {
+        if (filter?.status === 'active' && !u.isActive) return false;
+        if (filter?.status === 'inactive' && u.isActive) return false;
+        if (filter?.status === 'paid' && u.subscriptionStatus !== 'active') return false;
+        if (filter?.status === 'trial' && u.subscriptionStatus !== 'trial') return false;
+        if (filter?.status === 'free_basic' && u.subscriptionStatus !== 'free_basic') return false;
+        if (q) {
+          const hay = [u.fullName, u.phone, u.email, ...u.shops.map((s) => s.name)]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }
+
+  async adminUpdateUser(
+    userId: string,
+    updates: { isActive?: boolean; subscriptionStatus?: LicenseStatus }
+  ): Promise<AdminUserSummary | null> {
+    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) return null;
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(updates.isActive !== undefined ? { isActive: updates.isActive } : {}),
+        ...(updates.subscriptionStatus !== undefined
+          ? { subscriptionStatus: updates.subscriptionStatus }
+          : {}),
+      },
+    });
+    if (updates.subscriptionStatus) {
+      await this.updateUserAndShopLicenses(userId, updates.subscriptionStatus);
+    }
+
+    const list = await this.listAdminUsers();
+    return list.find((u) => u.id === userId) ?? null;
+  }
+
+  async getAppSettings(): Promise<AppSettingsRecord> {
+    const rows = await this.prisma.appSetting.findMany();
+    const map = new Map(rows.map((r) => [r.key, r.value]));
+    return {
+      subscriptionFee: Number(map.get('subscriptionFee') ?? DEFAULT_APP_SETTINGS.subscriptionFee),
+      currency: map.get('currency') ?? DEFAULT_APP_SETTINGS.currency,
+      trialDays: Number(map.get('trialDays') ?? DEFAULT_APP_SETTINGS.trialDays),
+      supportPhone: map.get('supportPhone') ?? DEFAULT_APP_SETTINGS.supportPhone,
+      supportEmail: map.get('supportEmail') ?? DEFAULT_APP_SETTINGS.supportEmail,
+      announcementText: map.get('announcementText') ?? DEFAULT_APP_SETTINGS.announcementText,
+    };
+  }
+
+  async updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord> {
+    const entries = Object.entries(updates).filter(([, v]) => v !== undefined);
+    await Promise.all(
+      entries.map(([key, value]) =>
+        this.prisma.appSetting.upsert({
+          where: { key },
+          create: { key, value: String(value) },
+          update: { value: String(value) },
+        })
+      )
+    );
+    return this.getAppSettings();
   }
 }

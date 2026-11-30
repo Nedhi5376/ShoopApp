@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -10,6 +11,7 @@ import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { canPerformFreeAction } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { Product } from '@/types/domain';
 import { formatCurrency, formatDateTime, roundMoney } from '@/utils/format';
@@ -22,10 +24,13 @@ interface PurchaseDraftLine {
 
 export default function PurchasesScreen() {
   const { t } = useTranslation();
+  const router = useRouter();
   const suppliers = usePrototypeStore((s) => s.suppliers);
   const products = usePrototypeStore((s) => s.products);
   const purchases = usePrototypeStore((s) => s.purchases);
   const currency = usePrototypeStore((s) => s.shop.currency);
+  const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const recordPurchase = usePrototypeStore((s) => s.recordPurchase);
 
   const [tab, setTab] = useState<'new' | 'history'>('new');
@@ -33,6 +38,7 @@ export default function PurchasesScreen() {
   const [lines, setLines] = useState<PurchaseDraftLine[]>([]);
   const [paidText, setPaidText] = useState('');
   const [error, setError] = useState<string | undefined>();
+  const [limitReached, setLimitReached] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | undefined>();
 
   const supplierMap = useMemo(
@@ -69,6 +75,13 @@ export default function PurchasesScreen() {
   };
 
   const handleSave = () => {
+    const allowed = canPerformFreeAction(license, freeUsesUsed);
+    if (!allowed.ok) {
+      setLimitReached(true);
+      setError(allowed.error.message);
+      return;
+    }
+    setLimitReached(false);
     if (!supplierId) {
       setError(t('purchases.supplierRequired'));
       return;
@@ -223,6 +236,13 @@ export default function PurchasesScreen() {
           </AppCard>
 
           {error ? <Text style={styles.errorTxt}>{error}</Text> : null}
+          {limitReached ? (
+            <AppButton
+              title={t('settings.upgradeToPremium')}
+              variant="secondary"
+              onPress={() => router.push('/(tabs)/pay' as never)}
+            />
+          ) : null}
           {savedMsg ? <Text style={styles.successTxt}>{savedMsg}</Text> : null}
 
           <AppButton title={t('purchases.savePurchase')} onPress={handleSave} />

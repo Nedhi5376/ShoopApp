@@ -10,6 +10,8 @@ import { TransactionRow } from '@/components/cards/TransactionRow';
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge } from '@/components/ui/Badge';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { APP_CONFIG } from '@/constants/config';
+import { getRemainingFreeUses } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import {
   calculateSalesFinancials,
@@ -36,13 +38,10 @@ export default function DashboardScreen() {
   const expenses = usePrototypeStore((s) => s.expenses);
   const pendingSyncCount = usePrototypeStore((s) => s.pendingSyncCount);
   const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
 
-  const trialDaysLeft = license.trialEndsAt
-    ? Math.max(
-        0,
-        Math.ceil((new Date(license.trialEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      )
-    : 30;
+  const freeUseLimit = APP_CONFIG.license.freeUseLimit;
+  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
 
   const todaySalesList = sales.filter((s) => isSameLocalDay(s.createdAt));
   const todayPurchasesList = purchases.filter((p) => isSameLocalDay(p.createdAt));
@@ -137,8 +136,11 @@ export default function DashboardScreen() {
               accessibilityRole="button">
               <Ionicons name="sparkles-outline" size={18} color={Colors.primaryDark} />
               <Text style={styles.planBannerText}>
-                {license.status === 'trial'
-                  ? t('upgrade.dashboardTrialBanner', { days: trialDaysLeft })
+                {remainingFreeUses > 0 && license.status !== 'free_basic'
+                  ? t('upgrade.dashboardTrialBanner', {
+                      remaining: remainingFreeUses,
+                      limit: freeUseLimit,
+                    })
                   : t('upgrade.dashboardFreeBanner')}
               </Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.primaryDark} />

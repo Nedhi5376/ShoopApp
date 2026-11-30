@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -7,21 +8,23 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
 import { Badge } from '@/components/ui/Badge';
-import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { cloudAuthService } from '@/services/cloudAuthService';
+import { getRemainingFreeUses } from '@/services/licensePolicy';
+import { redeemActivationCodeRemote } from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
-import type { LicenseStatus } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
 
 export default function UpgradeScreen() {
   const { t } = useTranslation();
+  const router = useRouter();
 
   const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const shop = usePrototypeStore((s) => s.shop);
   const activateLicense = usePrototypeStore((s) => s.activateLicense);
-  const setLicensePreviewStatus = usePrototypeStore((s) => s.setLicensePreviewStatus);
   const linkAccountPhone = usePrototypeStore((s) => s.linkAccountPhone);
 
   const [phoneInput, setPhoneInput] = useState(
@@ -32,48 +35,47 @@ export default function UpgradeScreen() {
   const [codeInput, setCodeInput] = useState(license.activationCode ?? '');
   const [codeError, setCodeError] = useState<string | undefined>();
   const [activatedMsg, setActivatedMsg] = useState<string | undefined>();
+  const [redeeming, setRedeeming] = useState(false);
 
-  const trialDaysLeft = useMemo(() => {
-    if (!license.trialEndsAt) return APP_CONFIG.license.trialDays;
-    const diffMs = new Date(license.trialEndsAt).getTime() - Date.now();
-    return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-  }, [license.trialEndsAt]);
+  const freeUseLimit = APP_CONFIG.license.freeUseLimit;
+  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
+  const usedDisplay = Math.min(freeUseLimit, Math.max(0, freeUsesUsed));
+  const progressPct = Math.min(100, Math.round((usedDisplay / freeUseLimit) * 100));
 
   const priceLabel = formatCurrency(license.feeAmount, license.currency);
+
+  const isLimitReached = license.status !== 'active' && remainingFreeUses <= 0;
 
   const badgeTone =
     license.status === 'active'
       ? 'success'
-      : license.status === 'trial'
-        ? 'warning'
-        : 'neutral';
+      : isLimitReached || license.status === 'free_basic'
+        ? 'neutral'
+        : 'warning';
 
   const statusLabel =
     license.status === 'active'
       ? t('settings.licenseActive')
-      : license.status === 'trial'
-        ? t('settings.licenseTrial')
-        : t('settings.licenseFreeBasic');
+      : isLimitReached || license.status === 'free_basic'
+        ? t('settings.licenseFreeBasic')
+        : t('settings.licenseTrial');
 
   const statusDesc =
     license.status === 'active'
       ? t('upgrade.premiumActiveDesc')
-      : license.status === 'trial'
-        ? t('upgrade.trialDaysLeft', { days: trialDaysLeft })
-        : t('upgrade.freeBasicDesc');
+      : isLimitReached || license.status === 'free_basic'
+        ? t('upgrade.freeBasicDesc')
+        : t('upgrade.trialDaysLeft', { remaining: remainingFreeUses, limit: freeUseLimit });
 
   const freeFeatures = [
     t('upgrade.freeFeature1'),
-    t('upgrade.freeFeature2', {
-      products: APP_CONFIG.license.freeLimits.maxProducts,
-      customers: APP_CONFIG.license.freeLimits.maxCustomers,
-    }),
+    t('upgrade.freeFeature2'),
     t('upgrade.freeFeature3'),
     t('upgrade.freeFeature4'),
   ];
 
   const premiumFeatures = [
-    t('upgrade.premiumFeature1'),
+    t('upgrade.premiumFeature1', { price: priceLabel }),
     t('upgrade.premiumFeature2'),
     t('upgrade.premiumFeature3'),
     t('upgrade.premiumFeature4'),
@@ -88,15 +90,40 @@ export default function UpgradeScreen() {
     }
   };
 
-  const handleActivate = (code: string) => {
-    const ok = activateLicense(code, phoneInput);
-    if (!ok) {
+  const handleActivate = async (code: string) => {
+    const cleaned = code.trim().toUpperCase();
+    if (cleaned.length < 6) {
       setCodeError(t('upgrade.invalidCode'));
       setActivatedMsg(undefined);
       return;
     }
+
+    const session = await cloudAuthService.getSession();
+    if (!session) {
+      setCodeError(
+        'Connect your cloud account in Pay & Verify or Cloud Sync before redeeming an activation code.'
+      );
+      setActivatedMsg(undefined);
+      return;
+    }
+
+    setRedeeming(true);
     setCodeError(undefined);
-    setCodeInput(code.trim().toUpperCase());
+    const res = await redeemActivationCodeRemote(session, {
+      activationCode: cleaned,
+      deviceId: license.deviceId,
+      linkedAccountPhone: phoneInput,
+    });
+    setRedeeming(false);
+
+    if (!res.ok) {
+      setCodeError(res.error.message);
+      setActivatedMsg(undefined);
+      return;
+    }
+
+    activateLicense(cleaned, phoneInput);
+    setCodeInput(cleaned);
     setActivatedMsg(t('upgrade.activatedToast'));
   };
 
@@ -114,6 +141,24 @@ export default function UpgradeScreen() {
             <Badge label={statusLabel} tone={badgeTone} />
           </View>
           <Text style={styles.bodyText}>{statusDesc}</Text>
+          {license.status !== 'active' ? (
+            <View style={styles.usageWrap}>
+              <View style={styles.usageBarTrack}>
+                <View
+                  style={[
+                    styles.usageBarFill,
+                    {
+                      width: `${progressPct}%`,
+                      backgroundColor: isLimitReached ? Colors.error : Colors.warning,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.metaText}>
+                {usedDisplay} / {freeUseLimit} free uses used
+              </Text>
+            </View>
+          ) : null}
           {license.linkedAccountPhone ? (
             <Text style={styles.metaText}>
               {t('upgrade.accountSaved', { phone: license.linkedAccountPhone })}
@@ -122,23 +167,13 @@ export default function UpgradeScreen() {
           {license.activationCode ? (
             <Text style={styles.metaText}>Code: {license.activationCode}</Text>
           ) : null}
+          {license.status !== 'active' ? (
+            <AppButton
+              title="Pay & Verify (Telebirr / CBE / E-Birr)"
+              onPress={() => router.push('/(tabs)/pay' as never)}
+            />
+          ) : null}
         </AppCard>
-
-        <View style={styles.previewWrap}>
-          <Text style={styles.sectionLabel}>{t('upgrade.previewState')}</Text>
-          <ChipSelector<LicenseStatus>
-            selected={license.status}
-            onSelect={(next) => {
-              setActivatedMsg(undefined);
-              setLicensePreviewStatus(next);
-            }}
-            options={[
-              { value: 'trial', label: t('upgrade.tierTrial') },
-              { value: 'free_basic', label: t('upgrade.tierFree') },
-              { value: 'active', label: t('upgrade.tierPremium') },
-            ]}
-          />
-        </View>
 
         <AppCard style={styles.tierCard}>
           <View style={styles.rowBetween}>
@@ -207,15 +242,9 @@ export default function UpgradeScreen() {
           <View style={styles.btnStack}>
             <AppButton
               title={t('upgrade.activateBtn')}
-              onPress={() => handleActivate(codeInput)}
+              loading={redeeming}
+              onPress={() => void handleActivate(codeInput)}
             />
-            {license.status !== 'active' ? (
-              <AppButton
-                title={t('upgrade.demoActivateBtn')}
-                variant="outline"
-                onPress={() => handleActivate('DSB-HARAR-2026-001')}
-              />
-            ) : null}
           </View>
         </AppCard>
       </ScrollView>
@@ -246,8 +275,6 @@ const styles = StyleSheet.create({
   cardHeading: { ...Typography.h3 },
   bodyText: { ...Typography.body, fontSize: 14, color: Colors.textSecondary },
   metaText: { ...Typography.caption, color: Colors.textMuted },
-  previewWrap: { gap: Spacing.xs },
-  sectionLabel: { ...Typography.captionMedium, color: Colors.textSecondary },
   tierCard: { gap: Spacing.sm },
   premiumCard: {
     gap: Spacing.sm,
@@ -260,4 +287,15 @@ const styles = StyleSheet.create({
   featureText: { ...Typography.body, fontSize: 14, flex: 1 },
   successText: { fontSize: 13, fontWeight: '600', color: Colors.success },
   btnStack: { gap: Spacing.sm },
+  usageWrap: { gap: 4 },
+  usageBarTrack: {
+    height: 8,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.surfaceMuted,
+    overflow: 'hidden',
+  },
+  usageBarFill: {
+    height: '100%',
+    borderRadius: Radius.full,
+  },
 });

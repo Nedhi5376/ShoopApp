@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 import { backendConfig } from '../config';
+import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import type { BackendStore } from '../repositories/types';
 import {
   hashCode,
@@ -16,6 +17,7 @@ const registerSchema = z
   .object({
     email: z.string().email().optional(),
     phone: z.string().trim().min(7).optional(),
+    fullName: z.string().trim().optional(),
     password: z.string().min(6),
   })
   .refine((v) => Boolean(v.email || v.phone), {
@@ -46,7 +48,7 @@ export function createAuthRouter(store: BackendStore): Router {
       return;
     }
 
-    const { email, phone, password } = parsed.data;
+    const { email, phone, fullName, password } = parsed.data;
     const existing = await store.findUserByIdentifier({ email, phone });
     if (existing) {
       res.status(409).json({ error: 'CONFLICT', message: 'Account already exists.' });
@@ -61,8 +63,11 @@ export function createAuthRouter(store: BackendStore): Router {
     const user = await store.createUser({
       email,
       phone,
+      fullName: fullName ?? '',
       passwordHash,
       role: isAdminSignup ? 'platform_admin' : 'shop_owner',
+      isActive: true,
+      subscriptionStatus: 'trial',
     });
 
     const accessToken = signAccessToken(user.id, user.role);
@@ -70,7 +75,15 @@ export function createAuthRouter(store: BackendStore): Router {
     await store.storeRefreshToken(hashCode(refreshToken), user.id);
 
     res.status(201).json({
-      user: { id: user.id, email: user.email, phone: user.phone, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        fullName: user.fullName ?? '',
+        role: user.role,
+        isActive: user.isActive ?? true,
+        subscriptionStatus: user.subscriptionStatus ?? 'trial',
+      },
       accessToken,
       refreshToken,
     });
@@ -90,14 +103,49 @@ export function createAuthRouter(store: BackendStore): Router {
       return;
     }
 
+    if (user.isActive === false) {
+      res.status(403).json({
+        error: 'ACCOUNT_DISABLED',
+        message: 'Your account has been deactivated by an administrator.',
+      });
+      return;
+    }
+
     const accessToken = signAccessToken(user.id, user.role);
     const refreshToken = signRefreshToken(user.id, user.role);
     await store.storeRefreshToken(hashCode(refreshToken), user.id);
 
     res.json({
-      user: { id: user.id, email: user.email, phone: user.phone, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        fullName: user.fullName ?? '',
+        role: user.role,
+        isActive: user.isActive ?? true,
+        subscriptionStatus: user.subscriptionStatus ?? 'trial',
+      },
       accessToken,
       refreshToken,
+    });
+  });
+
+  router.get('/me', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const user = await store.findUserById(req.auth!.userId);
+    if (!user) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'User not found.' });
+      return;
+    }
+    res.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        fullName: user.fullName ?? '',
+        role: user.role,
+        isActive: user.isActive ?? true,
+        subscriptionStatus: user.subscriptionStatus ?? 'trial',
+      },
     });
   });
 
@@ -120,6 +168,13 @@ export function createAuthRouter(store: BackendStore): Router {
     const user = await store.findUserById(payload.sub);
     if (!user) {
       res.status(401).json({ error: 'UNAUTHORIZED', message: 'User not found.' });
+      return;
+    }
+    if (user.isActive === false) {
+      res.status(403).json({
+        error: 'ACCOUNT_DISABLED',
+        message: 'Your account has been deactivated by an administrator.',
+      });
       return;
     }
 

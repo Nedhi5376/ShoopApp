@@ -71,6 +71,15 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="pay"
+        options={{
+          title: t('tabs.pay'),
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="card-outline" size={size} color={color as string} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="more"
         options={{
           title: t('tabs.more'),

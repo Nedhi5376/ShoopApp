@@ -1,15 +1,23 @@
 import crypto from 'node:crypto';
 
 import { backendConfig } from '../config';
+import { DEFAULT_APP_SETTINGS, DEFAULT_PAYMENT_ACCOUNTS } from '../constants/defaults';
 import type {
   ActivationCodeRecord,
+  AdminDashboardStats,
   AdminOverviewStats,
+  AdminUserSummary,
+  AppSettingsRecord,
   BackendStore,
   ExpenseRecord,
   LicenseRecord,
   LicenseStatus,
+  ManualPaymentMethod,
   PartyRecord,
+  PaymentAccountRecord,
   PaymentRecord,
+  PaymentSubmissionRecord,
+  PaymentSubmissionStatus,
   ProductRecord,
   PurchaseRecord,
   SaleRecord,
@@ -17,6 +25,7 @@ import type {
   SyncEventRecord,
   SyncMutationInput,
   UserRecord,
+  VerificationMethod,
 } from './types';
 
 export class InMemoryBackendStore implements BackendStore {
@@ -38,6 +47,11 @@ export class InMemoryBackendStore implements BackendStore {
   private lastSyncByShop = new Map<string, string>();
   private licenses = new Map<string, LicenseRecord>(); // shopId -> LicenseRecord
   private activationCodes = new Map<string, ActivationCodeRecord>(); // codeHash -> record
+  private paymentAccounts = new Map<ManualPaymentMethod, PaymentAccountRecord>(
+    DEFAULT_PAYMENT_ACCOUNTS.map((acct) => [acct.providerKey, { ...acct }])
+  );
+  private paymentSubmissions = new Map<string, PaymentSubmissionRecord>();
+  private appSettings: AppSettingsRecord = { ...DEFAULT_APP_SETTINGS };
 
   async createUser(
     input: Omit<UserRecord, 'id' | 'createdAt' | 'updatedAt'>
@@ -45,6 +59,9 @@ export class InMemoryBackendStore implements BackendStore {
     const now = new Date().toISOString();
     const user: UserRecord = {
       ...input,
+      fullName: input.fullName ?? '',
+      isActive: input.isActive ?? true,
+      subscriptionStatus: input.subscriptionStatus ?? 'trial',
       id: crypto.randomUUID(),
       createdAt: now,
       updatedAt: now,
@@ -446,5 +463,327 @@ export class InMemoryBackendStore implements BackendStore {
       totalLicenseRevenue,
       currency: backendConfig.defaultCurrency,
     };
+  }
+
+  private enrichSubmission(sub: PaymentSubmissionRecord): PaymentSubmissionRecord {
+    const user = this.users.get(sub.userId);
+    const shop = sub.shopId
+      ? this.shops.get(sub.shopId)
+      : Array.from(this.shops.values()).find((s) => s.ownerId === sub.userId);
+    return {
+      ...sub,
+      userEmail: user?.email,
+      userPhone: user?.phone,
+      shopName: shop?.name,
+    };
+  }
+
+  private async activateUserLicenses(userId: string, status: LicenseStatus, feeAmount?: number): Promise<LicenseRecord | null> {
+    const now = new Date().toISOString();
+    const user = this.users.get(userId);
+    if (user) {
+      this.users.set(userId, { ...user, subscriptionStatus: status, updatedAt: now });
+    }
+    let primaryLicense: LicenseRecord | null = null;
+    for (const shop of this.shops.values()) {
+      if (shop.ownerId === userId || this.memberships.has(`${shop.id}:${userId}`)) {
+        const existing = this.licenses.get(shop.id);
+        const updated: LicenseRecord = {
+          id: existing?.id ?? crypto.randomUUID(),
+          shopId: shop.id,
+          status,
+          activatedAt: status === 'active' ? now : existing?.activatedAt,
+          trialEndsAt: existing?.trialEndsAt,
+          linkedAccountPhone: existing?.linkedAccountPhone ?? user?.phone,
+          feeAmount: feeAmount ?? existing?.feeAmount ?? this.appSettings.subscriptionFee,
+          currency: existing?.currency ?? this.appSettings.currency,
+          deviceId: existing?.deviceId ?? 'MANUAL-PAYMENT',
+          createdAt: existing?.createdAt ?? now,
+        };
+        this.licenses.set(shop.id, updated);
+        if (!primaryLicense) primaryLicense = updated;
+      }
+    }
+    return primaryLicense;
+  }
+
+  async listPaymentAccounts(): Promise<PaymentAccountRecord[]> {
+    return Array.from(this.paymentAccounts.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  async updatePaymentAccount(
+    providerKey: ManualPaymentMethod,
+    updates: Partial<Pick<PaymentAccountRecord, 'displayName' | 'accountType' | 'accountNumber' | 'accountName' | 'isActive'>>
+  ): Promise<PaymentAccountRecord | null> {
+    const existing = this.paymentAccounts.get(providerKey);
+    if (!existing) return null;
+    const updated: PaymentAccountRecord = {
+      ...existing,
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    };
+    this.paymentAccounts.set(providerKey, updated);
+    return updated;
+  }
+
+  async createPaymentSubmission(input: {
+    userId: string;
+    shopId?: string;
+    fullName: string;
+    paymentMethod: ManualPaymentMethod;
+    verificationMethod: VerificationMethod;
+    transactionNumber?: string;
+    amountPaid: number;
+    receiptImageUrl?: string;
+  }): Promise<
+    | { ok: true; submission: PaymentSubmissionRecord }
+    | { ok: false; reason: 'PENDING_EXISTS'; existing: PaymentSubmissionRecord }
+  > {
+    const existingPending = Array.from(this.paymentSubmissions.values()).find(
+      (s) => s.userId === input.userId && s.status === 'pending'
+    );
+    if (existingPending) {
+      return { ok: false, reason: 'PENDING_EXISTS', existing: this.enrichSubmission(existingPending) };
+    }
+
+    const now = new Date().toISOString();
+    const submission: PaymentSubmissionRecord = {
+      id: crypto.randomUUID(),
+      userId: input.userId,
+      shopId: input.shopId,
+      fullName: input.fullName,
+      paymentMethod: input.paymentMethod,
+      verificationMethod: input.verificationMethod,
+      transactionNumber: input.transactionNumber,
+      amountPaid: input.amountPaid,
+      receiptImageUrl: input.receiptImageUrl,
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.paymentSubmissions.set(submission.id, submission);
+    return { ok: true, submission: this.enrichSubmission(submission) };
+  }
+
+  async listPaymentSubmissionsForUser(userId: string): Promise<PaymentSubmissionRecord[]> {
+    return Array.from(this.paymentSubmissions.values())
+      .filter((s) => s.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((s) => this.enrichSubmission(s));
+  }
+
+  async getUserPaymentStatus(userId: string): Promise<{
+    user: UserRecord;
+    subscriptionStatus: LicenseStatus;
+    isActive: boolean;
+    license: LicenseRecord | null;
+    latestSubmission: PaymentSubmissionRecord | null;
+    submissions: PaymentSubmissionRecord[];
+  } | null> {
+    const user = this.users.get(userId);
+    if (!user) return null;
+    const shops = await this.listShopsForUser(userId);
+    const license = shops[0] ? (this.licenses.get(shops[0].id) ?? null) : null;
+    const submissions = await this.listPaymentSubmissionsForUser(userId);
+    const subscriptionStatus: LicenseStatus =
+      user.subscriptionStatus === 'active' || license?.status === 'active'
+        ? 'active'
+        : license?.status ?? user.subscriptionStatus ?? 'trial';
+
+    return {
+      user,
+      subscriptionStatus,
+      isActive: user.isActive ?? true,
+      license,
+      latestSubmission: submissions[0] ?? null,
+      submissions,
+    };
+  }
+
+  async listAdminPayments(filter?: {
+    status?: PaymentSubmissionStatus;
+    paymentMethod?: ManualPaymentMethod;
+    search?: string;
+  }): Promise<PaymentSubmissionRecord[]> {
+    const query = filter?.search?.trim().toLowerCase();
+    return Array.from(this.paymentSubmissions.values())
+      .map((s) => this.enrichSubmission(s))
+      .filter((s) => {
+        if (filter?.status && s.status !== filter.status) return false;
+        if (filter?.paymentMethod && s.paymentMethod !== filter.paymentMethod) return false;
+        if (query) {
+          const hay = [s.fullName, s.transactionNumber, s.userPhone, s.userEmail, s.shopName]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async approvePaymentSubmission(
+    paymentId: string,
+    adminId: string,
+    adminNote?: string
+  ): Promise<{
+    payment: PaymentSubmissionRecord;
+    user: UserRecord;
+    license: LicenseRecord | null;
+  } | null> {
+    const existing = this.paymentSubmissions.get(paymentId);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const updated: PaymentSubmissionRecord = {
+      ...existing,
+      status: 'approved',
+      adminNote: adminNote?.trim() || existing.adminNote,
+      reviewedByAdminId: adminId,
+      reviewedAt: now,
+      updatedAt: now,
+    };
+    this.paymentSubmissions.set(paymentId, updated);
+    const license = await this.activateUserLicenses(existing.userId, 'active', existing.amountPaid);
+    const user = this.users.get(existing.userId)!;
+    return { payment: this.enrichSubmission(updated), user, license };
+  }
+
+  async rejectPaymentSubmission(
+    paymentId: string,
+    adminId: string,
+    adminNote?: string
+  ): Promise<PaymentSubmissionRecord | null> {
+    const existing = this.paymentSubmissions.get(paymentId);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const updated: PaymentSubmissionRecord = {
+      ...existing,
+      status: 'rejected',
+      adminNote: adminNote?.trim() || existing.adminNote,
+      reviewedByAdminId: adminId,
+      reviewedAt: now,
+      updatedAt: now,
+    };
+    this.paymentSubmissions.set(paymentId, updated);
+    return this.enrichSubmission(updated);
+  }
+
+  async getAdminDashboardStats(): Promise<AdminDashboardStats> {
+    const allUsers = Array.from(this.users.values()).filter((u) => u.role !== 'platform_admin');
+    const allSubmissions = Array.from(this.paymentSubmissions.values())
+      .map((s) => this.enrichSubmission(s))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const approved = allSubmissions.filter((s) => s.status === 'approved');
+    const pending = allSubmissions.filter((s) => s.status === 'pending');
+    const rejected = allSubmissions.filter((s) => s.status === 'rejected');
+    const activePaidUsers = allUsers.filter((u) => u.subscriptionStatus === 'active').length;
+
+    return {
+      totalUsers: allUsers.length,
+      activeUsers: allUsers.filter((u) => u.isActive ?? true).length,
+      activeSubscriptions: activePaidUsers,
+      activePaidUsers,
+      pendingVerifications: pending.length,
+      approvedPaymentsCount: approved.length,
+      rejectedPaymentsCount: rejected.length,
+      totalRevenue: approved.reduce((sum, s) => sum + s.amountPaid, 0),
+      currency: this.appSettings.currency,
+      totalShops: this.shops.size,
+      recentPayments: allSubmissions.slice(0, 8),
+    };
+  }
+
+  private buildUserSummary(user: UserRecord): AdminUserSummary {
+    const userShops = Array.from(this.shops.values())
+      .filter((s) => s.ownerId === user.id || this.memberships.has(`${s.id}:${user.id}`))
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        licenseStatus: this.licenses.get(s.id)?.status ?? 'trial',
+      }));
+    const payments = Array.from(this.paymentSubmissions.values())
+      .filter((p) => p.userId === user.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((p) => this.enrichSubmission(p));
+    const totalPaid = payments
+      .filter((p) => p.status === 'approved')
+      .reduce((sum, p) => sum + p.amountPaid, 0);
+
+    return {
+      id: user.id,
+      email: user.email,
+      phone: user.phone,
+      fullName: user.fullName ?? '',
+      role: user.role,
+      isActive: user.isActive ?? true,
+      subscriptionStatus: user.subscriptionStatus ?? userShops[0]?.licenseStatus ?? 'trial',
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+      shops: userShops,
+      totalPaid,
+      paymentCount: payments.length,
+      lastPaymentStatus: payments[0]?.status,
+      payments,
+    };
+  }
+
+  async listAdminUsers(filter?: {
+    search?: string;
+    status?: 'all' | 'active' | 'inactive' | 'paid' | 'trial' | 'free_basic';
+  }): Promise<AdminUserSummary[]> {
+    const q = filter?.search?.trim().toLowerCase();
+    return Array.from(this.users.values())
+      .filter((u) => u.role !== 'platform_admin')
+      .map((u) => this.buildUserSummary(u))
+      .filter((u) => {
+        if (filter?.status === 'active' && !u.isActive) return false;
+        if (filter?.status === 'inactive' && u.isActive) return false;
+        if (filter?.status === 'paid' && u.subscriptionStatus !== 'active') return false;
+        if (filter?.status === 'trial' && u.subscriptionStatus !== 'trial') return false;
+        if (filter?.status === 'free_basic' && u.subscriptionStatus !== 'free_basic') return false;
+        if (q) {
+          const hay = [u.fullName, u.phone, u.email, ...u.shops.map((s) => s.name)]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async adminUpdateUser(
+    userId: string,
+    updates: { isActive?: boolean; subscriptionStatus?: LicenseStatus }
+  ): Promise<AdminUserSummary | null> {
+    const existing = this.users.get(userId);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const updated: UserRecord = {
+      ...existing,
+      isActive: updates.isActive ?? existing.isActive ?? true,
+      subscriptionStatus: updates.subscriptionStatus ?? existing.subscriptionStatus ?? 'trial',
+      updatedAt: now,
+    };
+    this.users.set(userId, updated);
+    if (updates.subscriptionStatus) {
+      await this.activateUserLicenses(userId, updates.subscriptionStatus);
+    }
+    return this.buildUserSummary(updated);
+  }
+
+  async getAppSettings(): Promise<AppSettingsRecord> {
+    return { ...this.appSettings };
+  }
+
+  async updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord> {
+    this.appSettings = {
+      ...this.appSettings,
+      ...updates,
+    };
+    return { ...this.appSettings };
   }
 }

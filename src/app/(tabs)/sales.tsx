@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +15,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { canPerformFreeAction } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { PaymentMethod, Product, Sale } from '@/types/domain';
 import { formatCurrency, formatDateTime, roundMoney } from '@/utils/format';
@@ -25,12 +27,15 @@ interface CartLine {
 
 export default function SalesScreen() {
   const { t } = useTranslation();
+  const router = useRouter();
 
   const currency = usePrototypeStore((s) => s.shop.currency);
   const shopName = usePrototypeStore((s) => s.shop.name);
   const products = usePrototypeStore((s) => s.products);
   const customers = usePrototypeStore((s) => s.customers);
   const sales = usePrototypeStore((s) => s.sales);
+  const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const recordSale = usePrototypeStore((s) => s.recordSale);
 
   const [tab, setTab] = useState<'new' | 'history'>('new');
@@ -41,6 +46,7 @@ export default function SalesScreen() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [amountPaidText, setAmountPaidText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | undefined>();
+  const [limitReached, setLimitReached] = useState(false);
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
 
   const activeProducts = useMemo(() => {
@@ -103,6 +109,13 @@ export default function SalesScreen() {
   };
 
   const handleCompleteSale = () => {
+    const allowed = canPerformFreeAction(license, freeUsesUsed);
+    if (!allowed.ok) {
+      setLimitReached(true);
+      setErrorMsg(allowed.error.message);
+      return;
+    }
+    setLimitReached(false);
     if (cart.length === 0) {
       setErrorMsg(t('sales.cartEmpty'));
       return;
@@ -324,6 +337,13 @@ export default function SalesScreen() {
           </AppCard>
 
           {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
+          {limitReached ? (
+            <AppButton
+              title={t('settings.upgradeToPremium')}
+              variant="secondary"
+              onPress={() => router.push('/(tabs)/pay' as never)}
+            />
+          ) : null}
 
           <AppButton title={t('sales.completeSale')} onPress={handleCompleteSale} />
         </ScrollView>

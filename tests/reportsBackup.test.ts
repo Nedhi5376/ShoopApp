@@ -1,3 +1,11 @@
+import type { SQLiteDatabaseLike } from '@/database/client';
+import { resetDatabaseForTests, setDatabaseForTests } from '@/database/client';
+import {
+  replaceShopBusinessDataInTransaction,
+  SqliteProductRepository,
+} from '@/database/repositories/businessRepositories';
+import { SqliteShopRepository } from '@/database/repositories/sqliteRepositories';
+import { ensureInitialFoundationData } from '@/database/seed';
 import {
   INITIAL_CATEGORIES,
   INITIAL_CUSTOMERS,
@@ -14,6 +22,10 @@ import {
   createBackupSnapshot,
   validateBackupJson,
 } from '@/services/backupService';
+import {
+  googleDriveBackupService,
+  resetGoogleDriveSessionForTests,
+} from '@/services/googleDriveBackupService';
 import {
   formatReportShareText,
   generateFinancialReport,
@@ -100,5 +112,155 @@ describe('Phase 4: Financial Reports & Checksummed Backup Engine', () => {
     if (legacyValid.ok) {
       expect(legacyValid.data.checksumVerified).toBe(false);
     }
+  });
+
+  it('restores a backup from another phone (different shop.id) into SQLite with foreign keys enabled', async () => {
+    const { DatabaseSync } = require('node:sqlite') as {
+      DatabaseSync: new (path: string) => {
+        exec(sql: string): void;
+        prepare(sql: string): {
+          run(...params: Array<string | number | null>): { changes: number; lastInsertRowid: number };
+          get(...params: Array<string | number | null>): unknown;
+          all(...params: Array<string | number | null>): unknown[];
+        };
+      };
+    };
+    const nativeDb = new DatabaseSync(':memory:');
+    const db: SQLiteDatabaseLike = {
+      async execAsync(source) {
+        nativeDb.exec(source);
+      },
+      async runAsync(source, ...params) {
+        const res = nativeDb.prepare(source).run(...(params as Array<string | number | null>));
+        return { changes: Number(res.changes ?? 0), lastInsertRowId: Number(res.lastInsertRowid ?? 0) };
+      },
+      async getFirstAsync<T>(source: string, ...params: unknown[]) {
+        const row = nativeDb.prepare(source).get(...(params as Array<string | number | null>)) as T | undefined;
+        return row ?? null;
+      },
+      async getAllAsync<T>(source: string, ...params: unknown[]) {
+        return nativeDb.prepare(source).all(...(params as Array<string | number | null>)) as T[];
+      },
+      async withTransactionAsync(task) {
+        nativeDb.exec('BEGIN');
+        try {
+          await task();
+          nativeDb.exec('COMMIT');
+        } catch (err) {
+          nativeDb.exec('ROLLBACK');
+          throw err;
+        }
+      },
+    };
+
+    await setDatabaseForTests(db);
+    await ensureInitialFoundationData(db);
+
+    const otherPhoneShopId = 'shop-other-phone-999';
+    const snapshot = createBackupSnapshot({
+      shop: {
+        ...INITIAL_SHOP,
+        id: otherPhoneShopId,
+        name: 'Restored Harar Market',
+        createdAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+      categories: INITIAL_CATEGORIES.map((c) => ({ ...c, shopId: otherPhoneShopId })),
+      products: INITIAL_PRODUCTS.map((p) => ({ ...p, shopId: otherPhoneShopId })),
+      customers: INITIAL_CUSTOMERS.map((c) => ({ ...c, shopId: otherPhoneShopId })),
+      suppliers: INITIAL_SUPPLIERS.map((s) => ({ ...s, shopId: otherPhoneShopId })),
+      sales: INITIAL_SALES.map((s) => ({ ...s, shopId: otherPhoneShopId })),
+      purchases: INITIAL_PURCHASES.map((p) => ({ ...p, shopId: otherPhoneShopId })),
+      payments: INITIAL_PAYMENTS.map((p) => ({ ...p, shopId: otherPhoneShopId })),
+      expenses: INITIAL_EXPENSES.map((e) => ({ ...e, shopId: otherPhoneShopId })),
+      stockMovements: INITIAL_STOCK_MOVEMENTS.map((m) => ({ ...m, shopId: otherPhoneShopId })),
+    });
+
+    const parsed = validateBackupJson(snapshot.json);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      await replaceShopBusinessDataInTransaction(db, parsed.data.data);
+    }
+
+    const activeShop = await new SqliteShopRepository(db).getActiveShop();
+    expect(activeShop?.id).toBe(otherPhoneShopId);
+    expect(activeShop?.name).toBe('Restored Harar Market');
+
+    const restoredProducts = await new SqliteProductRepository(db).listByShop(otherPhoneShopId, true);
+    expect(restoredProducts.length).toBe(INITIAL_PRODUCTS.length);
+
+    resetDatabaseForTests();
+  });
+
+  it('uploads, updates, downloads, and clears session on 401 in googleDriveBackupService', async () => {
+    resetGoogleDriveSessionForTests();
+    await googleDriveBackupService.saveSession({
+      accessToken: 'gd-token',
+      email: 'shop@gmail.com',
+    });
+
+    const mockFetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/drive/v3/files?spaces=appDataFolder')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ files: [] }),
+        } as unknown as Response;
+      }
+      if (url.includes('/upload/drive/v3/files?uploadType=multipart')) {
+        expect(init?.method).toBe('POST');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'drive-file-1',
+            name: 'digital-shop-book-backup.json',
+            modifiedTime: '2026-11-30T12:00:00.000Z',
+          }),
+        } as unknown as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({}) } as unknown as Response;
+    }) as unknown as typeof fetch;
+
+    const uploadRes = await googleDriveBackupService.uploadBackup('gd-token', '{"ok":true}', mockFetch);
+    expect(uploadRes.ok).toBe(true);
+    if (uploadRes.ok) {
+      expect(uploadRes.data.id).toBe('drive-file-1');
+    }
+
+    const savedSession = await googleDriveBackupService.getSession();
+    expect(savedSession?.lastFileId).toBe('drive-file-1');
+
+    // Download backup when found
+    const downloadFetch = jest.fn(async (url: string) => {
+      if (url.includes('/drive/v3/files?spaces=appDataFolder')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            files: [{ id: 'drive-file-1', name: 'digital-shop-book-backup.json' }],
+          }),
+        } as unknown as Response;
+      }
+      if (url.includes('/drive/v3/files/drive-file-1?alt=media')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => '{"restored":true}',
+        } as unknown as Response;
+      }
+      return { ok: false, status: 404 } as unknown as Response;
+    }) as unknown as typeof fetch;
+
+    const dlRes = await googleDriveBackupService.downloadLatestBackup('gd-token', downloadFetch);
+    expect(dlRes.ok).toBe(true);
+    if (dlRes.ok) {
+      expect(dlRes.data.content).toBe('{"restored":true}');
+    }
+
+    // 401 clears stored session
+    const expiredFetch = jest.fn(async () => ({ ok: false, status: 401 })) as unknown as typeof fetch;
+    const expiredRes = await googleDriveBackupService.findLatestBackup('gd-token', expiredFetch);
+    expect(expiredRes.ok).toBe(false);
+    expect(await googleDriveBackupService.getSession()).toBeNull();
   });
 });

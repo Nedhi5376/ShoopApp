@@ -4,8 +4,11 @@ export interface UserRecord {
   id: string;
   email?: string;
   phone?: string;
+  fullName?: string;
   passwordHash: string;
   role: UserRole;
+  isActive?: boolean;
+  subscriptionStatus?: LicenseStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -152,6 +155,53 @@ export interface SyncEventRecord {
   createdAt: string;
 }
 
+export type ManualPaymentMethod = 'CBE' | 'Telebirr' | 'E-Birr' | 'Coopebirr';
+export type VerificationMethod = 'transaction_info' | 'screenshot';
+export type PaymentSubmissionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PaymentSubmissionRecord {
+  id: string;
+  userId: string;
+  shopId?: string;
+  fullName: string;
+  paymentMethod: ManualPaymentMethod;
+  verificationMethod: VerificationMethod;
+  transactionNumber?: string;
+  amountPaid: number;
+  receiptImageUrl?: string;
+  status: PaymentSubmissionStatus;
+  adminNote?: string;
+  reviewedByAdminId?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  // Optional enriched fields for admin views
+  userEmail?: string;
+  userPhone?: string;
+  shopName?: string;
+}
+
+export interface PaymentAccountRecord {
+  id: string;
+  providerKey: ManualPaymentMethod;
+  displayName: string;
+  accountType: 'Bank Transfer' | 'Mobile Money';
+  accountNumber: string;
+  accountName: string;
+  isActive: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface AppSettingsRecord {
+  subscriptionFee: number;
+  currency: string;
+  trialDays: number;
+  supportPhone: string;
+  supportEmail: string;
+  announcementText: string;
+}
+
 export interface AdminOverviewStats {
   totalShops: number;
   trialShops: number;
@@ -162,6 +212,41 @@ export interface AdminOverviewStats {
   redeemedCodes: number;
   totalLicenseRevenue: number;
   currency: string;
+}
+
+export interface AdminDashboardStats {
+  totalUsers: number;
+  activeUsers: number;
+  activeSubscriptions: number;
+  activePaidUsers: number;
+  pendingVerifications: number;
+  approvedPaymentsCount: number;
+  rejectedPaymentsCount: number;
+  totalRevenue: number;
+  currency: string;
+  totalShops: number;
+  recentPayments: PaymentSubmissionRecord[];
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email?: string;
+  phone?: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  subscriptionStatus: LicenseStatus;
+  createdAt: string;
+  updatedAt: string;
+  shops: Array<{
+    id: string;
+    name: string;
+    licenseStatus: LicenseStatus;
+  }>;
+  totalPaid: number;
+  paymentCount: number;
+  lastPaymentStatus?: PaymentSubmissionStatus;
+  payments: PaymentSubmissionRecord[];
 }
 
 export interface BackendStore {
@@ -237,4 +322,67 @@ export interface BackendStore {
     updates: { status: LicenseStatus; trialDays?: number; notes?: string }
   ): Promise<LicenseRecord | null>;
   getAdminOverview(): Promise<AdminOverviewStats>;
+
+  // Manual Payments & Subscriptions
+  listPaymentAccounts(): Promise<PaymentAccountRecord[]>;
+  updatePaymentAccount(
+    providerKey: ManualPaymentMethod,
+    updates: Partial<Pick<PaymentAccountRecord, 'displayName' | 'accountType' | 'accountNumber' | 'accountName' | 'isActive'>>
+  ): Promise<PaymentAccountRecord | null>;
+
+  createPaymentSubmission(input: {
+    userId: string;
+    shopId?: string;
+    fullName: string;
+    paymentMethod: ManualPaymentMethod;
+    verificationMethod: VerificationMethod;
+    transactionNumber?: string;
+    amountPaid: number;
+    receiptImageUrl?: string;
+  }): Promise<
+    | { ok: true; submission: PaymentSubmissionRecord }
+    | { ok: false; reason: 'PENDING_EXISTS'; existing: PaymentSubmissionRecord }
+  >;
+  listPaymentSubmissionsForUser(userId: string): Promise<PaymentSubmissionRecord[]>;
+  getUserPaymentStatus(userId: string): Promise<{
+    user: UserRecord;
+    subscriptionStatus: LicenseStatus;
+    isActive: boolean;
+    license: LicenseRecord | null;
+    latestSubmission: PaymentSubmissionRecord | null;
+    submissions: PaymentSubmissionRecord[];
+  } | null>;
+
+  listAdminPayments(filter?: {
+    status?: PaymentSubmissionStatus;
+    paymentMethod?: ManualPaymentMethod;
+    search?: string;
+  }): Promise<PaymentSubmissionRecord[]>;
+  approvePaymentSubmission(
+    paymentId: string,
+    adminId: string,
+    adminNote?: string
+  ): Promise<{
+    payment: PaymentSubmissionRecord;
+    user: UserRecord;
+    license: LicenseRecord | null;
+  } | null>;
+  rejectPaymentSubmission(
+    paymentId: string,
+    adminId: string,
+    adminNote?: string
+  ): Promise<PaymentSubmissionRecord | null>;
+
+  getAdminDashboardStats(): Promise<AdminDashboardStats>;
+  listAdminUsers(filter?: {
+    search?: string;
+    status?: 'all' | 'active' | 'inactive' | 'paid' | 'trial' | 'free_basic';
+  }): Promise<AdminUserSummary[]>;
+  adminUpdateUser(
+    userId: string,
+    updates: { isActive?: boolean; subscriptionStatus?: LicenseStatus }
+  ): Promise<AdminUserSummary | null>;
+
+  getAppSettings(): Promise<AppSettingsRecord>;
+  updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord>;
 }

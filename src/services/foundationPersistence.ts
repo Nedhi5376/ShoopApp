@@ -36,6 +36,14 @@ export const foundationPersistence = {
     });
   },
 
+  saveFreeUsesUsed(count: number): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteSettingsRepository(db).set('free_uses_used', String(Math.max(0, count)));
+    });
+  },
+
   saveShopProfile(shop: ShopProfile, markSetupCompleted = true): Promise<void> {
     if (!isDatabaseInitialized()) return Promise.resolve();
     return enqueueDatabaseTask(async () => {

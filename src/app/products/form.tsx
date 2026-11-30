@@ -38,6 +38,7 @@ export default function ProductFormScreen() {
   const products = usePrototypeStore((s) => s.products);
   const categories = usePrototypeStore((s) => s.categories);
   const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const upsertProduct = usePrototypeStore((s) => s.upsertProduct);
   const [limitError, setLimitError] = useState<string | undefined>();
 
@@ -65,11 +66,9 @@ export default function ProductFormScreen() {
   const onSubmit = (values: ProductFormValues) => {
     if (!existing) {
       const activeCount = products.filter((p) => p.isActive).length;
-      const allowed = canCreateProduct(license, activeCount);
+      const allowed = canCreateProduct(license, activeCount, freeUsesUsed);
       if (!allowed.ok) {
-        setLimitError(
-          t('upgrade.freeProductLimit', { count: APP_CONFIG.license.freeLimits.maxProducts })
-        );
+        setLimitError(allowed.error.message);
         return;
       }
     }
@@ -92,7 +91,7 @@ export default function ProductFormScreen() {
               title={t('settings.upgradeToPremium')}
               variant="secondary"
               compact
-              onPress={() => router.push('/upgrade' as never)}
+              onPress={() => router.push('/(tabs)/pay' as never)}
             />
           </View>
         ) : null}

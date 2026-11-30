@@ -18,7 +18,12 @@ import {
 import { ensureInitialFoundationData } from '@/database/seed';
 import { bootstrapApp, resetBootstrapForTests } from '@/services/appBootstrap';
 import { setSecureStorageForTests } from '@/services/authService';
-import { canCreateCustomer, canCreateProduct } from '@/services/licensePolicy';
+import {
+  canCreateCustomer,
+  canCreateProduct,
+  canPerformFreeAction,
+  getRemainingFreeUses,
+} from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { LicenseInfo } from '@/types/domain';
 import { calculateCustomerDebt, calculateSupplierPayable } from '@/utils/format';
@@ -212,5 +217,13 @@ describe('Phase 3: Core Business Modules (SQLite Transactions, Ledger & Option C
 
     expect(canCreateProduct({ ...base, status: 'trial' }, 200).ok).toBe(true);
     expect(canCreateCustomer({ ...base, status: 'active' }, 200).ok).toBe(true);
+
+    // 15 free uses limit (usage-based, not day-based) -> unlimited once active
+    expect(getRemainingFreeUses({ ...base, status: 'trial' }, 0)).toBe(15);
+    expect(getRemainingFreeUses({ ...base, status: 'trial' }, 14)).toBe(1);
+    expect(canPerformFreeAction({ ...base, status: 'trial' }, 14).ok).toBe(true);
+    expect(canPerformFreeAction({ ...base, status: 'trial' }, 15).ok).toBe(false);
+    expect(canPerformFreeAction({ ...base, status: 'active' }, 500).ok).toBe(true);
+    expect(getRemainingFreeUses({ ...base, status: 'active' }, 500)).toBe(Infinity);
   });
 });

@@ -8,16 +8,20 @@ datasource db {
 }
 
 model User {
-  id           String     @id @default(uuid())
-  email        String?    @unique
-  phone        String?    @unique
-  passwordHash String     @map("password_hash")
-  role         String     @default("shop_owner") // "shop_owner" | "platform_admin"
-  createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @updatedAt @map("updated_at")
+  id                 String              @id @default(uuid())
+  email              String?             @unique
+  phone              String?             @unique
+  fullName           String              @default("") @map("full_name")
+  passwordHash       String              @map("password_hash")
+  role               String              @default("shop_owner") // "shop_owner" | "platform_admin"
+  isActive           Boolean             @default(true) @map("is_active")
+  subscriptionStatus String              @default("trial") @map("subscription_status") // "trial" | "free_basic" | "active"
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
 
-  ownedShops   Shop[]     @relation("ShopOwner")
-  memberships  ShopUser[]
+  ownedShops         Shop[]              @relation("ShopOwner")
+  memberships        ShopUser[]
+  paymentSubmissions PaymentSubmission[]
 
   @@map("users")
 }
@@ -339,4 +343,50 @@ model ActivationCode {
 
   @@index([status])
   @@map("activation_codes")
+}
+
+model PaymentSubmission {
+  id                 String    @id @default(uuid())
+  userId             String    @map("user_id")
+  shopId             String?   @map("shop_id")
+  fullName           String    @map("full_name")
+  paymentMethod      String    @map("payment_method") // "CBE" | "Telebirr" | "E-Birr" | "Coopebirr"
+  verificationMethod String    @map("verification_method") // "transaction_info" | "screenshot"
+  transactionNumber  String?   @map("transaction_number")
+  amountPaid         Decimal   @map("amount_paid") @db.Decimal(12, 2)
+  receiptImageUrl    String?   @map("receipt_image_url")
+  status             String    @default("pending") // "pending" | "approved" | "rejected"
+  adminNote          String?   @map("admin_note")
+  reviewedByAdminId  String?   @map("reviewed_by_admin_id")
+  reviewedAt         DateTime? @map("reviewed_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([status, paymentMethod])
+  @@map("payment_submissions")
+}
+
+model PaymentAccount {
+  id            String   @id @default(uuid())
+  providerKey   String   @unique @map("provider_key")
+  displayName   String   @map("display_name")
+  accountType   String   @map("account_type")
+  accountNumber String   @map("account_number")
+  accountName   String   @map("account_name")
+  isActive      Boolean  @default(true) @map("is_active")
+  sortOrder     Int      @default(0) @map("sort_order")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("payment_accounts")
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
 }

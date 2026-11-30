@@ -11,6 +11,7 @@ export interface CloudSession {
   refreshToken: string;
   userId: string;
   cloudShopId: string;
+  fullName?: string;
   phone?: string;
   email?: string;
 }
@@ -104,7 +105,13 @@ export const cloudAuthService = {
       const authRes = await fetchImpl(`${baseUrl}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: input.phone.trim(), password: input.password }),
+        body: JSON.stringify({
+          phone: input.phone.trim(),
+          password: input.password,
+          ...(input.mode === 'register' && input.shop.ownerName
+            ? { fullName: input.shop.ownerName }
+            : {}),
+        }),
       });
 
       const authBody = (await authRes.json()) as Record<string, unknown>;
@@ -158,6 +165,10 @@ export const cloudAuthService = {
         refreshToken,
         userId,
         cloudShopId,
+        fullName:
+          typeof userObj.fullName === 'string' && userObj.fullName.trim()
+            ? userObj.fullName.trim()
+            : input.shop.ownerName,
         phone: input.phone.trim(),
       };
       await this.saveSession(session);

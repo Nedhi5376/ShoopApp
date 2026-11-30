@@ -6,6 +6,13 @@ export const APP_CONFIG = {
   api: {
     baseUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1',
   },
+  googleDrive: {
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '',
+    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? '',
+    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '',
+    scopes: ['https://www.googleapis.com/auth/drive.appdata', 'openid', 'email', 'profile'],
+    backupFileName: 'digital-shop-book-backup.json',
+  },
   defaultCurrency: 'ETB',
   supportedCurrencies: ['ETB', 'USD'] as const,
   license: {
@@ -13,6 +20,7 @@ export const APP_CONFIG = {
     currency: 'ETB',
     billingModel: 'one_time_activation' as const,
     trialDays: 30,
+    freeUseLimit: 15,
     freeLimits: {
       maxProducts: 50,
       maxCustomers: 25,

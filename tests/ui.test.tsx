@@ -9,9 +9,13 @@ import TabsLayout from '@/app/(tabs)/_layout';
 import DashboardScreen from '@/app/(tabs)/index';
 import ProductsTabScreen from '@/app/(tabs)/products';
 import SalesScreen from '@/app/(tabs)/sales';
+import BackupScreen from '@/app/backup/index';
 import UpgradeScreen from '@/app/upgrade/index';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 import i18n, { changeAppLanguage } from '@/i18n';
+import { createBackupSnapshot } from '@/services/backupService';
+import { cloudAuthService, resetCloudSessionMemoryForTests } from '@/services/cloudAuthService';
+import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 jest.mock('expo-router', () => {
   const React = require('react');
@@ -43,6 +47,48 @@ jest.mock('@expo/vector-icons', () => {
     Ionicons: ({ name }: { name: string }) => <Text>{name}</Text>,
   };
 });
+
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(async () => true),
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('expo-file-system', () => {
+  const store = new Map<string, string>();
+  class MockFile {
+    uri: string;
+    constructor(...parts: Array<string | { uri?: string }>) {
+      this.uri = parts.map((p) => (typeof p === 'string' ? p : p.uri ?? '')).join('/');
+    }
+    create() {}
+    async write(content: string) {
+      store.set(this.uri, content);
+    }
+    async text() {
+      return store.get(this.uri) ?? '';
+    }
+  }
+  return {
+    File: MockFile,
+    Paths: { cache: { uri: 'file:///cache' } },
+  };
+});
+
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: jest.fn(async () => ({ canceled: true })),
+}));
+
+jest.mock('expo-web-browser', () => ({
+  maybeCompleteAuthSession: jest.fn(),
+}));
+
+jest.mock('expo-auth-session/providers/google', () => ({
+  useAuthRequest: jest.fn(() => [null, null, jest.fn()]),
+}));
 
 const INITIAL_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -126,15 +172,38 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
     expect(screen.getByText('Failed')).toBeTruthy();
   });
 
-  it('renders UpgradeScreen with Free Basic vs Premium comparison and activates demo code', async () => {
+  it('renders UpgradeScreen with Free Basic vs Premium comparison and redeems backend activation code', async () => {
+    resetCloudSessionMemoryForTests();
+    await cloudAuthService.saveSession({
+      accessToken: 'tok-1',
+      refreshToken: 'ref-1',
+      userId: 'user-1',
+      cloudShopId: 'shop-1',
+      phone: '+251911000001',
+    });
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        license: { status: 'active', feeAmount: 200, currency: 'ETB' },
+      }),
+    })) as unknown as typeof fetch;
+
     await renderWithI18n(<UpgradeScreen />);
     expect(screen.getByText('Plan & Upgrade')).toBeTruthy();
-    expect(screen.getByText('Free Basic (Forever)')).toBeTruthy();
-    expect(screen.getByText('Premium Shop Book')).toBeTruthy();
+    expect(screen.getAllByText('Free Starter (15 Uses)').length).toBeGreaterThan(0);
+    expect(screen.getByText('Lifetime Offline Premium')).toBeTruthy();
+    expect(screen.getAllByText('Pay & Verify (Telebirr / CBE / E-Birr)').length).toBeGreaterThan(0);
 
-    await fireEvent.press(screen.getByText('Try Demo Activation'));
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('Enter code (e.g. DSB-XXXX-XXXX)'),
+      'DSB-A1B2-C3D4'
+    );
+    await fireEvent.press(screen.getByText('Activate with Code'));
     expect(
-      screen.getByText('Premium unlocked! Thank you for supporting Digital Shop Book.')
+      await screen.findByText(
+        'Lifetime Offline Premium unlocked! Thank you for supporting Digital Shop Book.'
+      )
     ).toBeTruthy();
   });
 
@@ -173,5 +242,47 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
       paddingBottom: 8,
       paddingTop: 6,
     });
+  });
+
+  it('renders BackupScreen with file save/share and document picker restore flow', async () => {
+    const DocumentPicker = require('expo-document-picker');
+    const state = usePrototypeStore.getState();
+    const snap = createBackupSnapshot({
+      shop: state.shop,
+      categories: state.categories,
+      products: state.products,
+      customers: state.customers,
+      suppliers: state.suppliers,
+      sales: state.sales,
+      purchases: state.purchases,
+      payments: state.payments,
+      expenses: state.expenses,
+      stockMovements: state.stockMovements,
+    });
+
+    (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          name: 'ShopBook_backup.json',
+          uri: 'file:///picked.json',
+          file: { text: async () => snap.json },
+        },
+      ],
+    });
+
+    await renderWithI18n(<BackupScreen />);
+    await fireEvent.press(screen.getByTestId('btn-save-backup-file'));
+    expect(
+      await screen.findByText(/Backup ready \(\d+ records\)\./)
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('btn-pick-backup-file'));
+    expect(await screen.findByText('Confirm Restore')).toBeTruthy();
+    expect(screen.getByText('Integrity checksum verified')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Restore'));
+    expect(
+      await screen.findByText('Shop data restored and saved to local database!')
+    ).toBeTruthy();
   });
 });

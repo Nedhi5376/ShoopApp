@@ -160,4 +160,198 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
       .send({ refreshToken: nextRefreshA });
     expect(afterLogout.status).toBe(401);
   });
+
+  it('supports manual payment verification (Method A & B), receipt uploads, admin approval/rejection, user access & settings', async () => {
+    const store = new InMemoryBackendStore();
+    const app = createApp(store);
+
+    // 1. Public payment accounts check
+    const acctsRes = await request(app).get('/api/payment-accounts');
+    expect(acctsRes.status).toBe(200);
+    expect(acctsRes.body.subscriptionFee).toBe(200);
+    expect(acctsRes.body.accounts).toHaveLength(4);
+    const cbe = acctsRes.body.accounts.find((a: { providerKey: string }) => a.providerKey === 'CBE');
+    const telebirr = acctsRes.body.accounts.find((a: { providerKey: string }) => a.providerKey === 'Telebirr');
+    expect(cbe.accountNumber).toBe('1000397908961');
+    expect(cbe.accountName).toBe('Nadhii Jemal Abdulla');
+    expect(telebirr.accountNumber).toBe('0924736862');
+
+    // 2. Register two shop owners + admin user
+    const u1Res = await request(app).post('/api/auth/register').send({
+      phone: '+251911223344',
+      fullName: 'Abebe Bikila',
+      password: 'password123',
+    });
+    expect(u1Res.status).toBe(201);
+    const token1 = u1Res.body.accessToken as string;
+    const user1Id = u1Res.body.user.id as string;
+
+    const shop1Res = await request(app)
+      .post('/api/shops')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({ name: 'Abebe Mart', ownerName: 'Abebe Bikila', businessType: 'grocery' });
+    expect(shop1Res.status).toBe(201);
+    const shop1Id = shop1Res.body.shop.id as string;
+
+    const u2Res = await request(app).post('/api/auth/register').send({
+      phone: '+251922334455',
+      fullName: 'Chaltu Gemechu',
+      password: 'password123',
+    });
+    expect(u2Res.status).toBe(201);
+    const token2 = u2Res.body.accessToken as string;
+
+    const adminRes = await request(app)
+      .post('/api/auth/register')
+      .set('x-admin-key', backendConfig.adminApiKey)
+      .send({
+        email: 'admin@digitalshopbook.et',
+        fullName: 'Platform Owner',
+        password: 'adminpassword123',
+      });
+    expect(adminRes.status).toBe(201);
+    expect(adminRes.body.user.role).toBe('platform_admin');
+    const adminToken = adminRes.body.accessToken as string;
+
+    // 3. User 1 submits Method A (Transaction Info)
+    const sub1 = await request(app)
+      .post('/api/payments/submit')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({
+        fullName: 'Abebe Bikila',
+        paymentMethod: 'CBE',
+        verificationMethod: 'transaction_info',
+        transactionNumber: 'FT23458796',
+        amountPaid: 200,
+        shopId: shop1Id,
+      });
+    expect(sub1.status).toBe(201);
+    expect(sub1.body.submission.status).toBe('pending');
+    const payment1Id = sub1.body.submission.id as string;
+
+    // Duplicate submission while pending is blocked with 409
+    const dup1 = await request(app)
+      .post('/api/payments/submit')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({
+        fullName: 'Abebe Bikila',
+        paymentMethod: 'CBE',
+        verificationMethod: 'transaction_info',
+        transactionNumber: 'FT99999999',
+        amountPaid: 200,
+      });
+    expect(dup1.status).toBe(409);
+    expect(dup1.body.error).toBe('PENDING_PAYMENT_EXISTS');
+
+    // 4. User 2 submits Method B (Receipt Screenshot via multipart upload)
+    const tinyPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      'base64'
+    );
+    const sub2 = await request(app)
+      .post('/api/payments/submit')
+      .set('Authorization', `Bearer ${token2}`)
+      .field('fullName', 'Chaltu Gemechu')
+      .field('paymentMethod', 'Telebirr')
+      .field('verificationMethod', 'screenshot')
+      .field('amountPaid', '200')
+      .attach('receiptImage', tinyPng, { filename: 'receipt.png', contentType: 'image/png' });
+    expect(sub2.status).toBe(201);
+    expect(sub2.body.submission.receiptImageUrl).toMatch(/^\/uploads\/receipts\/receipt-/);
+    const payment2Id = sub2.body.submission.id as string;
+
+    // Verify uploaded receipt is served statically
+    const receiptFetch = await request(app).get(sub2.body.submission.receiptImageUrl as string);
+    expect(receiptFetch.status).toBe(200);
+
+    // 5. Admin inspects stats & pending queue
+    const statsBefore = await request(app)
+      .get('/api/admin/stats')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(statsBefore.status).toBe(200);
+    expect(statsBefore.body.pendingVerifications).toBe(2);
+    expect(statsBefore.body.totalUsers).toBe(2);
+
+    const pendingList = await request(app)
+      .get('/api/admin/payments?status=pending&paymentMethod=CBE')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(pendingList.status).toBe(200);
+    expect(pendingList.body.payments).toHaveLength(1);
+    expect(pendingList.body.payments[0].transactionNumber).toBe('FT23458796');
+
+    // 6. Admin approves Payment 1 -> automatically activates User 1 & Shop 1 license
+    const approveRes = await request(app)
+      .patch(`/api/admin/payments/${payment1Id}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ adminNote: 'Verified in CBE statement' });
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.payment.status).toBe('approved');
+    expect(approveRes.body.user.subscriptionStatus).toBe('active');
+    expect(approveRes.body.license.status).toBe('active');
+
+    // User 1 checks my-status
+    const myStatus1 = await request(app)
+      .get('/api/payments/my-status')
+      .set('Authorization', `Bearer ${token1}`);
+    expect(myStatus1.status).toBe(200);
+    expect(myStatus1.body.subscriptionStatus).toBe('active');
+    expect(myStatus1.body.latestSubmission.status).toBe('approved');
+
+    // 7. Admin rejects Payment 2 with reason
+    const rejectRes = await request(app)
+      .patch(`/api/admin/payments/${payment2Id}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Screenshot is unreadable' });
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.payment.status).toBe('rejected');
+    expect(rejectRes.body.payment.adminNote).toBe('Screenshot is unreadable');
+
+    const statsAfter = await request(app)
+      .get('/api/admin/stats')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(statsAfter.status).toBe(200);
+    expect(statsAfter.body.pendingVerifications).toBe(0);
+    expect(statsAfter.body.totalRevenue).toBe(200);
+    expect(statsAfter.body.activePaidUsers).toBe(1);
+
+    // 8. Admin manages users (deactivate & reactivate)
+    const usersList = await request(app)
+      .get('/api/admin/users?search=Abebe')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(usersList.status).toBe(200);
+    expect(usersList.body.users).toHaveLength(1);
+    expect(usersList.body.users[0].totalPaid).toBe(200);
+
+    const deactivateRes = await request(app)
+      .patch(`/api/admin/users/${user1Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isActive: false });
+    expect(deactivateRes.status).toBe(200);
+    expect(deactivateRes.body.user.isActive).toBe(false);
+
+    const disabledLogin = await request(app).post('/api/auth/login').send({
+      phone: '+251911223344',
+      password: 'password123',
+    });
+    expect(disabledLogin.status).toBe(403);
+    expect(disabledLogin.body.error).toBe('ACCOUNT_DISABLED');
+
+    // 9. Admin updates settings & payment account dynamically
+    const updateAcct = await request(app)
+      .patch('/api/admin/payment-accounts/Telebirr')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ accountNumber: '0911000099' });
+    expect(updateAcct.status).toBe(200);
+    expect(updateAcct.body.account.accountNumber).toBe('0911000099');
+
+    const updateSettings = await request(app)
+      .put('/api/admin/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ subscriptionFee: 250 });
+    expect(updateSettings.status).toBe(200);
+    expect(updateSettings.body.settings.subscriptionFee).toBe(250);
+
+    const updatedPublic = await request(app).get('/api/payment-accounts');
+    expect(updatedPublic.body.subscriptionFee).toBe(250);
+  });
 });

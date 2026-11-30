@@ -407,7 +407,16 @@ async function insertStockMovement(db: SQLiteDatabaseLike, m: StockMovement): Pr
   await db.runAsync(
     `INSERT INTO stock_movements (
       id, shop_id, product_id, movement_type, quantity, reference_type, reference_id, note, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      shop_id = excluded.shop_id,
+      product_id = excluded.product_id,
+      movement_type = excluded.movement_type,
+      quantity = excluded.quantity,
+      reference_type = excluded.reference_type,
+      reference_id = excluded.reference_id,
+      note = excluded.note,
+      created_at = excluded.created_at`,
     m.id,
     m.shopId,
     m.productId,
@@ -891,6 +900,71 @@ export async function replaceShopBusinessDataInTransaction(
   const now = new Date().toISOString();
 
   await db.withTransactionAsync(async () => {
+    const ownerRow = await db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM users ORDER BY created_at ASC LIMIT 1'
+    );
+    const ownerId = ownerRow?.id ?? 'user-owner-1';
+
+    await db.runAsync(
+      `INSERT INTO users (id, phone, created_at, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO NOTHING`,
+      ownerId,
+      snapshot.shop.phone ?? null,
+      snapshot.shop.createdAt || now,
+      now
+    );
+
+    await db.runAsync(
+      `INSERT INTO shops (
+        id, owner_id, owner_name, name, phone, address, business_type, currency, default_language, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        owner_name = excluded.owner_name,
+        name = excluded.name,
+        phone = excluded.phone,
+        address = excluded.address,
+        business_type = excluded.business_type,
+        currency = excluded.currency,
+        default_language = excluded.default_language,
+        updated_at = excluded.updated_at`,
+      shopId,
+      ownerId,
+      snapshot.shop.ownerName,
+      snapshot.shop.name,
+      snapshot.shop.phone ?? null,
+      snapshot.shop.address ?? null,
+      snapshot.shop.businessType,
+      snapshot.shop.currency,
+      snapshot.shop.defaultLanguage,
+      snapshot.shop.createdAt || now,
+      now
+    );
+
+    const existingLink = await db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM shop_users WHERE shop_id = ? AND user_id = ?',
+      shopId,
+      ownerId
+    );
+    if (!existingLink) {
+      await db.runAsync(
+        'INSERT INTO shop_users (id, shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)',
+        generateId(),
+        shopId,
+        ownerId,
+        'owner',
+        now
+      );
+    }
+
+    await db.runAsync(
+      `INSERT INTO app_settings (key, value, updated_at)
+       VALUES ('active_shop_id', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      shopId,
+      now
+    );
+
     await db.runAsync('DELETE FROM stock_movements WHERE shop_id = ?', shopId);
     await db.runAsync('DELETE FROM payments WHERE shop_id = ?', shopId);
     await db.runAsync('DELETE FROM expenses WHERE shop_id = ?', shopId);
@@ -903,7 +977,12 @@ export async function replaceShopBusinessDataInTransaction(
 
     for (const c of snapshot.categories) {
       await db.runAsync(
-        'INSERT INTO categories (id, shop_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        `INSERT INTO categories (id, shop_id, name, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           shop_id = excluded.shop_id,
+           name = excluded.name,
+           updated_at = excluded.updated_at`,
         c.id,
         shopId,
         c.name,
@@ -917,7 +996,20 @@ export async function replaceShopBusinessDataInTransaction(
         `INSERT INTO products (
           id, shop_id, category_id, name, description, buying_price, selling_price,
           unit, current_stock, minimum_stock, barcode, is_active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          shop_id = excluded.shop_id,
+          category_id = excluded.category_id,
+          name = excluded.name,
+          description = excluded.description,
+          buying_price = excluded.buying_price,
+          selling_price = excluded.selling_price,
+          unit = excluded.unit,
+          current_stock = excluded.current_stock,
+          minimum_stock = excluded.minimum_stock,
+          barcode = excluded.barcode,
+          is_active = excluded.is_active,
+          updated_at = excluded.updated_at`,
         p.id,
         shopId,
         p.categoryId,
@@ -937,7 +1029,15 @@ export async function replaceShopBusinessDataInTransaction(
 
     for (const cust of snapshot.customers) {
       await db.runAsync(
-        'INSERT INTO customers (id, shop_id, name, phone, address, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        `INSERT INTO customers (id, shop_id, name, phone, address, notes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           shop_id = excluded.shop_id,
+           name = excluded.name,
+           phone = excluded.phone,
+           address = excluded.address,
+           notes = excluded.notes,
+           updated_at = excluded.updated_at`,
         cust.id,
         shopId,
         cust.name,
@@ -951,7 +1051,15 @@ export async function replaceShopBusinessDataInTransaction(
 
     for (const sup of snapshot.suppliers) {
       await db.runAsync(
-        'INSERT INTO suppliers (id, shop_id, name, phone, address, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        `INSERT INTO suppliers (id, shop_id, name, phone, address, notes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           shop_id = excluded.shop_id,
+           name = excluded.name,
+           phone = excluded.phone,
+           address = excluded.address,
+           notes = excluded.notes,
+           updated_at = excluded.updated_at`,
         sup.id,
         shopId,
         sup.name,
@@ -967,7 +1075,16 @@ export async function replaceShopBusinessDataInTransaction(
       await db.runAsync(
         `INSERT INTO purchases (
           id, shop_id, supplier_id, purchase_number, subtotal, discount, total_amount, paid_amount, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          shop_id = excluded.shop_id,
+          supplier_id = excluded.supplier_id,
+          purchase_number = excluded.purchase_number,
+          subtotal = excluded.subtotal,
+          discount = excluded.discount,
+          total_amount = excluded.total_amount,
+          paid_amount = excluded.paid_amount,
+          updated_at = excluded.updated_at`,
         pur.id,
         shopId,
         pur.supplierId,
@@ -981,7 +1098,16 @@ export async function replaceShopBusinessDataInTransaction(
       );
       for (const item of pur.items) {
         await db.runAsync(
-          'INSERT INTO purchase_items (id, purchase_id, product_id, product_name, unit, quantity, unit_cost, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          `INSERT INTO purchase_items (id, purchase_id, product_id, product_name, unit, quantity, unit_cost, total)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             purchase_id = excluded.purchase_id,
+             product_id = excluded.product_id,
+             product_name = excluded.product_name,
+             unit = excluded.unit,
+             quantity = excluded.quantity,
+             unit_cost = excluded.unit_cost,
+             total = excluded.total`,
           item.id,
           pur.id,
           item.productId,
@@ -998,7 +1124,17 @@ export async function replaceShopBusinessDataInTransaction(
       await db.runAsync(
         `INSERT INTO sales (
           id, shop_id, customer_id, invoice_number, subtotal, discount, total_amount, paid_amount, payment_method, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          shop_id = excluded.shop_id,
+          customer_id = excluded.customer_id,
+          invoice_number = excluded.invoice_number,
+          subtotal = excluded.subtotal,
+          discount = excluded.discount,
+          total_amount = excluded.total_amount,
+          paid_amount = excluded.paid_amount,
+          payment_method = excluded.payment_method,
+          updated_at = excluded.updated_at`,
         s.id,
         shopId,
         s.customerId ?? null,
@@ -1013,7 +1149,17 @@ export async function replaceShopBusinessDataInTransaction(
       );
       for (const item of s.items) {
         await db.runAsync(
-          'INSERT INTO sale_items (id, sale_id, product_id, product_name, unit, quantity, unit_price, unit_cost_snapshot, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          `INSERT INTO sale_items (id, sale_id, product_id, product_name, unit, quantity, unit_price, unit_cost_snapshot, total)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             sale_id = excluded.sale_id,
+             product_id = excluded.product_id,
+             product_name = excluded.product_name,
+             unit = excluded.unit,
+             quantity = excluded.quantity,
+             unit_price = excluded.unit_price,
+             unit_cost_snapshot = excluded.unit_cost_snapshot,
+             total = excluded.total`,
           item.id,
           s.id,
           item.productId,
@@ -1031,7 +1177,18 @@ export async function replaceShopBusinessDataInTransaction(
       await db.runAsync(
         `INSERT INTO payments (
           id, shop_id, direction, counterparty_type, counterparty_id, sale_id, purchase_id, amount, payment_method, payment_date, notes, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          shop_id = excluded.shop_id,
+          direction = excluded.direction,
+          counterparty_type = excluded.counterparty_type,
+          counterparty_id = excluded.counterparty_id,
+          sale_id = excluded.sale_id,
+          purchase_id = excluded.purchase_id,
+          amount = excluded.amount,
+          payment_method = excluded.payment_method,
+          payment_date = excluded.payment_date,
+          notes = excluded.notes`,
         pay.id,
         shopId,
         pay.direction,
@@ -1051,7 +1208,15 @@ export async function replaceShopBusinessDataInTransaction(
       await db.runAsync(
         `INSERT INTO expenses (
           id, shop_id, category, title, amount, expense_date, description, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          shop_id = excluded.shop_id,
+          category = excluded.category,
+          title = excluded.title,
+          amount = excluded.amount,
+          expense_date = excluded.expense_date,
+          description = excluded.description,
+          updated_at = excluded.updated_at`,
         exp.id,
         shopId,
         exp.category,

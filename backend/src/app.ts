@@ -6,24 +6,50 @@ import { InMemoryBackendStore } from './repositories/inMemoryStore';
 import type { BackendStore } from './repositories/types';
 import { createAdminRouter } from './routes/adminRoutes';
 import { createAuthRouter } from './routes/authRoutes';
+import { createPaymentAccountsRouter, createPaymentRouter } from './routes/paymentRoutes';
 import { createShopRouter } from './routes/shopRoutes';
 import { createSyncRouter } from './routes/syncRoutes';
+import { ensureUploadsDir, UPLOADS_ROOT_DIR } from './utils/uploads';
 
 export function createApp(store: BackendStore = new InMemoryBackendStore()) {
   const app = express();
+  ensureUploadsDir();
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
   app.use(cors());
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '10mb' }));
+  app.use('/uploads', express.static(UPLOADS_ROOT_DIR));
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: 'digital-shop-book-api' });
   });
 
-  app.use('/api/v1/auth', createAuthRouter(store));
-  app.use('/api/v1/shops', createShopRouter(store));
-  app.use('/api/v1/shops', createSyncRouter(store));
-  app.use('/api/v1/admin', createAdminRouter(store));
+  const authRouter = createAuthRouter(store);
+  const shopRouter = createShopRouter(store);
+  const syncRouter = createSyncRouter(store);
+  const adminRouter = createAdminRouter(store);
+  const paymentRouter = createPaymentRouter(store);
+  const paymentAccountsRouter = createPaymentAccountsRouter(store);
+
+  // Versioned API routes (/api/v1/*)
+  app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/shops', shopRouter);
+  app.use('/api/v1/shops', syncRouter);
+  app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/payments', paymentRouter);
+  app.use('/api/v1/payment-accounts', paymentAccountsRouter);
+
+  // Canonical unversioned aliases (/api/*)
+  app.use('/api/auth', authRouter);
+  app.use('/api/shops', shopRouter);
+  app.use('/api/shops', syncRouter);
+  app.use('/api/admin', adminRouter);
+  app.use('/api/payments', paymentRouter);
+  app.use('/api/payment-accounts', paymentAccountsRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const message = err instanceof Error ? err.message : 'Internal server error';

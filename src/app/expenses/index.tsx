@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +17,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState } from '@/components/ui/StateViews';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { canPerformFreeAction } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency, formatShortDate } from '@/utils/format';
 
@@ -30,15 +32,19 @@ type ExpenseForm = z.infer<typeof expenseSchema>;
 
 export default function ExpensesScreen() {
   const { t } = useTranslation();
+  const router = useRouter();
 
   const expenses = usePrototypeStore((s) => s.expenses);
   const customCategories = usePrototypeStore((s) => s.customExpenseCategories);
   const currency = usePrototypeStore((s) => s.shop.currency);
+  const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const addExpense = usePrototypeStore((s) => s.addExpense);
   const addCustomCategory = usePrototypeStore((s) => s.addCustomExpenseCategory);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [newCatText, setNewCatText] = useState('');
+  const [limitError, setLimitError] = useState<string | undefined>();
 
   const {
     control,
@@ -68,6 +74,12 @@ export default function ExpensesScreen() {
   );
 
   const onSave = (values: ExpenseForm) => {
+    const allowed = canPerformFreeAction(license, freeUsesUsed);
+    if (!allowed.ok) {
+      setLimitError(allowed.error.message);
+      return;
+    }
+    setLimitError(undefined);
     addExpense({
       ...values,
       expenseDate: new Date().toISOString(),
@@ -198,6 +210,23 @@ export default function ExpensesScreen() {
             />
           )}
         />
+
+        {limitError ? (
+          <View style={{ gap: Spacing.sm }}>
+            <Text style={{ color: Colors.error, fontSize: 13, fontWeight: '600' }}>
+              {limitError}
+            </Text>
+            <AppButton
+              title={t('settings.upgradeToPremium')}
+              variant="secondary"
+              compact
+              onPress={() => {
+                setModalOpen(false);
+                router.push('/(tabs)/pay' as never);
+              }}
+            />
+          </View>
+        ) : null}
 
         <AppButton title={t('common.save')} onPress={handleSubmit(onSave)} />
       </ModalSheet>

@@ -12,6 +12,9 @@ import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Spacing, Typography } from '@/constants/theme';
+import { cloudAuthService } from '@/services/cloudAuthService';
+import { getRemainingFreeUses } from '@/services/licensePolicy';
+import { redeemActivationCodeRemote } from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency } from '@/utils/format';
 
@@ -22,6 +25,7 @@ export default function SettingsScreen() {
   const language = usePrototypeStore((s) => s.language);
   const shop = usePrototypeStore((s) => s.shop);
   const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const pendingSyncCount = usePrototypeStore((s) => s.pendingSyncCount);
   const activateLicense = usePrototypeStore((s) => s.activateLicense);
   const setPinAndUnlock = usePrototypeStore((s) => s.setPinAndUnlock);
@@ -33,9 +37,14 @@ export default function SettingsScreen() {
 
   const [licenseModal, setLicenseModal] = useState(false);
   const [activationInput, setActivationInput] = useState(license.activationCode ?? '');
+  const [activationError, setActivationError] = useState<string | undefined>();
+  const [redeeming, setRedeeming] = useState(false);
 
   const currentLangLabel =
     APP_CONFIG.languages.find((l) => l.code === language)?.label ?? language;
+  const freeUseLimit = APP_CONFIG.license.freeUseLimit;
+  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
+  const isLimitReached = license.status !== 'active' && remainingFreeUses <= 0;
 
   const handleSavePin = () => {
     if (!/^\d{4}$/.test(newPin)) {
@@ -104,19 +113,24 @@ export default function SettingsScreen() {
               label={
                 license.status === 'active'
                   ? t('settings.licenseActive')
-                  : license.status === 'trial'
-                    ? t('settings.licenseTrial')
-                    : t('settings.licenseFreeBasic')
+                  : isLimitReached || license.status === 'free_basic'
+                    ? t('settings.licenseFreeBasic')
+                    : t('settings.licenseTrial')
               }
               tone={
                 license.status === 'active'
                   ? 'success'
-                  : license.status === 'trial'
-                    ? 'warning'
-                    : 'neutral'
+                  : isLimitReached || license.status === 'free_basic'
+                    ? 'neutral'
+                    : 'warning'
               }
             />
           </View>
+          {license.status !== 'active' ? (
+            <Text style={styles.metaText}>
+              {remainingFreeUses} / {freeUseLimit} free uses left
+            </Text>
+          ) : null}
           <Text style={styles.metaText}>
             {t('settings.licenseFee')}: {formatCurrency(license.feeAmount, license.currency)}
           </Text>
@@ -183,18 +197,58 @@ export default function SettingsScreen() {
       <ModalSheet
         visible={licenseModal}
         title={t('settings.activateLicense')}
-        onClose={() => setLicenseModal(false)}>
+        onClose={() => {
+          setActivationError(undefined);
+          setLicenseModal(false);
+        }}>
         <AppInput
           label={t('settings.licenseInfo')}
           value={activationInput}
-          onChangeText={setActivationInput}
-          placeholder="DSB-HARAR-2026-001"
+          onChangeText={(val) => {
+            setActivationError(undefined);
+            setActivationInput(val);
+          }}
+          placeholder="DSB-XXXX-XXXX"
+          error={activationError}
         />
         <AppButton
           title={t('common.confirm')}
-          onPress={() => {
-            if (activationInput.trim()) activateLicense(activationInput);
+          loading={redeeming}
+          onPress={async () => {
+            const cleaned = activationInput.trim().toUpperCase();
+            if (cleaned.length < 6) {
+              setActivationError(t('upgrade.invalidCode'));
+              return;
+            }
+            const session = await cloudAuthService.getSession();
+            if (!session) {
+              setActivationError(
+                'Connect your cloud account in Pay & Verify or Cloud Sync before redeeming a code.'
+              );
+              return;
+            }
+            setRedeeming(true);
+            const res = await redeemActivationCodeRemote(session, {
+              activationCode: cleaned,
+              deviceId: license.deviceId,
+              linkedAccountPhone: license.linkedAccountPhone ?? shop.phone,
+            });
+            setRedeeming(false);
+            if (!res.ok) {
+              setActivationError(res.error.message);
+              return;
+            }
+            activateLicense(cleaned, license.linkedAccountPhone ?? shop.phone);
+            setActivationError(undefined);
             setLicenseModal(false);
+          }}
+        />
+        <AppButton
+          title="Pay & Verify (Telebirr / CBE / E-Birr)"
+          variant="secondary"
+          onPress={() => {
+            setLicenseModal(false);
+            router.push('/(tabs)/pay' as never);
           }}
         />
       </ModalSheet>

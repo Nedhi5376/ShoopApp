@@ -42,6 +42,7 @@ export default function CustomersScreen() {
   const sales = usePrototypeStore((s) => s.sales);
   const payments = usePrototypeStore((s) => s.payments);
   const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const addCustomer = usePrototypeStore((s) => s.addCustomer);
 
@@ -75,11 +76,9 @@ export default function CustomersScreen() {
   }, [customers, query]);
 
   const onSave = (values: CustomerForm) => {
-    const allowed = canCreateCustomer(license, customers.length);
+    const allowed = canCreateCustomer(license, customers.length, freeUsesUsed);
     if (!allowed.ok) {
-      setLimitError(
-        t('upgrade.freeCustomerLimit', { count: APP_CONFIG.license.freeLimits.maxCustomers })
-      );
+      setLimitError(allowed.error.message);
       return;
     }
     setLimitError(undefined);
@@ -157,7 +156,7 @@ export default function CustomersScreen() {
               compact
               onPress={() => {
                 setModalOpen(false);
-                router.push('/upgrade' as never);
+                router.push('/(tabs)/pay' as never);
               }}
             />
           </View>

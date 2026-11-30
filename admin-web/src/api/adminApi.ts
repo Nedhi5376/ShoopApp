@@ -1,0 +1,298 @@
+import type {
+  ActivationCodeRecord,
+  AdminStats,
+  AdminUser,
+  AppSettings,
+  LicenseStatus,
+  ManualPaymentMethod,
+  PaymentAccount,
+  PaymentSubmission,
+  PaymentSubmissionStatus,
+} from '../types';
+
+export interface AdminCredentials {
+  mode: 'jwt' | 'key';
+  accessToken?: string;
+  adminKey?: string;
+  label: string;
+}
+
+const STORAGE_KEY = 'dsb_admin_credentials';
+
+export const API_ORIGIN = (
+  import.meta.env.VITE_API_URL || 'http://localhost:4000'
+).replace(/\/api(\/v1)?\/?$/, '');
+
+export function resolveReceiptUrl(receiptPath?: string): string | null {
+  if (!receiptPath) return null;
+  if (receiptPath.startsWith('http://') || receiptPath.startsWith('https://') || receiptPath.startsWith('data:')) {
+    return receiptPath;
+  }
+  return `${API_ORIGIN}${receiptPath.startsWith('/') ? '' : '/'}${receiptPath}`;
+}
+
+export function loadStoredCredentials(): AdminCredentials | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as AdminCredentials) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredCredentials(creds: AdminCredentials | null): void {
+  if (!creds) {
+    localStorage.removeItem(STORAGE_KEY);
+    return;
+  }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(creds));
+}
+
+function authHeaders(creds: AdminCredentials): Record<string, string> {
+  if (creds.mode === 'jwt' && creds.accessToken) {
+    return { Authorization: `Bearer ${creds.accessToken}` };
+  }
+  if (creds.mode === 'key' && creds.adminKey) {
+    return { 'x-admin-key': creds.adminKey };
+  }
+  return {};
+}
+
+async function apiFetch<T>(
+  path: string,
+  creds: AdminCredentials | null,
+  init?: RequestInit
+): Promise<T> {
+  const res = await fetch(`${API_ORIGIN}${path}`, {
+    ...init,
+    headers: {
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(creds ? authHeaders(creds) : {}),
+      ...(init?.headers as Record<string, string> | undefined),
+    },
+  });
+
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const msg =
+      typeof body.message === 'string'
+        ? body.message
+        : `Request failed with status ${res.status}`;
+    throw new Error(msg);
+  }
+  return body as T;
+}
+
+export async function loginWithAdminCredentials(input: {
+  identifier: string;
+  password: string;
+}): Promise<AdminCredentials> {
+  const trimmed = input.identifier.trim();
+  const payload = trimmed.includes('@')
+    ? { email: trimmed, password: input.password }
+    : { phone: trimmed, password: input.password };
+
+  const res = await apiFetch<{
+    user: { id: string; email?: string; phone?: string; role: string };
+    accessToken: string;
+  }>('/api/auth/login', null, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+  if (res.user.role !== 'platform_admin') {
+    throw new Error('This account does not have platform_admin privileges.');
+  }
+
+  return {
+    mode: 'jwt',
+    accessToken: res.accessToken,
+    label: res.user.email || res.user.phone || 'Platform Admin',
+  };
+}
+
+export async function registerAdminAccount(input: {
+  identifier: string;
+  password: string;
+  fullName: string;
+  adminKey: string;
+}): Promise<AdminCredentials> {
+  const trimmed = input.identifier.trim();
+  const payload = trimmed.includes('@')
+    ? { email: trimmed, password: input.password, fullName: input.fullName }
+    : { phone: trimmed, password: input.password, fullName: input.fullName };
+
+  const res = await apiFetch<{
+    user: { id: string; email?: string; phone?: string; role: string };
+    accessToken: string;
+  }>('/api/auth/register', null, {
+    method: 'POST',
+    headers: { 'x-admin-key': input.adminKey.trim() },
+    body: JSON.stringify(payload),
+  });
+
+  return {
+    mode: 'jwt',
+    accessToken: res.accessToken,
+    label: res.user.email || res.user.phone || 'Platform Admin',
+  };
+}
+
+export async function loginWithAdminKey(adminKey: string): Promise<AdminCredentials> {
+  const creds: AdminCredentials = {
+    mode: 'key',
+    adminKey: adminKey.trim(),
+    label: 'Platform Owner (API Key)',
+  };
+  await apiFetch<AdminStats>('/api/admin/stats', creds);
+  return creds;
+}
+
+export async function fetchAdminStats(creds: AdminCredentials): Promise<AdminStats> {
+  return apiFetch<AdminStats>('/api/admin/stats', creds);
+}
+
+export async function fetchAdminPayments(
+  creds: AdminCredentials,
+  filters?: {
+    status?: PaymentSubmissionStatus | 'all';
+    paymentMethod?: ManualPaymentMethod | 'all';
+    search?: string;
+  }
+): Promise<PaymentSubmission[]> {
+  const params = new URLSearchParams();
+  if (filters?.status && filters.status !== 'all') params.set('status', filters.status);
+  if (filters?.paymentMethod && filters.paymentMethod !== 'all') {
+    params.set('paymentMethod', filters.paymentMethod);
+  }
+  if (filters?.search?.trim()) params.set('search', filters.search.trim());
+  const qs = params.toString();
+  const res = await apiFetch<{ payments: PaymentSubmission[] }>(
+    `/api/admin/payments${qs ? `?${qs}` : ''}`,
+    creds
+  );
+  return res.payments;
+}
+
+export async function approvePayment(
+  creds: AdminCredentials,
+  paymentId: string,
+  adminNote?: string
+): Promise<PaymentSubmission> {
+  const res = await apiFetch<{ payment: PaymentSubmission }>(
+    `/api/admin/payments/${paymentId}/approve`,
+    creds,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ adminNote }),
+    }
+  );
+  return res.payment;
+}
+
+export async function rejectPayment(
+  creds: AdminCredentials,
+  paymentId: string,
+  reason?: string
+): Promise<PaymentSubmission> {
+  const res = await apiFetch<{ payment: PaymentSubmission }>(
+    `/api/admin/payments/${paymentId}/reject`,
+    creds,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ reason }),
+    }
+  );
+  return res.payment;
+}
+
+export async function fetchAdminUsers(
+  creds: AdminCredentials,
+  filters?: { search?: string; status?: string }
+): Promise<AdminUser[]> {
+  const params = new URLSearchParams();
+  if (filters?.search?.trim()) params.set('search', filters.search.trim());
+  if (filters?.status && filters.status !== 'all') params.set('status', filters.status);
+  const qs = params.toString();
+  const res = await apiFetch<{ users: AdminUser[] }>(
+    `/api/admin/users${qs ? `?${qs}` : ''}`,
+    creds
+  );
+  return res.users;
+}
+
+export async function updateAdminUser(
+  creds: AdminCredentials,
+  userId: string,
+  updates: { isActive?: boolean; subscriptionStatus?: LicenseStatus }
+): Promise<AdminUser> {
+  const res = await apiFetch<{ user: AdminUser }>(`/api/admin/users/${userId}`, creds, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+  return res.user;
+}
+
+export async function fetchAdminPaymentAccounts(
+  creds: AdminCredentials
+): Promise<PaymentAccount[]> {
+  const res = await apiFetch<{ accounts: PaymentAccount[] }>(
+    '/api/admin/payment-accounts',
+    creds
+  );
+  return res.accounts;
+}
+
+export async function updateAdminPaymentAccount(
+  creds: AdminCredentials,
+  providerKey: ManualPaymentMethod,
+  updates: Partial<Pick<PaymentAccount, 'displayName' | 'accountType' | 'accountNumber' | 'accountName' | 'isActive'>>
+): Promise<PaymentAccount> {
+  const res = await apiFetch<{ account: PaymentAccount }>(
+    `/api/admin/payment-accounts/${encodeURIComponent(providerKey)}`,
+    creds,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    }
+  );
+  return res.account;
+}
+
+export async function fetchAppSettings(creds: AdminCredentials): Promise<AppSettings> {
+  const res = await apiFetch<{ settings: AppSettings }>('/api/admin/settings', creds);
+  return res.settings;
+}
+
+export async function updateAppSettings(
+  creds: AdminCredentials,
+  updates: Partial<AppSettings>
+): Promise<AppSettings> {
+  const res = await apiFetch<{ settings: AppSettings }>('/api/admin/settings', creds, {
+    method: 'PUT',
+    body: JSON.stringify(updates),
+  });
+  return res.settings;
+}
+
+export async function fetchActivationCodes(
+  creds: AdminCredentials
+): Promise<ActivationCodeRecord[]> {
+  const res = await apiFetch<{ codes: ActivationCodeRecord[] }>('/api/admin/licenses', creds);
+  return res.codes;
+}
+
+export async function generateActivationCodes(
+  creds: AdminCredentials,
+  input: { count: number; feeAmount: number; notes?: string }
+): Promise<ActivationCodeRecord[]> {
+  const res = await apiFetch<{ codes: ActivationCodeRecord[] }>(
+    '/api/admin/licenses/generate',
+    creds,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+  return res.codes;
+}

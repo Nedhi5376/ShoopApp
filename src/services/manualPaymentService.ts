@@ -1,0 +1,357 @@
+import { APP_CONFIG } from '@/constants/config';
+import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
+import type { LicenseStatus } from '@/types/domain';
+import { type Result, err, ok } from '@/utils/errors';
+
+export type ManualPaymentMethod = 'Telebirr' | 'CBE' | 'E-Birr' | 'Coopebirr';
+export type VerificationMethod = 'transaction_info' | 'screenshot';
+export type PaymentSubmissionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PaymentAccountInfo {
+  id: string;
+  providerKey: ManualPaymentMethod;
+  displayName: string;
+  accountType: 'Bank Transfer' | 'Mobile Money';
+  accountNumber: string;
+  accountName: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface PaymentSubmission {
+  id: string;
+  userId: string;
+  shopId?: string;
+  fullName: string;
+  paymentMethod: ManualPaymentMethod;
+  verificationMethod: VerificationMethod;
+  transactionNumber?: string;
+  amountPaid: number;
+  receiptImageUrl?: string;
+  status: PaymentSubmissionStatus;
+  adminNote?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MyPaymentStatus {
+  subscriptionStatus: LicenseStatus;
+  isActive: boolean;
+  latestSubmission: PaymentSubmission | null;
+  submissions: PaymentSubmission[];
+  subscriptionFee: number;
+  currency: string;
+}
+
+export const DEFAULT_PAYMENT_ACCOUNTS: PaymentAccountInfo[] = [
+  {
+    id: 'acct-telebirr',
+    providerKey: 'Telebirr',
+    displayName: 'Telebirr',
+    accountType: 'Mobile Money',
+    accountNumber: '0924736862',
+    accountName: 'Nadhii Jemal Abdulla',
+    isActive: true,
+    sortOrder: 1,
+  },
+  {
+    id: 'acct-cbe',
+    providerKey: 'CBE',
+    displayName: 'Commercial Bank of Ethiopia (CBE)',
+    accountType: 'Bank Transfer',
+    accountNumber: '1000397908961',
+    accountName: 'Nadhii Jemal Abdulla',
+    isActive: true,
+    sortOrder: 2,
+  },
+  {
+    id: 'acct-ebirr',
+    providerKey: 'E-Birr',
+    displayName: 'E-Birr',
+    accountType: 'Mobile Money',
+    accountNumber: '0924736862',
+    accountName: 'Nadhii Jemal Abdulla',
+    isActive: true,
+    sortOrder: 3,
+  },
+  {
+    id: 'acct-coopebirr',
+    providerKey: 'Coopebirr',
+    displayName: 'Coopebirr',
+    accountType: 'Mobile Money',
+    accountNumber: '0924736862',
+    accountName: 'Nadhii Jemal Abdulla',
+    isActive: true,
+    sortOrder: 4,
+  },
+];
+
+export function resolveBackendOrigin(baseUrl = APP_CONFIG.api.baseUrl): string {
+  return baseUrl.replace(/\/api(\/v1)?\/?$/, '');
+}
+
+async function refreshSessionToken(
+  session: CloudSession,
+  origin: string
+): Promise<CloudSession | null> {
+  try {
+    const res = await fetch(`${origin}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: session.refreshToken }),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { accessToken?: string; refreshToken?: string };
+    if (!body.accessToken || !body.refreshToken) return null;
+    const updated: CloudSession = {
+      ...session,
+      accessToken: body.accessToken,
+      refreshToken: body.refreshToken,
+    };
+    await cloudAuthService.saveSession(updated);
+    return updated;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPaymentAccounts(baseUrl?: string): Promise<{
+  accounts: PaymentAccountInfo[];
+  subscriptionFee: number;
+  currency: string;
+}> {
+  const origin = resolveBackendOrigin(baseUrl);
+  try {
+    const res = await fetch(`${origin}/api/payment-accounts`);
+    if (!res.ok) {
+      return {
+        accounts: DEFAULT_PAYMENT_ACCOUNTS,
+        subscriptionFee: APP_CONFIG.license.defaultActivationFee,
+        currency: APP_CONFIG.license.currency,
+      };
+    }
+    const body = (await res.json()) as {
+      accounts?: PaymentAccountInfo[];
+      subscriptionFee?: number;
+      currency?: string;
+    };
+    const accounts =
+      Array.isArray(body.accounts) && body.accounts.length > 0
+        ? body.accounts
+        : DEFAULT_PAYMENT_ACCOUNTS;
+    return {
+      accounts,
+      subscriptionFee: body.subscriptionFee ?? APP_CONFIG.license.defaultActivationFee,
+      currency: body.currency ?? APP_CONFIG.license.currency,
+    };
+  } catch {
+    return {
+      accounts: DEFAULT_PAYMENT_ACCOUNTS,
+      subscriptionFee: APP_CONFIG.license.defaultActivationFee,
+      currency: APP_CONFIG.license.currency,
+    };
+  }
+}
+
+export async function fetchMyPaymentStatus(
+  session: CloudSession,
+  baseUrl?: string
+): Promise<Result<MyPaymentStatus>> {
+  const origin = resolveBackendOrigin(baseUrl);
+  try {
+    let activeSession = session;
+    let res = await fetch(`${origin}/api/payments/my-status`, {
+      headers: { Authorization: `Bearer ${activeSession.accessToken}` },
+    });
+
+    if (res.status === 401) {
+      const refreshed = await refreshSessionToken(activeSession, origin);
+      if (refreshed) {
+        activeSession = refreshed;
+        res = await fetch(`${origin}/api/payments/my-status`, {
+          headers: { Authorization: `Bearer ${activeSession.accessToken}` },
+        });
+      }
+    }
+
+    const body = (await res.json()) as Record<string, unknown>;
+    if (!res.ok) {
+      return err(
+        res.status === 401 ? 'UNAUTHORIZED' : 'UNKNOWN_ERROR',
+        typeof body.message === 'string' ? body.message : 'Unable to load payment status.'
+      );
+    }
+
+    return ok({
+      subscriptionStatus: (body.subscriptionStatus as LicenseStatus) ?? 'trial',
+      isActive: body.isActive !== false,
+      latestSubmission: (body.latestSubmission as PaymentSubmission | null) ?? null,
+      submissions: Array.isArray(body.submissions) ? (body.submissions as PaymentSubmission[]) : [],
+      subscriptionFee: Number(body.subscriptionFee ?? APP_CONFIG.license.defaultActivationFee),
+      currency: String(body.currency ?? APP_CONFIG.license.currency),
+    });
+  } catch (error) {
+    return err('UNKNOWN_ERROR', 'Network error while fetching payment status.', error);
+  }
+}
+
+export async function submitManualPayment(
+  session: CloudSession,
+  input: {
+    fullName: string;
+    paymentMethod: ManualPaymentMethod;
+    verificationMethod: VerificationMethod;
+    transactionNumber?: string;
+    amountPaid: number;
+    shopId?: string;
+    receiptImageUri?: string;
+    receiptMimeType?: string;
+    receiptFileName?: string;
+  },
+  baseUrl?: string
+): Promise<Result<PaymentSubmission>> {
+  const origin = resolveBackendOrigin(baseUrl);
+  const sendRequest = async (token: string) => {
+    if (input.verificationMethod === 'screenshot' && input.receiptImageUri) {
+      const formData = new FormData();
+      formData.append('fullName', input.fullName.trim());
+      formData.append('paymentMethod', input.paymentMethod);
+      formData.append('verificationMethod', input.verificationMethod);
+      formData.append('amountPaid', String(input.amountPaid));
+      if (input.transactionNumber?.trim()) {
+        formData.append('transactionNumber', input.transactionNumber.trim());
+      }
+      if (input.shopId) {
+        formData.append('shopId', input.shopId);
+      }
+      formData.append('receiptImage', {
+        uri: input.receiptImageUri,
+        name: input.receiptFileName ?? `receipt-${Date.now()}.jpg`,
+        type: input.receiptMimeType ?? 'image/jpeg',
+      } as unknown as Blob);
+
+      return fetch(`${origin}/api/payments/submit`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+    }
+
+    return fetch(`${origin}/api/payments/submit`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        fullName: input.fullName.trim(),
+        paymentMethod: input.paymentMethod,
+        verificationMethod: input.verificationMethod,
+        transactionNumber: input.transactionNumber?.trim() || undefined,
+        amountPaid: input.amountPaid,
+        shopId: input.shopId,
+      }),
+    });
+  };
+
+  try {
+    let activeSession = session;
+    let res = await sendRequest(activeSession.accessToken);
+    if (res.status === 401) {
+      const refreshed = await refreshSessionToken(activeSession, origin);
+      if (refreshed) {
+        activeSession = refreshed;
+        res = await sendRequest(activeSession.accessToken);
+      }
+    }
+
+    const body = (await res.json()) as Record<string, unknown>;
+    if (!res.ok) {
+      if (res.status === 409 && body.submission) {
+        return ok(body.submission as PaymentSubmission);
+      }
+      return err(
+        res.status === 401 ? 'UNAUTHORIZED' : 'VALIDATION_ERROR',
+        typeof body.message === 'string' ? body.message : 'Payment submission failed.'
+      );
+    }
+
+    return ok(body.submission as PaymentSubmission);
+  } catch (error) {
+    return err('UNKNOWN_ERROR', 'Network error while submitting payment verification.', error);
+  }
+}
+
+export async function redeemActivationCodeRemote(
+  session: CloudSession,
+  input: {
+    activationCode: string;
+    deviceId: string;
+    linkedAccountPhone?: string;
+  },
+  baseUrl?: string
+): Promise<Result<{ status: LicenseStatus; feeAmount: number; currency: string }>> {
+  const origin = resolveBackendOrigin(baseUrl);
+  const sendRequest = async (token: string) =>
+    fetch(`${origin}/api/shops/${encodeURIComponent(session.cloudShopId)}/licenses/redeem`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        activationCode: input.activationCode.trim().toUpperCase(),
+        deviceId: input.deviceId,
+        linkedAccountPhone: input.linkedAccountPhone?.trim() || undefined,
+      }),
+    });
+
+  try {
+    let activeSession = session;
+    let res = await sendRequest(activeSession.accessToken);
+    if (res.status === 401) {
+      const refreshed = await refreshSessionToken(activeSession, origin);
+      if (refreshed) {
+        activeSession = refreshed;
+        res = await sendRequest(activeSession.accessToken);
+      }
+    }
+
+    const body = (await res.json()) as Record<string, unknown>;
+    if (!res.ok) {
+      return err(
+        res.status === 401 ? 'UNAUTHORIZED' : 'VALIDATION_ERROR',
+        typeof body.message === 'string' ? body.message : 'Invalid or already used activation code.'
+      );
+    }
+
+    const license = (body.license ?? {}) as Record<string, unknown>;
+    return ok({
+      status: (license.status as LicenseStatus) ?? 'active',
+      feeAmount: Number(license.feeAmount ?? APP_CONFIG.license.defaultActivationFee),
+      currency: String(license.currency ?? APP_CONFIG.license.currency),
+    });
+  } catch (error) {
+    return err('UNKNOWN_ERROR', 'Network error while verifying activation code.', error);
+  }
+}
+
+export async function syncRemotePaymentStatusInBackground(
+  onSynced?: (status: MyPaymentStatus) => void,
+  baseUrl?: string
+): Promise<void> {
+  try {
+    if (typeof fetch !== 'function') return;
+    const session = await cloudAuthService.getSession();
+    if (!session) return;
+    const res = await fetchMyPaymentStatus(session, baseUrl);
+    if (res.ok && onSynced) {
+      onSynced(res.data);
+    }
+  } catch {
+    // Offline-first startup ignores background network errors
+  }
+}
