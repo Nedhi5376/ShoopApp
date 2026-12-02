@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
-import { Colors, Spacing, Typography } from '@/constants/theme';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService } from '@/services/cloudAuthService';
 import { getRemainingFreeUses } from '@/services/licensePolicy';
 import { fetchPaymentAccounts, redeemActivationCodeRemote } from '@/services/manualPaymentService';
@@ -24,6 +24,8 @@ export default function SettingsScreen() {
 
   const language = usePrototypeStore((s) => s.language);
   const shop = usePrototypeStore((s) => s.shop);
+  const shops = usePrototypeStore((s) => s.shops);
+  const switchShop = usePrototypeStore((s) => s.switchShop);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const pendingSyncCount = usePrototypeStore((s) => s.pendingSyncCount);
@@ -34,6 +36,7 @@ export default function SettingsScreen() {
   const [pinModal, setPinModal] = useState(false);
   const [newPin, setNewPin] = useState('');
   const [pinError, setPinError] = useState<string | undefined>();
+  const [businessModal, setBusinessModal] = useState(false);
 
   const [licenseModal, setLicenseModal] = useState(false);
   const [activationInput, setActivationInput] = useState(license.activationCode ?? '');
@@ -97,6 +100,13 @@ export default function SettingsScreen() {
             onPress={() =>
               router.push({ pathname: '/(auth)/shop-setup', params: { fromSettings: '1' } })
             }
+          />
+          <View style={styles.divider} />
+          <SettingRow
+            icon="business-outline"
+            title="Switch / Add Business"
+            value={`${shops.length} ${shops.length === 1 ? 'business' : 'businesses'}`}
+            onPress={() => setBusinessModal(true)}
           />
           <View style={styles.divider} />
           <SettingRow
@@ -211,6 +221,51 @@ export default function SettingsScreen() {
           error={pinError}
         />
         <AppButton title={t('common.save')} onPress={handleSavePin} />
+      </ModalSheet>
+
+      <ModalSheet
+        visible={businessModal}
+        onClose={() => setBusinessModal(false)}
+        title="My Businesses">
+        {shops.map((b) => {
+          const isCurrent = b.id === shop.id;
+          return (
+            <Pressable
+              key={b.id}
+              onPress={() => {
+                switchShop(b.id);
+                setBusinessModal(false);
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingVertical: Spacing.sm,
+                borderWidth: 1,
+                borderColor: isCurrent ? Colors.primary : Colors.border,
+                borderRadius: Radius.md,
+                paddingHorizontal: Spacing.md,
+                marginBottom: Spacing.xs,
+                backgroundColor: isCurrent ? Colors.primarySoft : Colors.surface,
+              }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>{b.name}</Text>
+                <Text style={styles.rowValue}>
+                  {t(`businessCategories.${b.businessType}`, { defaultValue: b.businessType })}
+                </Text>
+              </View>
+              {isCurrent ? <Ionicons name="checkmark-circle" size={20} color={Colors.primary} /> : null}
+            </Pressable>
+          );
+        })}
+        <AppButton
+          title="+ Add New Business"
+          variant="secondary"
+          onPress={() => {
+            setBusinessModal(false);
+            router.push({ pathname: '/(auth)/shop-setup', params: { mode: 'new' } });
+          }}
+        />
       </ModalSheet>
 
       <ModalSheet

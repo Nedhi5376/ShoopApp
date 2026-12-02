@@ -103,3 +103,51 @@ export interface ActivationCodeRecord {
   notes?: string;
   createdAt: string;
 }
+
+export interface BusinessSubcategoryRecord {
+  id: string;
+  businessCategoryId: string;
+  key: string;
+  name: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface BusinessCategoryRecord {
+  id: string;
+  key: string;
+  name: string;
+  description?: string;
+  businessModel: 'product' | 'service' | 'hybrid';
+  defaultConfig: Record<string, boolean>;
+  isActive: boolean;
+  sortOrder: number;
+  subcategories: BusinessSubcategoryRecord[];
+}
+
+export interface AdminBusinessSummary {
+  id: string;
+  name: string;
+  ownerId: string;
+  ownerName: string;
+  phone?: string;
+  address?: string;
+  businessType: string;
+  businessCategoryId?: string;
+  businessCategoryName?: string;
+  businessSubcategoryId?: string;
+  businessSubcategoryName?: string;
+  businessModel: 'product' | 'service' | 'hybrid';
+  status: 'active' | 'suspended';
+  licenseStatus: LicenseStatus;
+  createdAt: string;
+}
+
+export interface CategoryRegistrationStat {
+  categoryId: string;
+  categoryKey: string;
+  categoryName: string;
+  totalBusinesses: number;
+  activeBusinesses: number;
+  suspendedBusinesses: number;
+}

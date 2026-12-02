@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -20,6 +20,21 @@ export default function ProductDetailScreen() {
   const product = usePrototypeStore((s) => s.products.find((p) => p.id === id));
   const categories = usePrototypeStore((s) => s.categories);
   const currency = usePrototypeStore((s) => s.shop.currency);
+  const allVariants = usePrototypeStore((s) => s.productVariants);
+  const allUnits = usePrototypeStore((s) => s.productUnits);
+  const allSerials = usePrototypeStore((s) => s.productSerials);
+  const variants = useMemo(
+    () => allVariants.filter((v) => v.productId === id),
+    [allVariants, id]
+  );
+  const units = useMemo(
+    () => allUnits.filter((u) => u.productId === id),
+    [allUnits, id]
+  );
+  const serials = useMemo(
+    () => allSerials.filter((sn) => sn.productId === id),
+    [allSerials, id]
+  );
   const toggleArchiveProduct = usePrototypeStore((s) => s.toggleArchiveProduct);
 
   if (!product) {
@@ -101,6 +116,59 @@ export default function ProductDetailScreen() {
             <View style={styles.row}>
               <Text style={styles.label}>{t('products.barcode')}</Text>
               <Text style={styles.val}>{product.barcode}</Text>
+            </View>
+          ) : null}
+          {product.wholesalePrice !== undefined ? (
+            <View style={styles.row}>
+              <Text style={styles.label}>Wholesale Price</Text>
+              <Text style={styles.val}>
+                {formatCurrency(product.wholesalePrice, currency)}
+                {product.minWholesaleQty ? ` (min ${product.minWholesaleQty})` : ''}
+              </Text>
+            </View>
+          ) : null}
+          {product.expiryDate ? (
+            <View style={styles.row}>
+              <Text style={styles.label}>Expiry Date</Text>
+              <Text style={styles.val}>{product.expiryDate}</Text>
+            </View>
+          ) : null}
+          {product.warrantyMonths ? (
+            <View style={styles.row}>
+              <Text style={styles.label}>Warranty</Text>
+              <Text style={styles.val}>{product.warrantyMonths} months</Text>
+            </View>
+          ) : null}
+          {product.weightUnit || product.lengthUnit ? (
+            <View style={styles.row}>
+              <Text style={styles.label}>Specs</Text>
+              <Text style={styles.val}>
+                {[product.weightUnit, product.lengthUnit].filter(Boolean).join(' • ')}
+              </Text>
+            </View>
+          ) : null}
+          {variants.length > 0 ? (
+            <View style={styles.row}>
+              <Text style={styles.label}>Variants</Text>
+              <Text style={styles.val}>
+                {variants.map((v) => `${v.variantName} (${v.currentStock})`).join(', ')}
+              </Text>
+            </View>
+          ) : null}
+          {units.length > 0 ? (
+            <View style={styles.row}>
+              <Text style={styles.label}>Units</Text>
+              <Text style={styles.val}>
+                {units.map((u) => `1 ${u.unitName} = ${u.conversionFactor} ${product.unit}`).join(', ')}
+              </Text>
+            </View>
+          ) : null}
+          {serials.length > 0 ? (
+            <View style={styles.row}>
+              <Text style={styles.label}>In-Stock Serials / IMEI</Text>
+              <Text style={styles.val}>
+                {serials.filter((s) => s.status === 'in_stock').length} / {serials.length}
+              </Text>
             </View>
           ) : null}
           <View style={styles.row}>

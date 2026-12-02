@@ -14,8 +14,10 @@ import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { EmptyState } from '@/components/ui/StateViews';
+import { resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { canCreateCustomer, canPerformFreeAction } from '@/services/licensePolicy';
+import { resolveEffectiveLinePrice } from '@/services/pricingService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { PaymentMethod, Product, Sale } from '@/types/domain';
 import { formatCurrency, formatDateTime, roundMoney } from '@/utils/format';
@@ -29,9 +31,13 @@ export default function SalesScreen() {
   const { t } = useTranslation();
   const router = useRouter();
 
-  const currency = usePrototypeStore((s) => s.shop.currency);
-  const shopName = usePrototypeStore((s) => s.shop.name);
+  const shop = usePrototypeStore((s) => s.shop);
+  const currency = shop.currency;
+  const shopName = shop.name;
+  const featureConfig = resolveFeatureConfig(shop.businessType, shop.featureConfig);
   const products = usePrototypeStore((s) => s.products);
+  const productUnits = usePrototypeStore((s) => s.productUnits);
+  const customerPrices = usePrototypeStore((s) => s.customerPrices);
   const customers = usePrototypeStore((s) => s.customers);
   const sales = usePrototypeStore((s) => s.sales);
   const license = usePrototypeStore((s) => s.license);
@@ -40,6 +46,7 @@ export default function SalesScreen() {
   const addCustomer = usePrototypeStore((s) => s.addCustomer);
 
   const [tab, setTab] = useState<'new' | 'history'>('new');
+  const [preferWholesale, setPreferWholesale] = useState(false);
   const [search, setSearch] = useState('');
   const [customerQuery, setCustomerQuery] = useState('');
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
@@ -95,9 +102,24 @@ export default function SalesScreen() {
     setQuickCustomerOpen(false);
   };
 
+  const resolvedCartLines = useMemo(() => {
+    const activeCustomerId = selectedCustomerId === 'walkin' ? undefined : selectedCustomerId;
+    return cart.map((line) => {
+      const resolved = resolveEffectiveLinePrice({
+        product: line.product,
+        quantity: line.quantity,
+        productUnits,
+        customerId: activeCustomerId,
+        customerPrices: featureConfig.enableCustomerPricing ? customerPrices : [],
+        preferWholesale: featureConfig.enableWholesalePricing && preferWholesale,
+      });
+      return { ...line, ...resolved };
+    });
+  }, [cart, selectedCustomerId, productUnits, customerPrices, featureConfig.enableCustomerPricing, featureConfig.enableWholesalePricing, preferWholesale]);
+
   const subtotal = useMemo(
-    () => roundMoney(cart.reduce((sum, line) => sum + line.product.sellingPrice * line.quantity, 0)),
-    [cart]
+    () => roundMoney(resolvedCartLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)),
+    [resolvedCartLines]
   );
   const discount = Math.max(0, Number(discountText) || 0);
   const totalAmount = Math.max(0, roundMoney(subtotal - discount));
@@ -166,7 +188,14 @@ export default function SalesScreen() {
 
     const sale = recordSale({
       customerId: selectedCustomerId === 'walkin' ? undefined : selectedCustomerId,
-      items: cart,
+      items: resolvedCartLines.map((line) => ({
+        product: line.product,
+        quantity: line.quantity,
+        unit: line.unitName,
+        unitPrice: line.unitPrice,
+        priceTier: line.priceTier,
+        conversionFactor: line.conversionFactor,
+      })),
       discount,
       paidAmount: effectivePaid,
       paymentMethod,

@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
@@ -11,10 +11,31 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import {
+  BUSINESS_CATEGORIES_V1,
+  FEATURE_FLAG_KEYS,
+  resolveCategoryDef,
+  resolveFeatureConfig,
+  resolveLegacySubcategoryKey,
+  type BusinessFeatureConfig,
+} from '@/constants/businessCategories';
 import { APP_CONFIG } from '@/constants/config';
-import { Colors, Spacing, Typography } from '@/constants/theme';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { LanguageCode } from '@/types/domain';
+
+const FEATURE_LABELS: Record<keyof BusinessFeatureConfig, string> = {
+  enableBarcode: 'Barcode Support',
+  enableExpiry: 'Expiry Date Tracking',
+  enableVariants: 'Product Variants (Size / Color)',
+  enableMultipleImages: 'Multiple Product Images',
+  enableSerialImei: 'Serial Number / IMEI Tracking',
+  enableWarranty: 'Warranty Tracking',
+  enableWholesalePricing: 'Wholesale & Bulk Pricing',
+  enableCustomerPricing: 'Customer-Specific Pricing',
+  enableUnitConversions: 'Unit Conversions (Carton / Dozen / Pcs)',
+  enableWeightLength: 'Weight & Length Measurements',
+};
 
 const shopSchema = z.object({
   name: z.string().trim().min(2),
@@ -22,6 +43,7 @@ const shopSchema = z.object({
   phone: z.string().optional(),
   address: z.string().optional(),
   businessType: z.string().min(1),
+  businessSubcategoryKey: z.string().min(1),
   currency: z.string().min(1),
   defaultLanguage: z.enum(['om', 'am', 'en']),
 });
@@ -30,37 +52,83 @@ type ShopFormValues = z.infer<typeof shopSchema>;
 
 export default function ShopSetupScreen() {
   const router = useRouter();
-  const { fromSettings } = useLocalSearchParams<{ fromSettings?: string }>();
+  const { fromSettings, mode } = useLocalSearchParams<{ fromSettings?: string; mode?: string }>();
   const { t } = useTranslation();
   const shop = usePrototypeStore((s) => s.shop);
   const hasCompletedShopSetup = usePrototypeStore((s) => s.hasCompletedShopSetup);
   const language = usePrototypeStore((s) => s.language);
   const setLanguage = usePrototypeStore((s) => s.setLanguage);
   const completeShopSetup = usePrototypeStore((s) => s.completeShopSetup);
+  const createBusiness = usePrototypeStore((s) => s.createBusiness);
 
-  const shouldPrefill = fromSettings === '1' || hasCompletedShopSetup;
+  const isCreatingNew = mode === 'new';
+  const shouldPrefill = !isCreatingNew && (fromSettings === '1' || hasCompletedShopSetup);
+  const initialCat = resolveCategoryDef(shop.businessType);
+  const initialSubKey = shop.businessSubcategoryKey ?? resolveLegacySubcategoryKey(shop.businessType);
+
+  const [featureConfig, setFeatureConfig] = useState<BusinessFeatureConfig>(() =>
+    isCreatingNew
+      ? { ...BUSINESS_CATEGORIES_V1[0].defaultConfig }
+      : resolveFeatureConfig(shop.businessType, shop.featureConfig)
+  );
 
   const {
     control,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<ShopFormValues>({
     resolver: zodResolver(shopSchema),
     defaultValues: {
       name: shouldPrefill ? shop.name : '',
-      ownerName: shouldPrefill ? shop.ownerName : '',
+      ownerName: shouldPrefill ? shop.ownerName : isCreatingNew ? shop.ownerName : '',
       phone: shouldPrefill ? (shop.phone ?? '') : '',
       address: shouldPrefill ? (shop.address ?? '') : '',
-      businessType: shop.businessType,
+      businessType: isCreatingNew ? BUSINESS_CATEGORIES_V1[0].key : initialCat.key,
+      businessSubcategoryKey: isCreatingNew
+        ? BUSINESS_CATEGORIES_V1[0].subcategories[0].key
+        : initialSubKey,
       currency: shop.currency,
       defaultLanguage: language,
     },
   });
 
+  const selectedCategoryKey = watch('businessType');
+  const selectedCategoryDef = useMemo(
+    () => resolveCategoryDef(selectedCategoryKey),
+    [selectedCategoryKey]
+  );
+
+  const onCategoryChange = (nextKey: string) => {
+    const def = resolveCategoryDef(nextKey);
+    setValue('businessType', def.key);
+    setValue('businessSubcategoryKey', def.subcategories[0]?.key ?? '');
+    setFeatureConfig({ ...def.defaultConfig });
+  };
+
+  const toggleFeature = (key: keyof BusinessFeatureConfig) => {
+    setFeatureConfig((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const onSubmit = (values: ShopFormValues) => {
+    const catDef = resolveCategoryDef(values.businessType);
+    const subDef = catDef.subcategories.find((s) => s.key === values.businessSubcategoryKey);
     setLanguage(values.defaultLanguage);
-    completeShopSetup(values);
-    if (fromSettings === '1') {
+    const payload = {
+      ...values,
+      businessCategoryId: catDef.id,
+      businessSubcategoryId: subDef?.id,
+      businessSubcategoryKey: subDef?.key ?? values.businessSubcategoryKey,
+      businessModel: catDef.businessModel,
+      featureConfig,
+    };
+    if (isCreatingNew) {
+      createBusiness(payload);
+    } else {
+      completeShopSetup(payload);
+    }
+    if (fromSettings === '1' || isCreatingNew) {
       router.back();
     } else {
       router.replace('/(tabs)');
@@ -137,18 +205,54 @@ export default function ShopSetupScreen() {
           <Controller
             control={control}
             name="businessType"
+            render={({ field: { value } }) => (
+              <ChipSelector
+                wrap
+                selected={value}
+                onSelect={onCategoryChange}
+                options={BUSINESS_CATEGORIES_V1.map((cat) => ({
+                  value: cat.key,
+                  label: t(`businessCategories.${cat.key}`, { defaultValue: cat.name }),
+                }))}
+              />
+            )}
+          />
+        </View>
+
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>Business Subcategory</Text>
+          <Controller
+            control={control}
+            name="businessSubcategoryKey"
             render={({ field: { value, onChange } }) => (
               <ChipSelector
                 wrap
                 selected={value}
                 onSelect={onChange}
-                options={APP_CONFIG.businessCategories.map((cat) => ({
-                  value: cat,
-                  label: t(`businessCategories.${cat}`),
+                options={selectedCategoryDef.subcategories.map((sub) => ({
+                  value: sub.key,
+                  label: sub.name,
                 }))}
               />
             )}
           />
+        </View>
+
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>Business Features (Configurable)</Text>
+          <View style={styles.featureCard}>
+            {FEATURE_FLAG_KEYS.map((flagKey) => (
+              <View key={flagKey} style={styles.featureRow}>
+                <Text style={styles.featureLabel}>{FEATURE_LABELS[flagKey]}</Text>
+                <Switch
+                  value={featureConfig[flagKey]}
+                  onValueChange={() => toggleFeature(flagKey)}
+                  trackColor={{ false: Colors.border, true: Colors.primarySoft }}
+                  thumbColor={featureConfig[flagKey] ? Colors.primary : Colors.textMuted}
+                />
+              </View>
+            ))}
+          </View>
         </View>
 
         <View style={styles.fieldGroup}>
@@ -216,6 +320,28 @@ const styles = StyleSheet.create({
   label: {
     ...Typography.captionMedium,
     color: Colors.text,
+  },
+  featureCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  featureLabel: {
+    ...Typography.caption,
+    color: Colors.text,
+    flex: 1,
+    paddingRight: Spacing.sm,
   },
   footer: {
     padding: Spacing.lg,

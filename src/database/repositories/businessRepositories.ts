@@ -7,10 +7,14 @@ import type {
 import type {
   Category,
   Customer,
+  CustomerProductPrice,
   Expense,
   Payment,
   PaymentMethod,
   Product,
+  ProductSerial,
+  ProductUnit,
+  ProductVariant,
   Purchase,
   PurchaseItem,
   Sale,
@@ -59,16 +63,34 @@ interface ProductRow {
   description: string | null;
   buying_price: number;
   selling_price: number;
+  wholesale_price: number | null;
+  min_wholesale_qty: number | null;
   unit: string;
   current_stock: number;
   minimum_stock: number;
   barcode: string | null;
+  expiry_date: string | null;
+  warranty_months: number | null;
+  has_variants: number | null;
+  track_serials: number | null;
+  length_unit: string | null;
+  weight_unit: string | null;
+  image_uris: string | null;
   is_active: number;
   created_at: string;
   updated_at: string;
 }
 
 function mapProductRow(r: ProductRow): Product {
+  let imageUris: string[] | undefined;
+  if (r.image_uris) {
+    try {
+      const parsed = JSON.parse(r.image_uris);
+      if (Array.isArray(parsed)) imageUris = parsed.map(String);
+    } catch {
+      imageUris = undefined;
+    }
+  }
   return {
     id: r.id,
     shopId: r.shop_id,
@@ -77,10 +99,19 @@ function mapProductRow(r: ProductRow): Product {
     description: r.description ?? undefined,
     buyingPrice: r.buying_price,
     sellingPrice: r.selling_price,
+    wholesalePrice: r.wholesale_price ?? undefined,
+    minWholesaleQty: r.min_wholesale_qty ?? undefined,
     unit: r.unit,
     currentStock: r.current_stock,
     minimumStock: r.minimum_stock,
     barcode: r.barcode ?? undefined,
+    expiryDate: r.expiry_date ?? undefined,
+    warrantyMonths: r.warranty_months ?? undefined,
+    hasVariants: r.has_variants === 1,
+    trackSerials: r.track_serials === 1,
+    lengthUnit: r.length_unit ?? undefined,
+    weightUnit: r.weight_unit ?? undefined,
+    imageUris,
     isActive: r.is_active === 1,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -124,18 +155,29 @@ export class SqliteProductRepository implements ProductRepository {
         await this.db.runAsync(
           `INSERT INTO products (
             id, shop_id, category_id, name, description, buying_price, selling_price,
-            unit, current_stock, minimum_stock, barcode, is_active, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            wholesale_price, min_wholesale_qty, unit, current_stock, minimum_stock,
+            barcode, expiry_date, warranty_months, has_variants, track_serials,
+            length_unit, weight_unit, image_uris, is_active, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
             category_id = excluded.category_id,
             name = excluded.name,
             description = excluded.description,
             buying_price = excluded.buying_price,
             selling_price = excluded.selling_price,
+            wholesale_price = excluded.wholesale_price,
+            min_wholesale_qty = excluded.min_wholesale_qty,
             unit = excluded.unit,
             current_stock = excluded.current_stock,
             minimum_stock = excluded.minimum_stock,
             barcode = excluded.barcode,
+            expiry_date = excluded.expiry_date,
+            warranty_months = excluded.warranty_months,
+            has_variants = excluded.has_variants,
+            track_serials = excluded.track_serials,
+            length_unit = excluded.length_unit,
+            weight_unit = excluded.weight_unit,
+            image_uris = excluded.image_uris,
             is_active = excluded.is_active,
             updated_at = excluded.updated_at`,
           product.id,
@@ -145,10 +187,19 @@ export class SqliteProductRepository implements ProductRepository {
           product.description ?? null,
           product.buyingPrice,
           product.sellingPrice,
+          product.wholesalePrice ?? null,
+          product.minWholesaleQty ?? null,
           product.unit,
           product.currentStock,
           product.minimumStock,
           product.barcode ?? null,
+          product.expiryDate ?? null,
+          product.warrantyMonths ?? null,
+          product.hasVariants ? 1 : 0,
+          product.trackSerials ? 1 : 0,
+          product.lengthUnit ?? null,
+          product.weightUnit ?? null,
+          product.imageUris ? JSON.stringify(product.imageUris) : null,
           product.isActive ? 1 : 0,
           product.createdAt,
           product.updatedAt
@@ -1233,4 +1284,259 @@ export async function replaceShopBusinessDataInTransaction(
       await insertStockMovement(db, { ...mov, shopId });
     }
   });
+}
+
+export class SqliteProductExtensionRepository {
+  constructor(private readonly db: SQLiteDatabaseLike) {}
+
+  async listVariantsByShop(shopId: string): Promise<ProductVariant[]> {
+    const rows = await this.db.getAllAsync<{
+      id: string;
+      shop_id: string;
+      product_id: string;
+      sku: string | null;
+      size: string | null;
+      color: string | null;
+      variant_name: string;
+      buying_price: number;
+      selling_price: number;
+      wholesale_price: number | null;
+      current_stock: number;
+      minimum_stock: number;
+      barcode: string | null;
+      image_uri: string | null;
+      is_active: number;
+      created_at: string;
+      updated_at: string;
+    }>('SELECT * FROM product_variants WHERE shop_id = ? ORDER BY created_at ASC', shopId);
+    return rows.map((r) => ({
+      id: r.id,
+      shopId: r.shop_id,
+      productId: r.product_id,
+      sku: r.sku ?? undefined,
+      size: r.size ?? undefined,
+      color: r.color ?? undefined,
+      variantName: r.variant_name,
+      buyingPrice: r.buying_price,
+      sellingPrice: r.selling_price,
+      wholesalePrice: r.wholesale_price ?? undefined,
+      currentStock: r.current_stock,
+      minimumStock: r.minimum_stock,
+      barcode: r.barcode ?? undefined,
+      imageUri: r.image_uri ?? undefined,
+      isActive: r.is_active === 1,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  async upsertVariant(v: ProductVariant): Promise<ProductVariant> {
+    await this.db.runAsync(
+      `INSERT INTO product_variants (
+        id, shop_id, product_id, sku, size, color, variant_name,
+        buying_price, selling_price, wholesale_price, current_stock, minimum_stock,
+        barcode, image_uri, is_active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        sku = excluded.sku,
+        size = excluded.size,
+        color = excluded.color,
+        variant_name = excluded.variant_name,
+        buying_price = excluded.buying_price,
+        selling_price = excluded.selling_price,
+        wholesale_price = excluded.wholesale_price,
+        current_stock = excluded.current_stock,
+        minimum_stock = excluded.minimum_stock,
+        barcode = excluded.barcode,
+        image_uri = excluded.image_uri,
+        is_active = excluded.is_active,
+        updated_at = excluded.updated_at`,
+      v.id,
+      v.shopId,
+      v.productId,
+      v.sku ?? null,
+      v.size ?? null,
+      v.color ?? null,
+      v.variantName,
+      v.buyingPrice,
+      v.sellingPrice,
+      v.wholesalePrice ?? null,
+      v.currentStock,
+      v.minimumStock,
+      v.barcode ?? null,
+      v.imageUri ?? null,
+      v.isActive ? 1 : 0,
+      v.createdAt,
+      v.updatedAt
+    );
+    return v;
+  }
+
+  async listUnitsByShop(shopId: string): Promise<ProductUnit[]> {
+    const rows = await this.db.getAllAsync<{
+      id: string;
+      shop_id: string;
+      product_id: string;
+      unit_name: string;
+      conversion_factor: number;
+      is_base_unit: number;
+      retail_price: number;
+      wholesale_price: number | null;
+      barcode: string | null;
+      created_at: string;
+      updated_at: string;
+    }>('SELECT * FROM product_units WHERE shop_id = ? ORDER BY conversion_factor ASC', shopId);
+    return rows.map((r) => ({
+      id: r.id,
+      shopId: r.shop_id,
+      productId: r.product_id,
+      unitName: r.unit_name,
+      conversionFactor: r.conversion_factor,
+      isBaseUnit: r.is_base_unit === 1,
+      retailPrice: r.retail_price,
+      wholesalePrice: r.wholesale_price ?? undefined,
+      barcode: r.barcode ?? undefined,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  async upsertUnit(u: ProductUnit): Promise<ProductUnit> {
+    await this.db.runAsync(
+      `INSERT INTO product_units (
+        id, shop_id, product_id, unit_name, conversion_factor, is_base_unit,
+        retail_price, wholesale_price, barcode, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        unit_name = excluded.unit_name,
+        conversion_factor = excluded.conversion_factor,
+        is_base_unit = excluded.is_base_unit,
+        retail_price = excluded.retail_price,
+        wholesale_price = excluded.wholesale_price,
+        barcode = excluded.barcode,
+        updated_at = excluded.updated_at`,
+      u.id,
+      u.shopId,
+      u.productId,
+      u.unitName,
+      u.conversionFactor,
+      u.isBaseUnit ? 1 : 0,
+      u.retailPrice,
+      u.wholesalePrice ?? null,
+      u.barcode ?? null,
+      u.createdAt,
+      u.updatedAt
+    );
+    return u;
+  }
+
+  async listSerialsByShop(shopId: string): Promise<ProductSerial[]> {
+    const rows = await this.db.getAllAsync<{
+      id: string;
+      shop_id: string;
+      product_id: string;
+      variant_id: string | null;
+      serial_number: string;
+      imei: string | null;
+      status: string;
+      purchase_id: string | null;
+      sale_id: string | null;
+      warranty_ends_at: string | null;
+      notes: string | null;
+      created_at: string;
+      updated_at: string;
+    }>('SELECT * FROM product_serials WHERE shop_id = ? ORDER BY created_at DESC', shopId);
+    return rows.map((r) => ({
+      id: r.id,
+      shopId: r.shop_id,
+      productId: r.product_id,
+      variantId: r.variant_id ?? undefined,
+      serialNumber: r.serial_number,
+      imei: r.imei ?? undefined,
+      status: r.status as ProductSerial['status'],
+      purchaseId: r.purchase_id ?? undefined,
+      saleId: r.sale_id ?? undefined,
+      warrantyEndsAt: r.warranty_ends_at ?? undefined,
+      notes: r.notes ?? undefined,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  async upsertSerial(s: ProductSerial): Promise<ProductSerial> {
+    await this.db.runAsync(
+      `INSERT INTO product_serials (
+        id, shop_id, product_id, variant_id, serial_number, imei, status,
+        purchase_id, sale_id, warranty_ends_at, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        variant_id = excluded.variant_id,
+        serial_number = excluded.serial_number,
+        imei = excluded.imei,
+        status = excluded.status,
+        purchase_id = excluded.purchase_id,
+        sale_id = excluded.sale_id,
+        warranty_ends_at = excluded.warranty_ends_at,
+        notes = excluded.notes,
+        updated_at = excluded.updated_at`,
+      s.id,
+      s.shopId,
+      s.productId,
+      s.variantId ?? null,
+      s.serialNumber,
+      s.imei ?? null,
+      s.status,
+      s.purchaseId ?? null,
+      s.saleId ?? null,
+      s.warrantyEndsAt ?? null,
+      s.notes ?? null,
+      s.createdAt,
+      s.updatedAt
+    );
+    return s;
+  }
+
+  async listCustomerPricesByShop(shopId: string): Promise<CustomerProductPrice[]> {
+    const rows = await this.db.getAllAsync<{
+      id: string;
+      shop_id: string;
+      customer_id: string;
+      product_id: string;
+      unit_name: string;
+      custom_price: number;
+      created_at: string;
+      updated_at: string;
+    }>('SELECT * FROM customer_product_prices WHERE shop_id = ? ORDER BY updated_at DESC', shopId);
+    return rows.map((r) => ({
+      id: r.id,
+      shopId: r.shop_id,
+      customerId: r.customer_id,
+      productId: r.product_id,
+      unitName: r.unit_name,
+      customPrice: r.custom_price,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  async upsertCustomerPrice(p: CustomerProductPrice): Promise<CustomerProductPrice> {
+    await this.db.runAsync(
+      `INSERT INTO customer_product_prices (
+        id, shop_id, customer_id, product_id, unit_name, custom_price, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        unit_name = excluded.unit_name,
+        custom_price = excluded.custom_price,
+        updated_at = excluded.updated_at`,
+      p.id,
+      p.shopId,
+      p.customerId,
+      p.productId,
+      p.unitName,
+      p.customPrice,
+      p.createdAt,
+      p.updatedAt
+    );
+    return p;
+  }
 }

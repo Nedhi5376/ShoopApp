@@ -4,17 +4,23 @@ import {
   SqliteCustomerRepository,
   SqliteExpenseRepository,
   SqlitePaymentRepository,
+  SqliteProductExtensionRepository,
   SqliteProductRepository,
   SqlitePurchaseRepository,
   SqliteSaleRepository,
   SqliteSupplierRepository,
 } from '@/database/repositories/businessRepositories';
+import { SqliteShopRepository } from '@/database/repositories/sqliteRepositories';
 import type {
   Category,
   Customer,
+  CustomerProductPrice,
   Expense,
   Payment,
   Product,
+  ProductSerial,
+  ProductUnit,
+  ProductVariant,
   Purchase,
   Sale,
   ShopProfile,
@@ -114,6 +120,46 @@ export const businessPersistence = {
     return enqueueDatabaseTask(async () => {
       const db = await getDatabase();
       await replaceShopBusinessDataInTransaction(db, snapshot);
+    });
+  },
+
+  saveProductVariant(variant: ProductVariant): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteProductExtensionRepository(db).upsertVariant(variant);
+    });
+  },
+
+  saveProductUnit(unit: ProductUnit): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteProductExtensionRepository(db).upsertUnit(unit);
+    });
+  },
+
+  saveProductSerial(serial: ProductSerial): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteProductExtensionRepository(db).upsertSerial(serial);
+    });
+  },
+
+  saveCustomerPrice(price: CustomerProductPrice): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteProductExtensionRepository(db).upsertCustomerPrice(price);
+    });
+  },
+
+  setActiveShopId(shopId: string): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteShopRepository(db).setActiveShopId(shopId);
     });
   },
 };

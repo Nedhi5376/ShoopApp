@@ -119,6 +119,11 @@
     "finishSetup": "Open My Shop Book"
   },
   "businessCategories": {
+    "general_grocery": "General Store / Grocery",
+    "clothing_fashion": "Clothing & Fashion",
+    "electronics_mobile": "Electronics & Mobile",
+    "wholesale_bulk": "Wholesale & Bulk Store",
+    "hardware_building": "Hardware & Building Materials",
     "grocery": "Grocery Shop",
     "clothing": "Clothing Shop",
     "electronics": "Electronics Shop",

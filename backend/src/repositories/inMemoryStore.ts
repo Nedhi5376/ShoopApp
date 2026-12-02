@@ -1,14 +1,26 @@
 import crypto from 'node:crypto';
 
 import { backendConfig } from '../config';
+import {
+  DEFAULT_BUSINESS_CATEGORIES,
+  resolveFeatureConfig,
+  resolveLegacyBusinessType,
+  type BusinessFeatureConfig,
+  type BusinessModel,
+} from '../constants/businessCategories';
 import { DEFAULT_APP_SETTINGS, DEFAULT_PAYMENT_ACCOUNTS } from '../constants/defaults';
 import type {
   ActivationCodeRecord,
+  AdminBusinessSummary,
   AdminDashboardStats,
   AdminOverviewStats,
   AdminUserSummary,
   AppSettingsRecord,
   BackendStore,
+  BusinessCategoryRecord,
+  BusinessSubcategoryRecord,
+  CategoryRegistrationStat,
+  CustomerProductPriceRecord,
   ExpenseRecord,
   LicenseRecord,
   LicenseStatus,
@@ -19,6 +31,9 @@ import type {
   PaymentSubmissionRecord,
   PaymentSubmissionStatus,
   ProductRecord,
+  ProductSerialRecord,
+  ProductUnitRecord,
+  ProductVariantRecord,
   PurchaseRecord,
   SaleRecord,
   ShopRecord,
@@ -35,12 +50,47 @@ export class InMemoryBackendStore implements BackendStore {
   private memberships = new Set<string>(); // `${shopId}:${userId}`
 
   private products = new Map<string, ProductRecord>();
+  private productVariants = new Map<string, ProductVariantRecord>();
+  private productUnits = new Map<string, ProductUnitRecord>();
+  private productSerials = new Map<string, ProductSerialRecord>();
+  private customerPrices = new Map<string, CustomerProductPriceRecord>();
   private customers = new Map<string, PartyRecord>();
   private suppliers = new Map<string, PartyRecord>();
   private sales = new Map<string, SaleRecord>();
   private purchases = new Map<string, PurchaseRecord>();
   private payments = new Map<string, PaymentRecord>();
   private expenses = new Map<string, ExpenseRecord>();
+  private businessCategories = new Map<string, BusinessCategoryRecord>(
+    DEFAULT_BUSINESS_CATEGORIES.map((cat) => {
+      const now = new Date(0).toISOString();
+      return [
+        cat.id,
+        {
+          id: cat.id,
+          key: cat.key,
+          name: cat.name,
+          description: cat.description,
+          businessModel: cat.businessModel,
+          defaultConfig: { ...cat.defaultConfig },
+          isActive: cat.isActive,
+          sortOrder: cat.sortOrder,
+          createdAt: now,
+          updatedAt: now,
+          subcategories: cat.subcategories.map((sub) => ({
+            id: sub.id,
+            businessCategoryId: cat.id,
+            key: sub.key,
+            name: sub.name,
+            defaultConfig: sub.defaultConfig,
+            isActive: true,
+            sortOrder: sub.sortOrder,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        },
+      ];
+    })
+  );
 
   private idempotencyKeys = new Set<string>();
   private syncEvents: SyncEventRecord[] = [];
@@ -106,8 +156,23 @@ export class InMemoryBackendStore implements BackendStore {
     deviceId = 'ANDROID-CLOUD'
   ): Promise<ShopRecord> {
     const now = new Date().toISOString();
+    const resolved = resolveLegacyBusinessType(input.businessType);
+    const matchedCat =
+      (input.businessCategoryId ? this.businessCategories.get(input.businessCategoryId) : undefined) ??
+      Array.from(this.businessCategories.values()).find((c) => c.key === resolved.categoryKey);
+    const matchedSub =
+      (input.businessSubcategoryId
+        ? matchedCat?.subcategories.find((s) => s.id === input.businessSubcategoryId)
+        : undefined) ??
+      matchedCat?.subcategories.find((s) => s.key === resolved.subcategoryKey);
+
     const shop: ShopRecord = {
       ...input,
+      businessCategoryId: matchedCat?.id ?? input.businessCategoryId,
+      businessSubcategoryId: matchedSub?.id ?? input.businessSubcategoryId,
+      businessModel: input.businessModel ?? matchedCat?.businessModel ?? 'product',
+      featureConfig: resolveFeatureConfig(matchedCat?.key ?? input.businessType, input.featureConfig),
+      status: input.status ?? 'active',
       id: crypto.randomUUID(),
       createdAt: now,
       updatedAt: now,
@@ -785,5 +850,220 @@ export class InMemoryBackendStore implements BackendStore {
       ...updates,
     };
     return { ...this.appSettings };
+  }
+
+  async listBusinessCategories(includeInactive = false): Promise<BusinessCategoryRecord[]> {
+    return Array.from(this.businessCategories.values())
+      .filter((c) => includeInactive || c.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((c) => ({
+        ...c,
+        subcategories: c.subcategories
+          .filter((s) => includeInactive || s.isActive)
+          .sort((a, b) => a.sortOrder - b.sortOrder),
+      }));
+  }
+
+  async upsertBusinessCategory(input: {
+    id?: string;
+    key: string;
+    name: string;
+    description?: string;
+    businessModel?: BusinessModel;
+    defaultConfig?: Partial<BusinessFeatureConfig>;
+    isActive?: boolean;
+    sortOrder?: number;
+  }): Promise<BusinessCategoryRecord> {
+    const now = new Date().toISOString();
+    const existing =
+      (input.id ? this.businessCategories.get(input.id) : undefined) ??
+      Array.from(this.businessCategories.values()).find((c) => c.key === input.key);
+    const id = existing?.id ?? input.id ?? crypto.randomUUID();
+    const record: BusinessCategoryRecord = {
+      id,
+      key: input.key,
+      name: input.name,
+      description: input.description ?? existing?.description,
+      businessModel: input.businessModel ?? existing?.businessModel ?? 'product',
+      defaultConfig: resolveFeatureConfig(input.key, {
+        ...(existing?.defaultConfig ?? {}),
+        ...(input.defaultConfig ?? {}),
+      }),
+      isActive: input.isActive ?? existing?.isActive ?? true,
+      sortOrder: input.sortOrder ?? existing?.sortOrder ?? this.businessCategories.size + 1,
+      subcategories: existing?.subcategories ?? [],
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    this.businessCategories.set(id, record);
+    return record;
+  }
+
+  async upsertBusinessSubcategory(input: {
+    id?: string;
+    businessCategoryId: string;
+    key: string;
+    name: string;
+    defaultConfig?: Partial<BusinessFeatureConfig>;
+    isActive?: boolean;
+    sortOrder?: number;
+  }): Promise<BusinessSubcategoryRecord | null> {
+    const parent = this.businessCategories.get(input.businessCategoryId);
+    if (!parent) return null;
+    const now = new Date().toISOString();
+    const existing =
+      (input.id ? parent.subcategories.find((s) => s.id === input.id) : undefined) ??
+      parent.subcategories.find((s) => s.key === input.key);
+    const record: BusinessSubcategoryRecord = {
+      id: existing?.id ?? input.id ?? crypto.randomUUID(),
+      businessCategoryId: parent.id,
+      key: input.key,
+      name: input.name,
+      defaultConfig: input.defaultConfig ?? existing?.defaultConfig,
+      isActive: input.isActive ?? existing?.isActive ?? true,
+      sortOrder: input.sortOrder ?? existing?.sortOrder ?? parent.subcategories.length + 1,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    const nextSubs = existing
+      ? parent.subcategories.map((s) => (s.id === record.id ? record : s))
+      : [...parent.subcategories, record];
+    this.businessCategories.set(parent.id, { ...parent, subcategories: nextSubs, updatedAt: now });
+    return record;
+  }
+
+  async listAdminBusinesses(filter?: {
+    categoryKey?: string;
+    status?: 'active' | 'suspended';
+    search?: string;
+  }): Promise<{ businesses: AdminBusinessSummary[]; statsByCategory: CategoryRegistrationStat[] }> {
+    const categories = Array.from(this.businessCategories.values());
+    const allShops = Array.from(this.shops.values());
+
+    const statsByCategory: CategoryRegistrationStat[] = categories
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((cat) => {
+        const matching = allShops.filter((s) => {
+          const resolvedKey = s.businessCategoryId
+            ? this.businessCategories.get(s.businessCategoryId)?.key
+            : resolveLegacyBusinessType(s.businessType).categoryKey;
+          return resolvedKey === cat.key;
+        });
+        return {
+          categoryId: cat.id,
+          categoryKey: cat.key,
+          categoryName: cat.name,
+          totalBusinesses: matching.length,
+          activeBusinesses: matching.filter((s) => (s.status ?? 'active') === 'active').length,
+          suspendedBusinesses: matching.filter((s) => s.status === 'suspended').length,
+        };
+      });
+
+    const businesses: AdminBusinessSummary[] = allShops
+      .map((shop) => {
+        const resolvedKey = shop.businessCategoryId
+          ? this.businessCategories.get(shop.businessCategoryId)?.key
+          : resolveLegacyBusinessType(shop.businessType).categoryKey;
+        const cat = categories.find((c) => c.key === resolvedKey);
+        const sub = cat?.subcategories.find((s) => s.id === shop.businessSubcategoryId);
+        const license = this.licenses.get(shop.id);
+        return {
+          id: shop.id,
+          name: shop.name,
+          ownerId: shop.ownerId,
+          ownerName: shop.ownerName,
+          phone: shop.phone,
+          address: shop.address,
+          businessType: shop.businessType,
+          businessCategoryId: cat?.id ?? shop.businessCategoryId,
+          businessCategoryName: cat?.name,
+          businessSubcategoryId: sub?.id ?? shop.businessSubcategoryId,
+          businessSubcategoryName: sub?.name,
+          businessModel: shop.businessModel ?? cat?.businessModel ?? 'product',
+          status: shop.status ?? 'active',
+          licenseStatus: license?.status ?? 'trial',
+          createdAt: shop.createdAt,
+        };
+      })
+      .filter((b) => {
+        if (filter?.categoryKey && filter.categoryKey !== 'all') {
+          const cat = categories.find((c) => c.id === b.businessCategoryId);
+          if (cat?.key !== filter.categoryKey && b.businessType !== filter.categoryKey) return false;
+        }
+        if (filter?.status && b.status !== filter.status) return false;
+        if (filter?.search?.trim()) {
+          const q = filter.search.trim().toLowerCase();
+          const hay = `${b.name} ${b.ownerName} ${b.phone ?? ''} ${b.businessCategoryName ?? ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    return { businesses, statsByCategory };
+  }
+
+  async updateBusinessStatus(shopId: string, status: 'active' | 'suspended'): Promise<ShopRecord | null> {
+    const existing = this.shops.get(shopId);
+    if (!existing) return null;
+    const updated: ShopRecord = { ...existing, status, updatedAt: new Date().toISOString() };
+    this.shops.set(shopId, updated);
+    return updated;
+  }
+
+  async listProductVariants(shopId: string, productId?: string): Promise<ProductVariantRecord[]> {
+    return Array.from(this.productVariants.values()).filter(
+      (v) => v.shopId === shopId && (!productId || v.productId === productId)
+    );
+  }
+
+  async upsertProductVariant(variant: ProductVariantRecord): Promise<ProductVariantRecord> {
+    this.productVariants.set(variant.id, variant);
+    return variant;
+  }
+
+  async listProductUnits(shopId: string, productId?: string): Promise<ProductUnitRecord[]> {
+    return Array.from(this.productUnits.values()).filter(
+      (u) => u.shopId === shopId && (!productId || u.productId === productId)
+    );
+  }
+
+  async upsertProductUnit(unit: ProductUnitRecord): Promise<ProductUnitRecord> {
+    this.productUnits.set(unit.id, unit);
+    return unit;
+  }
+
+  async listProductSerials(
+    shopId: string,
+    productId?: string,
+    status?: string
+  ): Promise<ProductSerialRecord[]> {
+    return Array.from(this.productSerials.values()).filter(
+      (s) =>
+        s.shopId === shopId &&
+        (!productId || s.productId === productId) &&
+        (!status || s.status === status)
+    );
+  }
+
+  async upsertProductSerial(serial: ProductSerialRecord): Promise<ProductSerialRecord> {
+    this.productSerials.set(serial.id, serial);
+    return serial;
+  }
+
+  async listCustomerProductPrices(
+    shopId: string,
+    customerId?: string
+  ): Promise<CustomerProductPriceRecord[]> {
+    return Array.from(this.customerPrices.values()).filter(
+      (p) => p.shopId === shopId && (!customerId || p.customerId === customerId)
+    );
+  }
+
+  async upsertCustomerProductPrice(
+    price: CustomerProductPriceRecord
+  ): Promise<CustomerProductPriceRecord> {
+    this.customerPrices.set(price.id, price);
+    return price;
   }
 }

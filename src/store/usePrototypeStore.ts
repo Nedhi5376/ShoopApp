@@ -18,9 +18,11 @@ import { authService } from '@/services/authService';
 import { createBackupSnapshot, validateBackupJson } from '@/services/backupService';
 import { businessPersistence } from '@/services/businessPersistence';
 import { foundationPersistence } from '@/services/foundationPersistence';
+import { resolveFeatureConfig } from '@/constants/businessCategories';
 import type {
   Category,
   Customer,
+  CustomerProductPrice,
   Expense,
   LanguageCode,
   LicenseInfo,
@@ -28,6 +30,9 @@ import type {
   Payment,
   PaymentMethod,
   Product,
+  ProductSerial,
+  ProductUnit,
+  ProductVariant,
   Purchase,
   PurchaseItem,
   Sale,
@@ -49,8 +54,13 @@ interface PrototypeState {
 
   // Domain mock collections
   shop: ShopProfile;
+  shops: ShopProfile[];
   categories: Category[];
   products: Product[];
+  productVariants: ProductVariant[];
+  productUnits: ProductUnit[];
+  productSerials: ProductSerial[];
+  customerPrices: CustomerProductPrice[];
   customers: Customer[];
   suppliers: Supplier[];
   sales: Sale[];
@@ -74,10 +84,15 @@ interface PrototypeState {
     isAuthenticated: boolean;
     language: LanguageCode;
     shop: ShopProfile;
+    shops?: ShopProfile[];
     categories?: Category[];
     license: LicenseInfo;
     freeUsesUsed?: number;
     products?: Product[];
+    productVariants?: ProductVariant[];
+    productUnits?: ProductUnit[];
+    productSerials?: ProductSerial[];
+    customerPrices?: CustomerProductPrice[];
     customers?: Customer[];
     suppliers?: Supplier[];
     sales?: Sale[];
@@ -105,6 +120,10 @@ interface PrototypeState {
   lockApp: () => void;
   completeShopSetup: (updates: Partial<ShopProfile>) => void;
   updateShop: (updates: Partial<ShopProfile>) => void;
+  createBusiness: (
+    input: Partial<ShopProfile> & { name: string; ownerName: string; businessType: string }
+  ) => ShopProfile;
+  switchShop: (shopId: string) => void;
 
   // Product actions
   upsertProduct: (
@@ -113,6 +132,22 @@ interface PrototypeState {
   ) => Product;
   toggleArchiveProduct: (id: string) => void;
   adjustStock: (productId: string, delta: number, note?: string) => void;
+  upsertProductVariant: (
+    data: Omit<ProductVariant, 'id' | 'shopId' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => ProductVariant;
+  upsertProductUnit: (
+    data: Omit<ProductUnit, 'id' | 'shopId' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => ProductUnit;
+  upsertProductSerial: (
+    data: Omit<ProductSerial, 'id' | 'shopId' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => ProductSerial;
+  upsertCustomerPrice: (
+    data: Omit<CustomerProductPrice, 'id' | 'shopId' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => CustomerProductPrice;
 
   // Customer & Supplier actions
   addCustomer: (data: Omit<Customer, 'id' | 'shopId' | 'createdAt'>) => Customer;
@@ -123,7 +158,17 @@ interface PrototypeState {
   // Transactions
   recordSale: (input: {
     customerId?: string;
-    items: Array<{ product: Product; quantity: number }>;
+    items: Array<{
+      product: Product;
+      quantity: number;
+      unit?: string;
+      unitPrice?: number;
+      priceTier?: 'retail' | 'wholesale' | 'customer_specific';
+      conversionFactor?: number;
+      variantId?: string;
+      variantLabel?: string;
+      serialNumbers?: string[];
+    }>;
     discount: number;
     paidAmount: number;
     paymentMethod: PaymentMethod;
@@ -131,7 +176,17 @@ interface PrototypeState {
   recordCustomerDebt: (input: { customerId: string; amount: number }) => Sale;
   recordPurchase: (input: {
     supplierId: string;
-    items: Array<{ product: Product; quantity: number; unitCost: number }>;
+    items: Array<{
+      product: Product;
+      quantity: number;
+      unitCost: number;
+      unit?: string;
+      conversionFactor?: number;
+      variantId?: string;
+      variantLabel?: string;
+      serialNumbers?: string[];
+      expiryDate?: string;
+    }>;
     discount: number;
     paidAmount: number;
   }) => Purchase;
@@ -165,9 +220,14 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   pinCode: '1234',
   language: 'om',
 
-  shop: INITIAL_SHOP,
+  shop: { ...INITIAL_SHOP, featureConfig: resolveFeatureConfig(INITIAL_SHOP.businessType) },
+  shops: [{ ...INITIAL_SHOP, featureConfig: resolveFeatureConfig(INITIAL_SHOP.businessType) }],
   categories: INITIAL_CATEGORIES,
   products: INITIAL_PRODUCTS,
+  productVariants: [],
+  productUnits: [],
+  productSerials: [],
+  customerPrices: [],
   customers: INITIAL_CUSTOMERS,
   suppliers: INITIAL_SUPPLIERS,
   sales: INITIAL_SALES,
@@ -190,11 +250,19 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       hasPinConfigured: snapshot.hasPinConfigured,
       isAuthenticated: snapshot.isAuthenticated,
       language: snapshot.language,
-      shop: snapshot.shop,
+      shop: {
+        ...snapshot.shop,
+        featureConfig: resolveFeatureConfig(snapshot.shop.businessType, snapshot.shop.featureConfig),
+      },
+      shops: snapshot.shops ?? state.shops,
       categories: snapshot.categories ?? state.categories,
       license: snapshot.license,
       freeUsesUsed: snapshot.freeUsesUsed ?? state.freeUsesUsed,
       products: snapshot.products ?? state.products,
+      productVariants: snapshot.productVariants ?? state.productVariants,
+      productUnits: snapshot.productUnits ?? state.productUnits,
+      productSerials: snapshot.productSerials ?? state.productSerials,
+      customerPrices: snapshot.customerPrices ?? state.customerPrices,
       customers: snapshot.customers ?? state.customers,
       suppliers: snapshot.suppliers ?? state.suppliers,
       sales: snapshot.sales ?? state.sales,
@@ -260,22 +328,203 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
 
   completeShopSetup: (updates) =>
     set((state) => {
-      const nextShop = { ...state.shop, ...updates };
+      const businessType = updates.businessType ?? state.shop.businessType;
+      const nextShop: ShopProfile = {
+        ...state.shop,
+        ...updates,
+        featureConfig: resolveFeatureConfig(businessType, updates.featureConfig ?? state.shop.featureConfig),
+      };
       void foundationPersistence.saveShopProfile(nextShop, true).catch(() => undefined);
+      const existsInShops = state.shops.some((s) => s.id === nextShop.id);
       return {
         hasCompletedShopSetup: true,
         shop: nextShop,
+        shops: existsInShops
+          ? state.shops.map((s) => (s.id === nextShop.id ? nextShop : s))
+          : [...state.shops, nextShop],
       };
     }),
 
   updateShop: (updates) =>
     set((state) => {
-      const nextShop = { ...state.shop, ...updates };
+      const businessType = updates.businessType ?? state.shop.businessType;
+      const nextShop: ShopProfile = {
+        ...state.shop,
+        ...updates,
+        featureConfig: resolveFeatureConfig(businessType, updates.featureConfig ?? state.shop.featureConfig),
+      };
       void foundationPersistence.saveShopProfile(nextShop, false).catch(() => undefined);
       return {
         shop: nextShop,
+        shops: state.shops.map((s) => (s.id === nextShop.id ? nextShop : s)),
       };
     }),
+
+  createBusiness: (input) => {
+    const state = get();
+    const now = new Date().toISOString();
+    const newShop: ShopProfile = {
+      id: makeId('shop'),
+      name: input.name,
+      ownerName: input.ownerName,
+      phone: input.phone,
+      address: input.address,
+      businessType: input.businessType,
+      businessCategoryId: input.businessCategoryId,
+      businessSubcategoryId: input.businessSubcategoryId,
+      businessSubcategoryKey: input.businessSubcategoryKey,
+      businessModel: input.businessModel ?? 'product',
+      featureConfig: resolveFeatureConfig(input.businessType, input.featureConfig),
+      status: 'active',
+      currency: input.currency ?? state.shop.currency ?? 'ETB',
+      defaultLanguage: input.defaultLanguage ?? state.language,
+      createdAt: now,
+    };
+    void foundationPersistence.saveShopProfile(newShop, true).catch(() => undefined);
+    void businessPersistence.setActiveShopId(newShop.id).catch(() => undefined);
+    set({
+      hasCompletedShopSetup: true,
+      shop: newShop,
+      shops: [...state.shops, newShop],
+      products: [],
+      productVariants: [],
+      productUnits: [],
+      productSerials: [],
+      customerPrices: [],
+      customers: [],
+      suppliers: [],
+      sales: [],
+      purchases: [],
+      payments: [],
+      expenses: [],
+      stockMovements: [],
+    });
+    return newShop;
+  },
+
+  switchShop: (shopId) => {
+    const state = get();
+    const target = state.shops.find((s) => s.id === shopId);
+    if (!target || target.id === state.shop.id) return;
+    void businessPersistence.setActiveShopId(target.id).catch(() => undefined);
+    set({
+      shop: {
+        ...target,
+        featureConfig: resolveFeatureConfig(target.businessType, target.featureConfig),
+      },
+      products: state.products.filter((p) => p.shopId === target.id),
+      productVariants: state.productVariants.filter((v) => v.shopId === target.id),
+      productUnits: state.productUnits.filter((u) => u.shopId === target.id),
+      productSerials: state.productSerials.filter((s) => s.shopId === target.id),
+      customerPrices: state.customerPrices.filter((cp) => cp.shopId === target.id),
+      customers: state.customers.filter((c) => c.shopId === target.id),
+      suppliers: state.suppliers.filter((s) => s.shopId === target.id),
+      sales: state.sales.filter((s) => s.shopId === target.id),
+      purchases: state.purchases.filter((p) => p.shopId === target.id),
+      payments: state.payments.filter((p) => p.shopId === target.id),
+      expenses: state.expenses.filter((e) => e.shopId === target.id),
+      stockMovements: state.stockMovements.filter((m) => m.shopId === target.id),
+    });
+  },
+
+  upsertProductVariant: (data, existingId) => {
+    const now = new Date().toISOString();
+    const state = get();
+    const existing = existingId ? state.productVariants.find((v) => v.id === existingId) : undefined;
+    const variant: ProductVariant = existing
+      ? { ...existing, ...data, updatedAt: now }
+      : {
+          ...data,
+          id: makeId('var'),
+          shopId: state.shop.id,
+          createdAt: now,
+          updatedAt: now,
+        };
+    void businessPersistence.saveProductVariant(variant).catch(() => undefined);
+    set({
+      productVariants: existing
+        ? state.productVariants.map((v) => (v.id === variant.id ? variant : v))
+        : [...state.productVariants, variant],
+      pendingSyncCount: state.pendingSyncCount + 1,
+    });
+    return variant;
+  },
+
+  upsertProductUnit: (data, existingId) => {
+    const now = new Date().toISOString();
+    const state = get();
+    const existing = existingId ? state.productUnits.find((u) => u.id === existingId) : undefined;
+    const unit: ProductUnit = existing
+      ? { ...existing, ...data, updatedAt: now }
+      : {
+          ...data,
+          id: makeId('unit'),
+          shopId: state.shop.id,
+          createdAt: now,
+          updatedAt: now,
+        };
+    void businessPersistence.saveProductUnit(unit).catch(() => undefined);
+    set({
+      productUnits: existing
+        ? state.productUnits.map((u) => (u.id === unit.id ? unit : u))
+        : [...state.productUnits, unit],
+      pendingSyncCount: state.pendingSyncCount + 1,
+    });
+    return unit;
+  },
+
+  upsertProductSerial: (data, existingId) => {
+    const now = new Date().toISOString();
+    const state = get();
+    const existing = existingId ? state.productSerials.find((s) => s.id === existingId) : undefined;
+    const serial: ProductSerial = existing
+      ? { ...existing, ...data, updatedAt: now }
+      : {
+          ...data,
+          id: makeId('ser'),
+          shopId: state.shop.id,
+          createdAt: now,
+          updatedAt: now,
+        };
+    void businessPersistence.saveProductSerial(serial).catch(() => undefined);
+    set({
+      productSerials: existing
+        ? state.productSerials.map((s) => (s.id === serial.id ? serial : s))
+        : [serial, ...state.productSerials],
+      pendingSyncCount: state.pendingSyncCount + 1,
+    });
+    return serial;
+  },
+
+  upsertCustomerPrice: (data, existingId) => {
+    const now = new Date().toISOString();
+    const state = get();
+    const existing = existingId
+      ? state.customerPrices.find((p) => p.id === existingId)
+      : state.customerPrices.find(
+          (p) =>
+            p.customerId === data.customerId &&
+            p.productId === data.productId &&
+            p.unitName === data.unitName
+        );
+    const price: CustomerProductPrice = existing
+      ? { ...existing, ...data, updatedAt: now }
+      : {
+          ...data,
+          id: makeId('cprice'),
+          shopId: state.shop.id,
+          createdAt: now,
+          updatedAt: now,
+        };
+    void businessPersistence.saveCustomerPrice(price).catch(() => undefined);
+    set({
+      customerPrices: existing
+        ? state.customerPrices.map((p) => (p.id === price.id ? price : p))
+        : [price, ...state.customerPrices],
+      pendingSyncCount: state.pendingSyncCount + 1,
+    });
+    return price;
+  },
 
   upsertProduct: (data, existingId) => {
     const now = new Date().toISOString();
@@ -450,16 +699,37 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const state = get();
     const now = new Date().toISOString();
     const saleId = makeId('sale');
-    const saleItems: SaleItem[] = items.map(({ product, quantity }) => ({
-      id: makeId('si'),
-      productId: product.id,
-      productName: product.name,
-      unit: product.unit,
-      quantity,
-      unitPrice: product.sellingPrice,
-      unitCostSnapshot: product.buyingPrice,
-      total: roundMoney(product.sellingPrice * quantity),
-    }));
+    const saleItems: SaleItem[] = items.map(
+      ({
+        product,
+        quantity,
+        unit,
+        unitPrice,
+        priceTier,
+        conversionFactor,
+        variantId,
+        variantLabel,
+        serialNumbers,
+      }) => {
+        const effectivePrice = unitPrice ?? product.sellingPrice;
+        const factor = conversionFactor && conversionFactor > 0 ? conversionFactor : 1;
+        return {
+          id: makeId('si'),
+          productId: product.id,
+          productName: variantLabel ? `${product.name} (${variantLabel})` : product.name,
+          unit: unit ?? product.unit,
+          quantity,
+          unitPrice: effectivePrice,
+          unitCostSnapshot: roundMoney(product.buyingPrice * factor),
+          total: roundMoney(effectivePrice * quantity),
+          variantId,
+          variantLabel,
+          priceTier,
+          conversionFactor: factor,
+          serialNumbers,
+        };
+      }
+    );
     const subtotal = roundMoney(saleItems.reduce((sum, i) => sum + i.total, 0));
     const safeDiscount = Math.min(subtotal, Math.max(0, roundMoney(discount)));
     const totalAmount = roundMoney(subtotal - safeDiscount);
@@ -479,17 +749,54 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: now,
     };
 
-    const movements: StockMovement[] = saleItems.map((item) => ({
-      id: makeId('sm'),
-      shopId: state.shop.id,
-      productId: item.productId,
-      movementType: 'sale',
-      quantityDelta: -item.quantity,
-      referenceType: 'sale',
-      referenceId: saleId,
-      note: sale.invoiceNumber,
-      createdAt: now,
-    }));
+    const movements: StockMovement[] = saleItems.map((item) => {
+      const baseQty = roundMoney(item.quantity * (item.conversionFactor ?? 1));
+      return {
+        id: makeId('sm'),
+        shopId: state.shop.id,
+        productId: item.productId,
+        movementType: 'sale',
+        quantityDelta: -baseQty,
+        referenceType: 'sale',
+        referenceId: saleId,
+        note: sale.invoiceNumber,
+        createdAt: now,
+      };
+    });
+
+    const soldSerialSet = new Set(saleItems.flatMap((i) => i.serialNumbers ?? []));
+    const nextSerials = state.productSerials.map((s) => {
+      if (!soldSerialSet.has(s.serialNumber) && !soldSerialSet.has(s.imei ?? '')) return s;
+      const prod = items.find((i) => i.product.id === s.productId)?.product;
+      const warrantyMonths = prod?.warrantyMonths;
+      const warrantyEndsAt =
+        warrantyMonths && warrantyMonths > 0
+          ? new Date(Date.now() + warrantyMonths * 30 * 86400000).toISOString()
+          : s.warrantyEndsAt;
+      const updatedSerial: ProductSerial = {
+        ...s,
+        status: 'sold',
+        saleId,
+        warrantyEndsAt,
+        updatedAt: now,
+      };
+      void businessPersistence.saveProductSerial(updatedSerial).catch(() => undefined);
+      return updatedSerial;
+    });
+
+    const nextVariants = state.productVariants.map((v) => {
+      const soldQty = saleItems
+        .filter((i) => i.variantId === v.id)
+        .reduce((sum, i) => sum + roundMoney(i.quantity * (i.conversionFactor ?? 1)), 0);
+      if (soldQty <= 0) return v;
+      const updatedVariant: ProductVariant = {
+        ...v,
+        currentStock: Math.max(0, roundMoney(v.currentStock - soldQty)),
+        updatedAt: now,
+      };
+      void businessPersistence.saveProductVariant(updatedVariant).catch(() => undefined);
+      return updatedVariant;
+    });
 
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
@@ -502,11 +809,15 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     set({
       sales: [sale, ...state.sales],
       products: state.products.map((p) => {
-        const sold = saleItems.find((i) => i.productId === p.id);
-        return sold
-          ? { ...p, currentStock: Math.max(0, roundMoney(p.currentStock - sold.quantity)), updatedAt: now }
+        const totalBaseSold = saleItems
+          .filter((i) => i.productId === p.id)
+          .reduce((sum, i) => sum + roundMoney(i.quantity * (i.conversionFactor ?? 1)), 0);
+        return totalBaseSold > 0
+          ? { ...p, currentStock: Math.max(0, roundMoney(p.currentStock - totalBaseSold)), updatedAt: now }
           : p;
       }),
+      productVariants: nextVariants,
+      productSerials: nextSerials,
       stockMovements: [...movements, ...state.stockMovements],
       pendingSyncCount: state.pendingSyncCount + 1,
       freeUsesUsed: nextFreeUses,
@@ -554,15 +865,25 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const state = get();
     const now = new Date().toISOString();
     const purchaseId = makeId('pur');
-    const purchaseItems: PurchaseItem[] = items.map(({ product, quantity, unitCost }) => ({
-      id: makeId('pi'),
-      productId: product.id,
-      productName: product.name,
-      unit: product.unit,
-      quantity,
-      unitCost,
-      total: roundMoney(unitCost * quantity),
-    }));
+    const purchaseItems: PurchaseItem[] = items.map(
+      ({ product, quantity, unitCost, unit, conversionFactor, variantId, variantLabel, serialNumbers, expiryDate }) => {
+        const factor = conversionFactor && conversionFactor > 0 ? conversionFactor : 1;
+        return {
+          id: makeId('pi'),
+          productId: product.id,
+          productName: variantLabel ? `${product.name} (${variantLabel})` : product.name,
+          unit: unit ?? product.unit,
+          quantity,
+          unitCost,
+          total: roundMoney(unitCost * quantity),
+          variantId,
+          variantLabel,
+          conversionFactor: factor,
+          serialNumbers,
+          expiryDate,
+        };
+      }
+    );
     const subtotal = roundMoney(purchaseItems.reduce((sum, i) => sum + i.total, 0));
     const safeDiscount = Math.min(subtotal, Math.max(0, roundMoney(discount)));
     const totalAmount = roundMoney(subtotal - safeDiscount);
@@ -581,17 +902,54 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: now,
     };
 
-    const movements: StockMovement[] = purchaseItems.map((item) => ({
-      id: makeId('sm'),
-      shopId: state.shop.id,
-      productId: item.productId,
-      movementType: 'purchase',
-      quantityDelta: item.quantity,
-      referenceType: 'purchase',
-      referenceId: purchaseId,
-      note: purchase.purchaseNumber,
-      createdAt: now,
-    }));
+    const movements: StockMovement[] = purchaseItems.map((item) => {
+      const baseQty = roundMoney(item.quantity * (item.conversionFactor ?? 1));
+      return {
+        id: makeId('sm'),
+        shopId: state.shop.id,
+        productId: item.productId,
+        movementType: 'purchase',
+        quantityDelta: baseQty,
+        referenceType: 'purchase',
+        referenceId: purchaseId,
+        note: purchase.purchaseNumber,
+        createdAt: now,
+      };
+    });
+
+    const newSerials: ProductSerial[] = [];
+    for (const item of purchaseItems) {
+      for (const sn of item.serialNumbers ?? []) {
+        if (!sn.trim()) continue;
+        const serial: ProductSerial = {
+          id: makeId('ser'),
+          shopId: state.shop.id,
+          productId: item.productId,
+          variantId: item.variantId,
+          serialNumber: sn.trim(),
+          status: 'in_stock',
+          purchaseId,
+          createdAt: now,
+          updatedAt: now,
+        };
+        newSerials.push(serial);
+        void businessPersistence.saveProductSerial(serial).catch(() => undefined);
+      }
+    }
+
+    const nextVariants = state.productVariants.map((v) => {
+      const boughtQty = purchaseItems
+        .filter((i) => i.variantId === v.id)
+        .reduce((sum, i) => sum + roundMoney(i.quantity * (i.conversionFactor ?? 1)), 0);
+      if (boughtQty <= 0) return v;
+      const updatedVariant: ProductVariant = {
+        ...v,
+        currentStock: roundMoney(v.currentStock + boughtQty),
+        updatedAt: now,
+      };
+      void businessPersistence.saveProductVariant(updatedVariant).catch(() => undefined);
+      return updatedVariant;
+    });
 
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
@@ -604,16 +962,24 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     set({
       purchases: [purchase, ...state.purchases],
       products: state.products.map((p) => {
-        const bought = purchaseItems.find((i) => i.productId === p.id);
-        return bought
-          ? {
-              ...p,
-              currentStock: roundMoney(p.currentStock + bought.quantity),
-              buyingPrice: bought.unitCost,
-              updatedAt: now,
-            }
-          : p;
+        const matching = purchaseItems.filter((i) => i.productId === p.id);
+        if (matching.length === 0) return p;
+        const totalBaseBought = matching.reduce(
+          (sum, i) => sum + roundMoney(i.quantity * (i.conversionFactor ?? 1)),
+          0
+        );
+        const lastBought = matching[matching.length - 1];
+        const factor = lastBought.conversionFactor && lastBought.conversionFactor > 0 ? lastBought.conversionFactor : 1;
+        return {
+          ...p,
+          currentStock: roundMoney(p.currentStock + totalBaseBought),
+          buyingPrice: roundMoney(lastBought.unitCost / factor),
+          expiryDate: lastBought.expiryDate ?? p.expiryDate,
+          updatedAt: now,
+        };
       }),
+      productVariants: nextVariants,
+      productSerials: [...newSerials, ...state.productSerials],
       stockMovements: [...movements, ...state.stockMovements],
       pendingSyncCount: state.pendingSyncCount + 1,
       freeUsesUsed: nextFreeUses,

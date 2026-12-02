@@ -1,4 +1,5 @@
 import type { LanguageCode } from '@/types/domain';
+import { BUSINESS_CATEGORIES_V1, resolveCategoryDef } from '@/constants/businessCategories';
 
 export const APP_CONFIG = {
   appName: 'Digital Shop Book',
@@ -33,16 +34,8 @@ export const APP_CONFIG = {
     { code: 'am' as LanguageCode, label: 'Afaan Amaaraa', nativeLabel: 'አማርኛ', region: 'Ethiopia' },
     { code: 'en' as LanguageCode, label: 'English', nativeLabel: 'English', region: 'International' },
   ],
-  businessCategories: [
-    'grocery',
-    'clothing',
-    'electronics',
-    'building_materials',
-    'cosmetics',
-    'stationery',
-    'general_merchandise',
-  ] as const,
-  productUnits: ['pcs', 'kg', 'g', 'liter', 'pack', 'box', 'bag', 'meter', 'dozen'] as const,
+  businessCategories: BUSINESS_CATEGORIES_V1.map((c) => c.key) as readonly string[],
+  productUnits: ['pcs', 'kg', 'g', 'liter', 'pack', 'box', 'bag', 'meter', 'dozen', 'carton'] as const,
   unitsByBusinessType: {
     grocery: ['kg', 'g', 'liter', 'pcs', 'pack', 'box', 'bag', 'dozen'],
     clothing: ['pcs', 'pack', 'dozen'],
@@ -64,5 +57,6 @@ export const APP_CONFIG = {
 } as const;
 
 export function getUnitsForBusinessType(businessType: string): readonly string[] {
-  return APP_CONFIG.unitsByBusinessType[businessType] ?? APP_CONFIG.productUnits;
+  const resolved = resolveCategoryDef(businessType);
+  return resolved.defaultUnits ?? APP_CONFIG.productUnits;
 }

@@ -1,4 +1,5 @@
 import type { UserRole } from '../utils/auth';
+import type { BusinessFeatureConfig, BusinessModel } from '../constants/businessCategories';
 
 export interface UserRecord {
   id: string;
@@ -13,6 +14,32 @@ export interface UserRecord {
   updatedAt: string;
 }
 
+export interface BusinessSubcategoryRecord {
+  id: string;
+  businessCategoryId: string;
+  key: string;
+  name: string;
+  defaultConfig?: Partial<BusinessFeatureConfig>;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BusinessCategoryRecord {
+  id: string;
+  key: string;
+  name: string;
+  description?: string;
+  businessModel: BusinessModel;
+  defaultConfig: BusinessFeatureConfig;
+  isActive: boolean;
+  sortOrder: number;
+  subcategories: BusinessSubcategoryRecord[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ShopRecord {
   id: string;
   ownerId: string;
@@ -21,6 +48,11 @@ export interface ShopRecord {
   phone?: string;
   address?: string;
   businessType: string;
+  businessCategoryId?: string;
+  businessSubcategoryId?: string;
+  businessModel?: BusinessModel;
+  featureConfig?: BusinessFeatureConfig;
+  status?: 'active' | 'suspended';
   currency: string;
   defaultLanguage: 'om' | 'am' | 'en';
   createdAt: string;
@@ -35,11 +67,81 @@ export interface ProductRecord {
   description?: string;
   buyingPrice: number;
   sellingPrice: number;
+  wholesalePrice?: number;
+  minWholesaleQty?: number;
   unit: string;
   currentStock: number;
   minimumStock: number;
   barcode?: string;
+  expiryDate?: string;
+  warrantyMonths?: number;
+  hasVariants?: boolean;
+  trackSerials?: boolean;
+  lengthUnit?: string;
+  weightUnit?: string;
+  imageUris?: string[];
   isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductVariantRecord {
+  id: string;
+  shopId: string;
+  productId: string;
+  sku?: string;
+  size?: string;
+  color?: string;
+  variantName: string;
+  buyingPrice: number;
+  sellingPrice: number;
+  wholesalePrice?: number;
+  currentStock: number;
+  minimumStock: number;
+  barcode?: string;
+  imageUri?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductUnitRecord {
+  id: string;
+  shopId: string;
+  productId: string;
+  unitName: string;
+  conversionFactor: number;
+  isBaseUnit: boolean;
+  retailPrice: number;
+  wholesalePrice?: number;
+  barcode?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductSerialRecord {
+  id: string;
+  shopId: string;
+  productId: string;
+  variantId?: string;
+  serialNumber: string;
+  imei?: string;
+  status: 'in_stock' | 'sold' | 'returned' | 'warranty_claim';
+  purchaseId?: string;
+  saleId?: string;
+  warrantyEndsAt?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomerProductPriceRecord {
+  id: string;
+  shopId: string;
+  customerId: string;
+  productId: string;
+  unitName: string;
+  customPrice: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -228,6 +330,33 @@ export interface AdminDashboardStats {
   recentPayments: PaymentSubmissionRecord[];
 }
 
+export interface AdminBusinessSummary {
+  id: string;
+  name: string;
+  ownerId: string;
+  ownerName: string;
+  phone?: string;
+  address?: string;
+  businessType: string;
+  businessCategoryId?: string;
+  businessCategoryName?: string;
+  businessSubcategoryId?: string;
+  businessSubcategoryName?: string;
+  businessModel: BusinessModel;
+  status: 'active' | 'suspended';
+  licenseStatus: LicenseStatus;
+  createdAt: string;
+}
+
+export interface CategoryRegistrationStat {
+  categoryId: string;
+  categoryKey: string;
+  categoryName: string;
+  totalBusinesses: number;
+  activeBusinesses: number;
+  suspendedBusinesses: number;
+}
+
 export interface AdminUserSummary {
   id: string;
   email?: string;
@@ -385,4 +514,42 @@ export interface BackendStore {
 
   getAppSettings(): Promise<AppSettingsRecord>;
   updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord>;
+
+  // Business Categories & Subcategories (Platform-extensible)
+  listBusinessCategories(includeInactive?: boolean): Promise<BusinessCategoryRecord[]>;
+  upsertBusinessCategory(input: {
+    id?: string;
+    key: string;
+    name: string;
+    description?: string;
+    businessModel?: BusinessModel;
+    defaultConfig?: Partial<BusinessFeatureConfig>;
+    isActive?: boolean;
+    sortOrder?: number;
+  }): Promise<BusinessCategoryRecord>;
+  upsertBusinessSubcategory(input: {
+    id?: string;
+    businessCategoryId: string;
+    key: string;
+    name: string;
+    defaultConfig?: Partial<BusinessFeatureConfig>;
+    isActive?: boolean;
+    sortOrder?: number;
+  }): Promise<BusinessSubcategoryRecord | null>;
+  listAdminBusinesses(filter?: {
+    categoryKey?: string;
+    status?: 'active' | 'suspended';
+    search?: string;
+  }): Promise<{ businesses: AdminBusinessSummary[]; statsByCategory: CategoryRegistrationStat[] }>;
+  updateBusinessStatus(shopId: string, status: 'active' | 'suspended'): Promise<ShopRecord | null>;
+
+  // Category-specific Tenant Product Extensions
+  listProductVariants(shopId: string, productId?: string): Promise<ProductVariantRecord[]>;
+  upsertProductVariant(variant: ProductVariantRecord): Promise<ProductVariantRecord>;
+  listProductUnits(shopId: string, productId?: string): Promise<ProductUnitRecord[]>;
+  upsertProductUnit(unit: ProductUnitRecord): Promise<ProductUnitRecord>;
+  listProductSerials(shopId: string, productId?: string, status?: string): Promise<ProductSerialRecord[]>;
+  upsertProductSerial(serial: ProductSerialRecord): Promise<ProductSerialRecord>;
+  listCustomerProductPrices(shopId: string, customerId?: string): Promise<CustomerProductPriceRecord[]>;
+  upsertCustomerProductPrice(price: CustomerProductPriceRecord): Promise<CustomerProductPriceRecord>;
 }

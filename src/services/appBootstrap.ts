@@ -4,6 +4,7 @@ import {
   SqliteCustomerRepository,
   SqliteExpenseRepository,
   SqlitePaymentRepository,
+  SqliteProductExtensionRepository,
   SqliteProductRepository,
   SqlitePurchaseRepository,
   SqliteSaleRepository,
@@ -86,11 +87,18 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
     ]);
     const freeUsesUsed = Math.max(0, Number.parseInt(freeUsesRaw ?? '0', 10) || 0);
 
+    const extRepo = new SqliteProductExtensionRepository(db);
+    const allShops = await shopRepo.listShops();
+
     const activeShop = shop ?? INITIAL_SHOP;
     const [
       categories,
       license,
       products,
+      productVariants,
+      productUnits,
+      productSerials,
+      customerPrices,
       customers,
       suppliers,
       sales,
@@ -104,6 +112,10 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       categoryRepo.listByShop(activeShop.id),
       licenseRepo.getByShop(activeShop.id),
       productRepo.listByShop(activeShop.id, true),
+      extRepo.listVariantsByShop(activeShop.id),
+      extRepo.listUnitsByShop(activeShop.id),
+      extRepo.listSerialsByShop(activeShop.id),
+      extRepo.listCustomerPricesByShop(activeShop.id),
       customerRepo.listByShop(activeShop.id),
       supplierRepo.listByShop(activeShop.id),
       saleRepo.listByShop(activeShop.id),
@@ -134,9 +146,14 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       isAuthenticated: snapshot.isAuthenticated,
       language: snapshot.language,
       shop: snapshot.shop,
+      shops: allShops.length > 0 ? allShops : [activeShop],
       categories: categories.length > 0 ? categories : undefined,
       license: snapshot.license,
       products,
+      productVariants,
+      productUnits,
+      productSerials,
+      customerPrices,
       customers,
       suppliers,
       sales,

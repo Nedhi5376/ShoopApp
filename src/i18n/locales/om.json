@@ -119,6 +119,11 @@
     "finishSetup": "Galmee Suuqii Koo Bani"
   },
   "businessCategories": {
+    "general_grocery": "Suuqii Waliigalaa / Mi'a Nyaataa",
+    "clothing_fashion": "Uffataa fi Faashinii",
+    "electronics_mobile": "Elektirooniksii fi Moobaayilii",
+    "wholesale_bulk": "Daldala Jumlaa / Kuusaa",
+    "hardware_building": "Meeshaalee Ijaarsaa fi Haardiweerii",
     "grocery": "Suuqii Mi'a Nyaataa",
     "clothing": "Suuqii Uffataa",
     "electronics": "Suuqii Elektirooniksii",

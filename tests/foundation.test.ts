@@ -138,7 +138,7 @@ describe('Phase 2: Application Foundation (SQLite, Migrations, Repositories, Sec
 
     const activeShop = await shopRepo.getActiveShop();
     expect(activeShop).not.toBeNull();
-    expect(activeShop?.name).toBe('Baraka General Store');
+    expect(activeShop?.name).toBe('My Shop');
 
     const categories = await categoryRepo.listByShop(activeShop!.id);
     expect(categories.length).toBeGreaterThanOrEqual(5);
@@ -204,7 +204,7 @@ describe('Phase 2: Application Foundation (SQLite, Migrations, Repositories, Sec
 
     expect(snapshot.hasPinConfigured).toBe(false);
     expect(snapshot.hasCompletedShopSetup).toBe(false);
-    expect(snapshot.shop.name).toBe('Baraka General Store');
+    expect(snapshot.shop.name).toBe('My Shop');
     expect(snapshot.license.status).toBe('trial');
     expect(usePrototypeStore.getState().shop.id).toBe(snapshot.shop.id);
   });

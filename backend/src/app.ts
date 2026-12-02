@@ -28,6 +28,11 @@ export function createApp(store: BackendStore = new InMemoryBackendStore()) {
     res.json({ status: 'ok', service: 'digital-shop-book-api' });
   });
 
+  app.get(['/api/business-categories', '/api/v1/business-categories'], async (_req, res) => {
+    const categories = await store.listBusinessCategories(false);
+    res.json({ categories });
+  });
+
   const authRouter = createAuthRouter(store);
   const shopRouter = createShopRouter(store);
   const syncRouter = createSyncRouter(store);

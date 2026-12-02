@@ -6,6 +6,11 @@ import type {
   ShopRepository,
 } from '@/database/repositories/types';
 import { APP_CONFIG } from '@/constants/config';
+import {
+  resolveFeatureConfig,
+  type BusinessFeatureConfig,
+  type BusinessModel,
+} from '@/constants/businessCategories';
 import type { Category, LanguageCode, LicenseInfo, LicenseStatus, ShopProfile } from '@/types/domain';
 import { AppError } from '@/utils/errors';
 import { generateId } from '@/utils/crypto';
@@ -72,13 +77,76 @@ interface ShopRow {
   phone: string | null;
   address: string | null;
   business_type: string;
+  business_category_id: string | null;
+  business_subcategory_id: string | null;
+  business_subcategory_key: string | null;
+  business_model: string | null;
+  feature_config: string | null;
+  status: string | null;
   currency: string;
   default_language: string;
   created_at: string;
 }
 
+function mapShopRow(row: ShopRow): ShopProfile {
+  const lang: LanguageCode =
+    row.default_language === 'am' || row.default_language === 'en' ? row.default_language : 'om';
+  let parsedConfig: Partial<BusinessFeatureConfig> | undefined;
+  if (row.feature_config) {
+    try {
+      parsedConfig = JSON.parse(row.feature_config) as Partial<BusinessFeatureConfig>;
+    } catch {
+      parsedConfig = undefined;
+    }
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    ownerName: row.owner_name,
+    phone: row.phone ?? undefined,
+    address: row.address ?? undefined,
+    businessType: row.business_type,
+    businessCategoryId: row.business_category_id ?? undefined,
+    businessSubcategoryId: row.business_subcategory_id ?? undefined,
+    businessSubcategoryKey: row.business_subcategory_key ?? undefined,
+    businessModel: (row.business_model as BusinessModel) ?? 'product',
+    featureConfig: resolveFeatureConfig(row.business_type, parsedConfig),
+    status: (row.status as 'active' | 'suspended') ?? 'active',
+    currency: row.currency,
+    defaultLanguage: lang,
+    createdAt: row.created_at,
+  };
+}
+
+const SHOP_SELECT_COLS =
+  'id, owner_id, owner_name, name, phone, address, business_type, business_category_id, business_subcategory_id, business_subcategory_key, business_model, feature_config, status, currency, default_language, created_at';
+
 export class SqliteShopRepository implements ShopRepository {
   constructor(private readonly db: SQLiteDatabaseLike) {}
+
+  async listShops(): Promise<ShopProfile[]> {
+    try {
+      const rows = await this.db.getAllAsync<ShopRow>(
+        `SELECT ${SHOP_SELECT_COLS} FROM shops ORDER BY created_at ASC`
+      );
+      return rows.map(mapShopRow);
+    } catch (error) {
+      throw new AppError('DATABASE_ERROR', 'Failed to list shops.', error);
+    }
+  }
+
+  async setActiveShopId(shopId: string): Promise<void> {
+    try {
+      await this.db.runAsync(
+        `INSERT INTO app_settings (key, value, updated_at) VALUES ('active_shop_id', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        shopId,
+        new Date().toISOString()
+      );
+    } catch (error) {
+      throw new AppError('DATABASE_ERROR', 'Failed to set active shop id.', error);
+    }
+  }
 
   async getActiveShop(): Promise<ShopProfile | null> {
     try {
@@ -88,29 +156,17 @@ export class SqliteShopRepository implements ShopRepository {
       let row: ShopRow | null = null;
       if (preferred?.value) {
         row = await this.db.getFirstAsync<ShopRow>(
-          'SELECT id, owner_id, owner_name, name, phone, address, business_type, currency, default_language, created_at FROM shops WHERE id = ? LIMIT 1',
+          `SELECT ${SHOP_SELECT_COLS} FROM shops WHERE id = ? LIMIT 1`,
           preferred.value
         );
       }
       if (!row) {
         row = await this.db.getFirstAsync<ShopRow>(
-          'SELECT id, owner_id, owner_name, name, phone, address, business_type, currency, default_language, created_at FROM shops ORDER BY created_at ASC LIMIT 1'
+          `SELECT ${SHOP_SELECT_COLS} FROM shops ORDER BY created_at ASC LIMIT 1`
         );
       }
       if (!row) return null;
-      const lang: LanguageCode =
-        row.default_language === 'am' || row.default_language === 'en' ? row.default_language : 'om';
-      return {
-        id: row.id,
-        name: row.name,
-        ownerName: row.owner_name,
-        phone: row.phone ?? undefined,
-        address: row.address ?? undefined,
-        businessType: row.business_type,
-        currency: row.currency,
-        defaultLanguage: lang,
-        createdAt: row.created_at,
-      };
+      return mapShopRow(row);
     } catch (error) {
       throw new AppError('DATABASE_ERROR', 'Failed to load active shop profile.', error);
     }
@@ -119,6 +175,7 @@ export class SqliteShopRepository implements ShopRepository {
   async upsertShop(shop: ShopProfile, ownerId: string): Promise<ShopProfile> {
     try {
       const now = new Date().toISOString();
+      const resolvedConfig = resolveFeatureConfig(shop.businessType, shop.featureConfig);
       await this.db.withTransactionAsync(async () => {
         await this.db.runAsync(
           `INSERT INTO users (id, phone, created_at, updated_at)
@@ -132,14 +189,22 @@ export class SqliteShopRepository implements ShopRepository {
 
         await this.db.runAsync(
           `INSERT INTO shops (
-            id, owner_id, owner_name, name, phone, address, business_type, currency, default_language, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            id, owner_id, owner_name, name, phone, address, business_type,
+            business_category_id, business_subcategory_id, business_subcategory_key,
+            business_model, feature_config, status, currency, default_language, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
             owner_name = excluded.owner_name,
             name = excluded.name,
             phone = excluded.phone,
             address = excluded.address,
             business_type = excluded.business_type,
+            business_category_id = excluded.business_category_id,
+            business_subcategory_id = excluded.business_subcategory_id,
+            business_subcategory_key = excluded.business_subcategory_key,
+            business_model = excluded.business_model,
+            feature_config = excluded.feature_config,
+            status = excluded.status,
             currency = excluded.currency,
             default_language = excluded.default_language,
             updated_at = excluded.updated_at`,
@@ -150,6 +215,12 @@ export class SqliteShopRepository implements ShopRepository {
           shop.phone ?? null,
           shop.address ?? null,
           shop.businessType,
+          shop.businessCategoryId ?? null,
+          shop.businessSubcategoryId ?? null,
+          shop.businessSubcategoryKey ?? null,
+          shop.businessModel ?? 'product',
+          JSON.stringify(resolvedConfig),
+          shop.status ?? 'active',
           shop.currency,
           shop.defaultLanguage,
           shop.createdAt || now,
@@ -172,7 +243,7 @@ export class SqliteShopRepository implements ShopRepository {
           );
         }
       });
-      return shop;
+      return { ...shop, featureConfig: resolvedConfig };
     } catch (error) {
       throw new AppError('DATABASE_ERROR', 'Failed to save shop profile.', error);
     }

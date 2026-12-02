@@ -10,12 +10,31 @@ import {
 import type { BackendStore } from '../repositories/types';
 import { hashCode } from '../utils/auth';
 
+const featureConfigSchema = z
+  .object({
+    enableBarcode: z.boolean().optional(),
+    enableExpiry: z.boolean().optional(),
+    enableVariants: z.boolean().optional(),
+    enableMultipleImages: z.boolean().optional(),
+    enableSerialImei: z.boolean().optional(),
+    enableWarranty: z.boolean().optional(),
+    enableWholesalePricing: z.boolean().optional(),
+    enableCustomerPricing: z.boolean().optional(),
+    enableUnitConversions: z.boolean().optional(),
+    enableWeightLength: z.boolean().optional(),
+  })
+  .optional();
+
 const createShopSchema = z.object({
   name: z.string().trim().min(2),
   ownerName: z.string().trim().min(2).default('Shop Owner'),
   phone: z.string().optional(),
   address: z.string().optional(),
-  businessType: z.string().min(1).default('general_merchandise'),
+  businessType: z.string().min(1).default('general_grocery'),
+  businessCategoryId: z.string().optional(),
+  businessSubcategoryId: z.string().optional(),
+  businessModel: z.enum(['product', 'service', 'hybrid']).optional(),
+  featureConfig: featureConfigSchema,
   currency: z.string().min(1).default('ETB'),
   defaultLanguage: z.enum(['om', 'am', 'en']).default('om'),
   deviceId: z.string().optional(),
@@ -34,11 +53,69 @@ const productSchema = z.object({
   description: z.string().optional(),
   buyingPrice: z.number().min(0),
   sellingPrice: z.number().min(0),
+  wholesalePrice: z.number().min(0).optional(),
+  minWholesaleQty: z.number().min(0).optional(),
   unit: z.string().default('pcs'),
   currentStock: z.number().min(0).default(0),
   minimumStock: z.number().min(0).default(0),
   barcode: z.string().optional(),
+  expiryDate: z.string().optional(),
+  warrantyMonths: z.number().int().min(0).optional(),
+  hasVariants: z.boolean().optional(),
+  trackSerials: z.boolean().optional(),
+  lengthUnit: z.string().optional(),
+  weightUnit: z.string().optional(),
+  imageUris: z.array(z.string()).optional(),
   isActive: z.boolean().default(true),
+});
+
+const variantSchema = z.object({
+  id: z.string().optional(),
+  productId: z.string().min(1),
+  sku: z.string().optional(),
+  size: z.string().optional(),
+  color: z.string().optional(),
+  variantName: z.string().trim().min(1),
+  buyingPrice: z.number().min(0).default(0),
+  sellingPrice: z.number().min(0).default(0),
+  wholesalePrice: z.number().min(0).optional(),
+  currentStock: z.number().min(0).default(0),
+  minimumStock: z.number().min(0).default(0),
+  barcode: z.string().optional(),
+  imageUri: z.string().optional(),
+  isActive: z.boolean().default(true),
+});
+
+const productUnitSchema = z.object({
+  id: z.string().optional(),
+  productId: z.string().min(1),
+  unitName: z.string().trim().min(1),
+  conversionFactor: z.number().positive(),
+  isBaseUnit: z.boolean().default(false),
+  retailPrice: z.number().min(0),
+  wholesalePrice: z.number().min(0).optional(),
+  barcode: z.string().optional(),
+});
+
+const productSerialSchema = z.object({
+  id: z.string().optional(),
+  productId: z.string().min(1),
+  variantId: z.string().optional(),
+  serialNumber: z.string().trim().min(1),
+  imei: z.string().optional(),
+  status: z.enum(['in_stock', 'sold', 'returned', 'warranty_claim']).default('in_stock'),
+  purchaseId: z.string().optional(),
+  saleId: z.string().optional(),
+  warrantyEndsAt: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+const customerPriceSchema = z.object({
+  id: z.string().optional(),
+  customerId: z.string().min(1),
+  productId: z.string().min(1),
+  unitName: z.string().default('pcs'),
+  customPrice: z.number().min(0),
 });
 
 const partySchema = z.object({
@@ -66,7 +143,24 @@ export function createShopRouter(store: BackendStore): Router {
     }
     const { deviceId, ...shopData } = parsed.data;
     const shop = await store.createShop(
-      { ...shopData, ownerId: req.auth!.userId },
+      {
+        ...shopData,
+        featureConfig: shopData.featureConfig
+          ? {
+              enableBarcode: shopData.featureConfig.enableBarcode ?? true,
+              enableExpiry: shopData.featureConfig.enableExpiry ?? false,
+              enableVariants: shopData.featureConfig.enableVariants ?? false,
+              enableMultipleImages: shopData.featureConfig.enableMultipleImages ?? false,
+              enableSerialImei: shopData.featureConfig.enableSerialImei ?? false,
+              enableWarranty: shopData.featureConfig.enableWarranty ?? false,
+              enableWholesalePricing: shopData.featureConfig.enableWholesalePricing ?? false,
+              enableCustomerPricing: shopData.featureConfig.enableCustomerPricing ?? false,
+              enableUnitConversions: shopData.featureConfig.enableUnitConversions ?? false,
+              enableWeightLength: shopData.featureConfig.enableWeightLength ?? false,
+            }
+          : undefined,
+        ownerId: req.auth!.userId,
+      },
       deviceId
     );
     const license = await store.getShopLicense(shop.id);
@@ -92,7 +186,24 @@ export function createShopRouter(store: BackendStore): Router {
       res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
       return;
     }
-    const updated = await store.updateShop(id, parsed.data);
+    const existing = await store.getShopById(id);
+    const updated = await store.updateShop(id, {
+      ...parsed.data,
+      featureConfig: parsed.data.featureConfig
+        ? {
+            enableBarcode: parsed.data.featureConfig.enableBarcode ?? existing?.featureConfig?.enableBarcode ?? true,
+            enableExpiry: parsed.data.featureConfig.enableExpiry ?? existing?.featureConfig?.enableExpiry ?? false,
+            enableVariants: parsed.data.featureConfig.enableVariants ?? existing?.featureConfig?.enableVariants ?? false,
+            enableMultipleImages: parsed.data.featureConfig.enableMultipleImages ?? existing?.featureConfig?.enableMultipleImages ?? false,
+            enableSerialImei: parsed.data.featureConfig.enableSerialImei ?? existing?.featureConfig?.enableSerialImei ?? false,
+            enableWarranty: parsed.data.featureConfig.enableWarranty ?? existing?.featureConfig?.enableWarranty ?? false,
+            enableWholesalePricing: parsed.data.featureConfig.enableWholesalePricing ?? existing?.featureConfig?.enableWholesalePricing ?? false,
+            enableCustomerPricing: parsed.data.featureConfig.enableCustomerPricing ?? existing?.featureConfig?.enableCustomerPricing ?? false,
+            enableUnitConversions: parsed.data.featureConfig.enableUnitConversions ?? existing?.featureConfig?.enableUnitConversions ?? false,
+            enableWeightLength: parsed.data.featureConfig.enableWeightLength ?? existing?.featureConfig?.enableWeightLength ?? false,
+          }
+        : undefined,
+    });
     if (!updated) {
       res.status(404).json({ error: 'NOT_FOUND', message: 'Shop not found.' });
       return;
@@ -229,6 +340,100 @@ export function createShopRouter(store: BackendStore): Router {
     }
 
     res.json({ license: result.license });
+  });
+
+  // Category-specific Product Extensions (Tenant-isolated via requireShopMember)
+  router.get('/:shopId/variants', requireShopMember(store), async (req, res) => {
+    const productId = typeof req.query.productId === 'string' ? req.query.productId : undefined;
+    const variants = await store.listProductVariants(String(req.params.shopId), productId);
+    res.json({ variants });
+  });
+
+  router.post('/:shopId/variants', requireShopMember(store), async (req, res) => {
+    const parsed = variantSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const now = new Date().toISOString();
+    const saved = await store.upsertProductVariant({
+      ...parsed.data,
+      id: parsed.data.id ?? crypto.randomUUID(),
+      shopId: String(req.params.shopId),
+      createdAt: now,
+      updatedAt: now,
+    });
+    res.status(201).json({ variant: saved });
+  });
+
+  router.get('/:shopId/units', requireShopMember(store), async (req, res) => {
+    const productId = typeof req.query.productId === 'string' ? req.query.productId : undefined;
+    const units = await store.listProductUnits(String(req.params.shopId), productId);
+    res.json({ units });
+  });
+
+  router.post('/:shopId/units', requireShopMember(store), async (req, res) => {
+    const parsed = productUnitSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const now = new Date().toISOString();
+    const saved = await store.upsertProductUnit({
+      ...parsed.data,
+      id: parsed.data.id ?? crypto.randomUUID(),
+      shopId: String(req.params.shopId),
+      createdAt: now,
+      updatedAt: now,
+    });
+    res.status(201).json({ unit: saved });
+  });
+
+  router.get('/:shopId/serials', requireShopMember(store), async (req, res) => {
+    const productId = typeof req.query.productId === 'string' ? req.query.productId : undefined;
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const serials = await store.listProductSerials(String(req.params.shopId), productId, status);
+    res.json({ serials });
+  });
+
+  router.post('/:shopId/serials', requireShopMember(store), async (req, res) => {
+    const parsed = productSerialSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const now = new Date().toISOString();
+    const saved = await store.upsertProductSerial({
+      ...parsed.data,
+      id: parsed.data.id ?? crypto.randomUUID(),
+      shopId: String(req.params.shopId),
+      createdAt: now,
+      updatedAt: now,
+    });
+    res.status(201).json({ serial: saved });
+  });
+
+  router.get('/:shopId/customer-prices', requireShopMember(store), async (req, res) => {
+    const customerId = typeof req.query.customerId === 'string' ? req.query.customerId : undefined;
+    const prices = await store.listCustomerProductPrices(String(req.params.shopId), customerId);
+    res.json({ prices });
+  });
+
+  router.post('/:shopId/customer-prices', requireShopMember(store), async (req, res) => {
+    const parsed = customerPriceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const now = new Date().toISOString();
+    const saved = await store.upsertCustomerProductPrice({
+      ...parsed.data,
+      id: parsed.data.id ?? crypto.randomUUID(),
+      shopId: String(req.params.shopId),
+      createdAt: now,
+      updatedAt: now,
+    });
+    res.status(201).json({ price: saved });
   });
 
   return router;

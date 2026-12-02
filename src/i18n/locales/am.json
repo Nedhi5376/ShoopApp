@@ -119,6 +119,11 @@
     "finishSetup": "የሱቅ መዝገቤን ክፈት"
   },
   "businessCategories": {
+    "general_grocery": "ጠቅላላ ሱቅ / ግሮሰሪ",
+    "clothing_fashion": "ልብስና ፋሽን",
+    "electronics_mobile": "ኤሌክትሮኒክስና ሞባይል",
+    "wholesale_bulk": "ጅምላ ሽያጭ መደብር",
+    "hardware_building": "ሃርድዌርና የግንባታ እቃዎች",
     "grocery": "የምግብና ሸቀጣሸቀጥ ሱቅ",
     "clothing": "የልብስ ሱቅ",
     "electronics": "የኤሌክትሮኒክስ ሱቅ",

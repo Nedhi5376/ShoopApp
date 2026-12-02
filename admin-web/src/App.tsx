@@ -1,5 +1,7 @@
 import {
+  Building2,
   CheckSquare,
+  FolderTree,
   LayoutDashboard,
   LogOut,
   RefreshCw,
@@ -12,20 +14,27 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   approvePayment,
   fetchActivationCodes,
+  fetchAdminBusinesses,
   fetchAdminPaymentAccounts,
   fetchAdminPayments,
   fetchAdminStats,
   fetchAdminUsers,
   fetchAppSettings,
+  fetchBusinessCategories,
   generateActivationCodes,
   loadStoredCredentials,
   rejectPayment,
+  saveBusinessCategory,
+  saveBusinessSubcategory,
   saveStoredCredentials,
   updateAdminPaymentAccount,
   updateAdminUser,
   updateAppSettings,
+  updateBusinessStatus,
   type AdminCredentials,
 } from './api/adminApi';
+import { BusinessesTab } from './components/BusinessesTab';
+import { CategoriesTab } from './components/CategoriesTab';
 import { LoginView } from './components/LoginView';
 import { OverviewTab } from './components/OverviewTab';
 import { PaymentsQueueTab } from './components/PaymentsQueueTab';
@@ -33,9 +42,12 @@ import { SettingsTab } from './components/SettingsTab';
 import { UsersTab } from './components/UsersTab';
 import type {
   ActivationCodeRecord,
+  AdminBusinessSummary,
   AdminStats,
   AdminUser,
   AppSettings,
+  BusinessCategoryRecord,
+  CategoryRegistrationStat,
   LicenseStatus,
   ManualPaymentMethod,
   PaymentAccount,
@@ -43,7 +55,7 @@ import type {
   PaymentSubmissionStatus,
 } from './types';
 
-type ActiveSection = 'overview' | 'payments' | 'users' | 'settings';
+type ActiveSection = 'overview' | 'businesses' | 'categories' | 'payments' | 'users' | 'settings';
 
 export default function App() {
   const [creds, setCreds] = useState<AdminCredentials | null>(() => loadStoredCredentials());
@@ -55,6 +67,13 @@ export default function App() {
   const [accounts, setAccounts] = useState<PaymentAccount[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [codes, setCodes] = useState<ActivationCodeRecord[]>([]);
+  const [businessCategories, setBusinessCategories] = useState<BusinessCategoryRecord[]>([]);
+  const [businesses, setBusinesses] = useState<AdminBusinessSummary[]>([]);
+  const [statsByCategory, setStatsByCategory] = useState<CategoryRegistrationStat[]>([]);
+
+  const [bizCategoryFilter, setBizCategoryFilter] = useState<string>('all');
+  const [bizStatusFilter, setBizStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [bizSearch, setBizSearch] = useState<string>('');
 
   const [paymentStatus, setPaymentStatus] = useState<PaymentSubmissionStatus>('pending');
   const [paymentMethod, setPaymentMethod] = useState<ManualPaymentMethod | 'all'>('all');
@@ -73,7 +92,7 @@ export default function App() {
       setError(null);
     }
     try {
-      const [statsRes, paymentsRes, usersRes, acctsRes, settingsRes, codesRes] = await Promise.all([
+      const [statsRes, paymentsRes, usersRes, acctsRes, settingsRes, codesRes, catsRes, bizRes] = await Promise.all([
         fetchAdminStats(creds),
         fetchAdminPayments(creds, {
           status: paymentStatus,
@@ -84,6 +103,12 @@ export default function App() {
         fetchAdminPaymentAccounts(creds),
         fetchAppSettings(creds),
         fetchActivationCodes(creds),
+        fetchBusinessCategories(creds),
+        fetchAdminBusinesses(creds, {
+          categoryKey: bizCategoryFilter,
+          status: bizStatusFilter === 'all' ? undefined : bizStatusFilter,
+          search: bizSearch,
+        }),
       ]);
       setStats(statsRes);
       setPayments(paymentsRes);
@@ -91,6 +116,9 @@ export default function App() {
       setAccounts(acctsRes);
       setSettings(settingsRes);
       setCodes(codesRes);
+      setBusinessCategories(catsRes);
+      setBusinesses(bizRes.businesses);
+      setStatsByCategory(bizRes.statsByCategory);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load admin data.';
       if (
@@ -111,7 +139,7 @@ export default function App() {
         setLoading(false);
       }
     }
-  }, [creds, paymentStatus, paymentMethod, paymentSearch, userSearch, userStatus]);
+  }, [creds, paymentStatus, paymentMethod, paymentSearch, userSearch, userStatus, bizCategoryFilter, bizStatusFilter, bizSearch]);
 
   useEffect(() => {
     void loadAll();
@@ -154,6 +182,8 @@ export default function App() {
     badge?: number;
   }> = [
     { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { key: 'businesses', label: 'Businesses', icon: Building2 },
+    { key: 'categories', label: 'Categories', icon: FolderTree },
     {
       key: 'payments',
       label: 'Payment Queue',
@@ -264,6 +294,38 @@ export default function App() {
             onOpenQueue={(status) => {
               if (status) setPaymentStatus(status);
               setSection('payments');
+            }}
+          />
+        ) : null}
+
+        {section === 'businesses' ? (
+          <BusinessesTab
+            businesses={businesses}
+            statsByCategory={statsByCategory}
+            categories={businessCategories}
+            categoryFilter={bizCategoryFilter}
+            statusFilter={bizStatusFilter}
+            search={bizSearch}
+            onCategoryFilterChange={setBizCategoryFilter}
+            onStatusFilterChange={setBizStatusFilter}
+            onSearchChange={setBizSearch}
+            onToggleStatus={async (shopId, nextStatus) => {
+              await updateBusinessStatus(creds, shopId, nextStatus);
+              await loadAll();
+            }}
+          />
+        ) : null}
+
+        {section === 'categories' ? (
+          <CategoriesTab
+            categories={businessCategories}
+            onSaveCategory={async (input) => {
+              await saveBusinessCategory(creds, input);
+              await loadAll();
+            }}
+            onSaveSubcategory={async (input) => {
+              await saveBusinessSubcategory(creds, input);
+              await loadAll();
             }}
           />
         ) : null}

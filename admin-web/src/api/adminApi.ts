@@ -1,8 +1,12 @@
 import type {
   ActivationCodeRecord,
+  AdminBusinessSummary,
   AdminStats,
   AdminUser,
   AppSettings,
+  BusinessCategoryRecord,
+  BusinessSubcategoryRecord,
+  CategoryRegistrationStat,
   LicenseStatus,
   ManualPaymentMethod,
   PaymentAccount,
@@ -295,4 +299,81 @@ export async function generateActivationCodes(
     }
   );
   return res.codes;
+}
+
+export async function fetchBusinessCategories(
+  creds: AdminCredentials
+): Promise<BusinessCategoryRecord[]> {
+  const res = await apiFetch<{ categories: BusinessCategoryRecord[] }>(
+    '/api/admin/business-categories?includeInactive=true',
+    creds
+  );
+  return res.categories;
+}
+
+export async function saveBusinessCategory(
+  creds: AdminCredentials,
+  input: {
+    id?: string;
+    key: string;
+    name: string;
+    description?: string;
+    businessModel?: 'product' | 'service' | 'hybrid';
+    isActive?: boolean;
+  }
+): Promise<BusinessCategoryRecord> {
+  const path = input.id
+    ? `/api/admin/business-categories/${encodeURIComponent(input.id)}`
+    : '/api/admin/business-categories';
+  const res = await apiFetch<{ category: BusinessCategoryRecord }>(path, creds, {
+    method: input.id ? 'PATCH' : 'POST',
+    body: JSON.stringify(input),
+  });
+  return res.category;
+}
+
+export async function saveBusinessSubcategory(
+  creds: AdminCredentials,
+  input: {
+    id?: string;
+    businessCategoryId: string;
+    key: string;
+    name: string;
+    isActive?: boolean;
+  }
+): Promise<BusinessSubcategoryRecord> {
+  const path = input.id
+    ? `/api/admin/business-subcategories/${encodeURIComponent(input.id)}`
+    : '/api/admin/business-subcategories';
+  const res = await apiFetch<{ subcategory: BusinessSubcategoryRecord }>(path, creds, {
+    method: input.id ? 'PATCH' : 'POST',
+    body: JSON.stringify(input),
+  });
+  return res.subcategory;
+}
+
+export async function fetchAdminBusinesses(
+  creds: AdminCredentials,
+  filter?: { categoryKey?: string; status?: 'active' | 'suspended'; search?: string }
+): Promise<{ businesses: AdminBusinessSummary[]; statsByCategory: CategoryRegistrationStat[] }> {
+  const params = new URLSearchParams();
+  if (filter?.categoryKey && filter.categoryKey !== 'all') params.set('categoryKey', filter.categoryKey);
+  if (filter?.status) params.set('status', filter.status);
+  if (filter?.search?.trim()) params.set('search', filter.search.trim());
+  const qs = params.toString();
+  return apiFetch<{ businesses: AdminBusinessSummary[]; statsByCategory: CategoryRegistrationStat[] }>(
+    `/api/admin/businesses${qs ? `?${qs}` : ''}`,
+    creds
+  );
+}
+
+export async function updateBusinessStatus(
+  creds: AdminCredentials,
+  shopId: string,
+  status: 'active' | 'suspended'
+): Promise<void> {
+  await apiFetch(`/api/admin/businesses/${encodeURIComponent(shopId)}/status`, creds, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
 }

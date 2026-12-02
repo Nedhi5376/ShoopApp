@@ -1,3 +1,5 @@
+import type { BusinessFeatureConfig, BusinessModel } from '@/constants/businessCategories';
+
 export type LanguageCode = 'om' | 'am' | 'en';
 
 export type PaymentMethod = 'cash' | 'bank_transfer' | 'mobile_money' | 'credit';
@@ -13,6 +15,12 @@ export interface ShopProfile {
   phone?: string;
   address?: string;
   businessType: string;
+  businessCategoryId?: string;
+  businessSubcategoryId?: string;
+  businessSubcategoryKey?: string;
+  businessModel?: BusinessModel;
+  featureConfig?: BusinessFeatureConfig;
+  status?: 'active' | 'suspended';
   currency: string;
   defaultLanguage: LanguageCode;
   createdAt: string;
@@ -32,11 +40,81 @@ export interface Product {
   description?: string;
   buyingPrice: number;
   sellingPrice: number;
+  wholesalePrice?: number;
+  minWholesaleQty?: number;
   unit: string;
   currentStock: number;
   minimumStock: number;
   barcode?: string;
+  expiryDate?: string;
+  warrantyMonths?: number;
+  hasVariants?: boolean;
+  trackSerials?: boolean;
+  lengthUnit?: string;
+  weightUnit?: string;
+  imageUris?: string[];
   isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductVariant {
+  id: string;
+  shopId: string;
+  productId: string;
+  sku?: string;
+  size?: string;
+  color?: string;
+  variantName: string;
+  buyingPrice: number;
+  sellingPrice: number;
+  wholesalePrice?: number;
+  currentStock: number;
+  minimumStock: number;
+  barcode?: string;
+  imageUri?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductUnit {
+  id: string;
+  shopId: string;
+  productId: string;
+  unitName: string;
+  conversionFactor: number;
+  isBaseUnit: boolean;
+  retailPrice: number;
+  wholesalePrice?: number;
+  barcode?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductSerial {
+  id: string;
+  shopId: string;
+  productId: string;
+  variantId?: string;
+  serialNumber: string;
+  imei?: string;
+  status: 'in_stock' | 'sold' | 'returned' | 'warranty_claim';
+  purchaseId?: string;
+  saleId?: string;
+  warrantyEndsAt?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomerProductPrice {
+  id: string;
+  shopId: string;
+  customerId: string;
+  productId: string;
+  unitName: string;
+  customPrice: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -70,6 +148,11 @@ export interface SaleItem {
   unitPrice: number;
   unitCostSnapshot: number;
   total: number;
+  variantId?: string;
+  variantLabel?: string;
+  priceTier?: 'retail' | 'wholesale' | 'customer_specific';
+  conversionFactor?: number;
+  serialNumbers?: string[];
 }
 
 export interface Sale {
@@ -94,6 +177,11 @@ export interface PurchaseItem {
   quantity: number;
   unitCost: number;
   total: number;
+  variantId?: string;
+  variantLabel?: string;
+  conversionFactor?: number;
+  serialNumbers?: string[];
+  expiryDate?: string;
 }
 
 export interface Purchase {

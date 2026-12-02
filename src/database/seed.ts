@@ -1,15 +1,6 @@
 import {
   INITIAL_CATEGORIES,
-  INITIAL_CUSTOMERS,
-  INITIAL_EXPENSES,
   INITIAL_LICENSE,
-  INITIAL_PAYMENTS,
-  INITIAL_PRODUCTS,
-  INITIAL_PURCHASES,
-  INITIAL_SALES,
-  INITIAL_SHOP,
-  INITIAL_STOCK_MOVEMENTS,
-  INITIAL_SUPPLIERS,
 } from '@/data/mockData';
 import type { SQLiteDatabaseLike } from '@/database/client';
 import { replaceShopBusinessDataInTransaction } from '@/database/repositories/businessRepositories';
@@ -18,12 +9,13 @@ import {
   SqliteSettingsRepository,
   SqliteShopRepository,
 } from '@/database/repositories/sqliteRepositories';
+import type { ShopProfile } from '@/types/domain';
 
 export const DEFAULT_OWNER_ID = 'user-owner-1';
 
 /**
- * Ensures initial foundation & demo business records exist in SQLite on first app launch
- * without overwriting existing user data.
+ * Ensures initial foundation records (clean starter shop, default categories, trial license)
+ * exist in SQLite on first app launch without seeding another business's demo transactions or products.
  */
 export async function ensureInitialFoundationData(db: SQLiteDatabaseLike): Promise<void> {
   const shopRepo = new SqliteShopRepository(db);
@@ -35,23 +27,35 @@ export async function ensureInitialFoundationData(db: SQLiteDatabaseLike): Promi
   const licenseRepo = new SqliteLicenseRepository(db);
   const settingsRepo = new SqliteSettingsRepository(db);
 
-  await shopRepo.upsertShop(INITIAL_SHOP, DEFAULT_OWNER_ID);
-  await licenseRepo.upsert(INITIAL_SHOP.id, INITIAL_LICENSE);
+  const cleanStarterShop: ShopProfile = {
+    id: 'shop-001',
+    name: 'My Shop',
+    ownerName: '',
+    phone: '',
+    address: '',
+    businessType: 'general_grocery',
+    currency: 'ETB',
+    defaultLanguage: 'om',
+    createdAt: new Date().toISOString(),
+  };
+
+  await shopRepo.upsertShop(cleanStarterShop, DEFAULT_OWNER_ID);
+  await licenseRepo.upsert(cleanStarterShop.id, INITIAL_LICENSE);
 
   await replaceShopBusinessDataInTransaction(db, {
-    shop: INITIAL_SHOP,
+    shop: cleanStarterShop,
     categories: INITIAL_CATEGORIES,
-    products: INITIAL_PRODUCTS,
-    customers: INITIAL_CUSTOMERS,
-    suppliers: INITIAL_SUPPLIERS,
-    sales: INITIAL_SALES,
-    purchases: INITIAL_PURCHASES,
-    payments: INITIAL_PAYMENTS,
-    expenses: INITIAL_EXPENSES,
-    stockMovements: INITIAL_STOCK_MOVEMENTS,
+    products: [],
+    customers: [],
+    suppliers: [],
+    sales: [],
+    purchases: [],
+    payments: [],
+    expenses: [],
+    stockMovements: [],
   });
 
-  await settingsRepo.setLanguage(INITIAL_SHOP.defaultLanguage);
+  await settingsRepo.setLanguage(cleanStarterShop.defaultLanguage);
   await settingsRepo.setBoolean('onboarding_completed', false);
   await settingsRepo.setBoolean('shop_setup_completed', false);
 }

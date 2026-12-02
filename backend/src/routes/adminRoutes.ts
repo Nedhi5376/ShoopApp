@@ -283,5 +283,138 @@ export function createAdminRouter(store: BackendStore): Router {
     res.json({ license: updated });
   });
 
+  // Business Categories & Subcategories Management
+  router.get('/business-categories', async (req, res) => {
+    const includeInactive = req.query.includeInactive !== 'false';
+    const categories = await store.listBusinessCategories(includeInactive);
+    res.json({ categories });
+  });
+
+  const categoryUpsertSchema = z.object({
+    id: z.string().optional(),
+    key: z.string().trim().min(2),
+    name: z.string().trim().min(2),
+    description: z.string().optional(),
+    businessModel: z.enum(['product', 'service', 'hybrid']).optional(),
+    defaultConfig: z.record(z.boolean()).optional(),
+    isActive: z.boolean().optional(),
+    sortOrder: z.number().int().optional(),
+  });
+
+  router.post('/business-categories', async (req, res) => {
+    const parsed = categoryUpsertSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const category = await store.upsertBusinessCategory(parsed.data);
+    res.status(201).json({ category });
+  });
+
+  router.patch('/business-categories/:id', async (req, res) => {
+    const parsed = categoryUpsertSchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const existing = (await store.listBusinessCategories(true)).find(
+      (c) => c.id === String(req.params.id)
+    );
+    if (!existing) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Business category not found.' });
+      return;
+    }
+    const category = await store.upsertBusinessCategory({
+      id: existing.id,
+      key: parsed.data.key ?? existing.key,
+      name: parsed.data.name ?? existing.name,
+      description: parsed.data.description ?? existing.description,
+      businessModel: parsed.data.businessModel ?? existing.businessModel,
+      defaultConfig: parsed.data.defaultConfig ?? existing.defaultConfig,
+      isActive: parsed.data.isActive ?? existing.isActive,
+      sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
+    });
+    res.json({ category });
+  });
+
+  const subcategoryUpsertSchema = z.object({
+    id: z.string().optional(),
+    businessCategoryId: z.string().min(1),
+    key: z.string().trim().min(2),
+    name: z.string().trim().min(2),
+    defaultConfig: z.record(z.boolean()).optional(),
+    isActive: z.boolean().optional(),
+    sortOrder: z.number().int().optional(),
+  });
+
+  router.post('/business-subcategories', async (req, res) => {
+    const parsed = subcategoryUpsertSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const subcategory = await store.upsertBusinessSubcategory(parsed.data);
+    if (!subcategory) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Parent business category not found.' });
+      return;
+    }
+    res.status(201).json({ subcategory });
+  });
+
+  router.patch('/business-subcategories/:id', async (req, res) => {
+    const parsed = subcategoryUpsertSchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const categories = await store.listBusinessCategories(true);
+    let existingSub: { businessCategoryId: string; key: string; name: string; isActive: boolean; sortOrder: number } | undefined;
+    for (const c of categories) {
+      const found = c.subcategories.find((s) => s.id === String(req.params.id));
+      if (found) {
+        existingSub = found;
+        break;
+      }
+    }
+    if (!existingSub) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Subcategory not found.' });
+      return;
+    }
+    const subcategory = await store.upsertBusinessSubcategory({
+      id: String(req.params.id),
+      businessCategoryId: parsed.data.businessCategoryId ?? existingSub.businessCategoryId,
+      key: parsed.data.key ?? existingSub.key,
+      name: parsed.data.name ?? existingSub.name,
+      defaultConfig: parsed.data.defaultConfig,
+      isActive: parsed.data.isActive ?? existingSub.isActive,
+      sortOrder: parsed.data.sortOrder ?? existingSub.sortOrder,
+    });
+    res.json({ subcategory });
+  });
+
+  // Businesses Overview & Status Control
+  router.get('/businesses', async (req, res) => {
+    const categoryKey = typeof req.query.categoryKey === 'string' ? req.query.categoryKey : undefined;
+    const rawStatus = req.query.status;
+    const status = rawStatus === 'active' || rawStatus === 'suspended' ? rawStatus : undefined;
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const result = await store.listAdminBusinesses({ categoryKey, status, search });
+    res.json(result);
+  });
+
+  router.patch('/businesses/:shopId/status', async (req, res) => {
+    const parsed = z.object({ status: z.enum(['active', 'suspended']) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const shop = await store.updateBusinessStatus(String(req.params.shopId), parsed.data.status);
+    if (!shop) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Business not found.' });
+      return;
+    }
+    res.json({ shop });
+  });
+
   return router;
 }
