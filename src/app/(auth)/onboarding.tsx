@@ -2,17 +2,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View, Image } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
+import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 export default function OnboardingScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const language = usePrototypeStore((s) => s.language);
+  const setLanguage = usePrototypeStore((s) => s.setLanguage);
   const completeOnboarding = usePrototypeStore((s) => s.completeOnboarding);
 
   const benefits: Array<{
@@ -50,13 +53,34 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.hero}>
+        <View style={styles.langRow}>
+          {APP_CONFIG.languages.map((lang) => {
+            const active = lang.code === language;
+            return (
+              <Pressable
+                key={lang.code}
+                onPress={() => setLanguage(lang.code)}
+                accessibilityRole="button"
+                style={[styles.langPill, active && styles.langPillActive]}>
+                <Text style={[styles.langPillText, active && styles.langPillTextActive]}>
+                  {lang.nativeLabel}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.heroCard}>
           <View style={styles.badge}>
             <Image
               source={require('../../../assets/images/icon.png')}
               style={styles.logoImage}
               resizeMode="cover"
             />
+          </View>
+          <View style={styles.trustPill}>
+            <Ionicons name="shield-checkmark" size={14} color={Colors.primaryDark} />
+            <Text style={styles.trustPillText}>100% Offline • {APP_CONFIG.appName}</Text>
           </View>
           <Text style={styles.title}>{t('onboarding.title')}</Text>
           <Text style={styles.subtitle}>{t('onboarding.subtitle')}</Text>
@@ -91,27 +115,72 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.xl,
-    gap: Spacing.xl,
+    gap: Spacing.lg,
   },
-  hero: {
+  langRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    flexWrap: 'wrap',
+  },
+  langPill: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  langPillActive: {
+    backgroundColor: Colors.primarySoft,
+    borderColor: Colors.primaryDark,
+  },
+  langPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  langPillTextActive: {
+    color: Colors.primaryDark,
+  },
+  heroCard: {
     alignItems: 'center',
     gap: Spacing.sm,
-    paddingTop: Spacing.md,
+    paddingVertical: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.xl,
+    backgroundColor: Colors.primarySoft,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
   },
   badge: {
-    width: 72,
-    height: 72,
+    width: 76,
+    height: 76,
     borderRadius: Radius.lg,
     overflow: 'hidden',
-    backgroundColor: Colors.primarySoft,
+    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.primaryBorder,
   },
   logoImage: {
-    width: 72,
-    height: 72,
+    width: 76,
+    height: 76,
+  },
+  trustPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.surface,
+  },
+  trustPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primaryDark,
   },
   title: {
     ...Typography.h1,

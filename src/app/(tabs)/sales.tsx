@@ -15,7 +15,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { canPerformFreeAction } from '@/services/licensePolicy';
+import { canCreateCustomer, canPerformFreeAction } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { PaymentMethod, Product, Sale } from '@/types/domain';
 import { formatCurrency, formatDateTime, roundMoney } from '@/utils/format';
@@ -37,9 +37,15 @@ export default function SalesScreen() {
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const recordSale = usePrototypeStore((s) => s.recordSale);
+  const addCustomer = usePrototypeStore((s) => s.addCustomer);
 
   const [tab, setTab] = useState<'new' | 'history'>('new');
   const [search, setSearch] = useState('');
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [newCustomerName, setNewCustomerName] = useState('');
+  const [newCustomerPhone, setNewCustomerPhone] = useState('');
+  const [quickCustomerError, setQuickCustomerError] = useState<string | undefined>();
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discountText, setDiscountText] = useState('0');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('walkin');
@@ -55,6 +61,39 @@ export default function SalesScreen() {
       (p) => p.isActive && (q.length === 0 || p.name.toLowerCase().includes(q))
     );
   }, [products, search]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerQuery.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter(
+      (c) =>
+        c.id === selectedCustomerId ||
+        c.name.toLowerCase().includes(q) ||
+        (c.phone && c.phone.toLowerCase().includes(q))
+    );
+  }, [customers, customerQuery, selectedCustomerId]);
+
+  const handleQuickAddCustomer = () => {
+    const trimmedName = newCustomerName.trim();
+    if (trimmedName.length < 2) {
+      setQuickCustomerError(t('validation.minChars', { count: 2 }));
+      return;
+    }
+    const allowed = canCreateCustomer(license, customers.length, freeUsesUsed);
+    if (!allowed.ok) {
+      setQuickCustomerError(allowed.error.message);
+      return;
+    }
+    const created = addCustomer({
+      name: trimmedName,
+      phone: newCustomerPhone.trim() || undefined,
+    });
+    setSelectedCustomerId(created.id);
+    setNewCustomerName('');
+    setNewCustomerPhone('');
+    setQuickCustomerError(undefined);
+    setQuickCustomerOpen(false);
+  };
 
   const subtotal = useMemo(
     () => roundMoney(cart.reduce((sum, line) => sum + line.product.sellingPrice * line.quantity, 0)),
@@ -268,13 +307,30 @@ export default function SalesScreen() {
           </AppCard>
 
           <View style={styles.fieldBlock}>
-            <Text style={styles.sectionLabel}>{t('sales.selectCustomer')}</Text>
+            <View style={styles.customerHeaderRow}>
+              <Text style={styles.sectionLabel}>{t('sales.selectCustomer')}</Text>
+              <Pressable
+                onPress={() => {
+                  setQuickCustomerError(undefined);
+                  setQuickCustomerOpen(true);
+                }}
+                style={styles.quickAddBtn}>
+                <Text style={styles.quickAddText}>{t('sales.quickAddCustomer')}</Text>
+              </Pressable>
+            </View>
+            {customers.length > 4 ? (
+              <SearchBar
+                value={customerQuery}
+                onChangeText={setCustomerQuery}
+                placeholder={t('sales.searchCustomerPlaceholder')}
+              />
+            ) : null}
             <ChipSelector
               selected={selectedCustomerId}
               onSelect={setSelectedCustomerId}
               options={[
                 { value: 'walkin', label: t('sales.walkInCustomer') },
-                ...customers.map((c) => ({ value: c.id, label: c.name })),
+                ...filteredCustomers.map((c) => ({ value: c.id, label: c.name })),
               ]}
             />
           </View>
@@ -392,6 +448,26 @@ export default function SalesScreen() {
           </View>
         ) : null}
       </ModalSheet>
+
+      <ModalSheet
+        visible={quickCustomerOpen}
+        title={t('customers.addCustomer')}
+        onClose={() => setQuickCustomerOpen(false)}>
+        <AppInput
+          label={t('customers.title')}
+          value={newCustomerName}
+          onChangeText={setNewCustomerName}
+          required
+          error={quickCustomerError}
+        />
+        <AppInput
+          label={`${t('common.phone')} (${t('common.optional')})`}
+          value={newCustomerPhone}
+          onChangeText={setNewCustomerPhone}
+          keyboardType="phone-pad"
+        />
+        <AppButton title={t('common.save')} onPress={handleQuickAddCustomer} />
+      </ModalSheet>
     </View>
   );
 }
@@ -400,6 +476,23 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  customerHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  quickAddBtn: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.primarySoft,
+  },
+  quickAddText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   segmentWrap: {
     flexDirection: 'row',

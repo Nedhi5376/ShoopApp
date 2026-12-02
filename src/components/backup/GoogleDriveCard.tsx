@@ -39,6 +39,11 @@ export function GoogleDriveCard({
     void googleDriveBackupService.getSession().then(setSession);
   }, []);
 
+  // Hide developer OAuth setup instructions from end users when not configured
+  if (!session && !configured) {
+    return null;
+  }
+
   const handleTokenReceived = async (accessToken: string) => {
     const profile = await googleDriveBackupService.fetchUserProfile(accessToken);
     const latest = await googleDriveBackupService.findLatestBackup(accessToken);

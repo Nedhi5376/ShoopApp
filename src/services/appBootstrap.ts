@@ -49,7 +49,6 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
   bootstrapPromise = (async () => {
     const db = await getDatabase();
     await ensureInitialFoundationData(db);
-    await authService.ensureDemoSecurityInitialized('1234');
 
     const settingsRepo = new SqliteSettingsRepository(db);
     const shopRepo = new SqliteShopRepository(db);
@@ -77,7 +76,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       session,
     ] = await Promise.all([
       settingsRepo.getBoolean('onboarding_completed', false),
-      settingsRepo.getBoolean('shop_setup_completed', true),
+      settingsRepo.getBoolean('shop_setup_completed', false),
       settingsRepo.getLanguage('om'),
       settingsRepo.get('last_backup_at'),
       settingsRepo.get('free_uses_used'),

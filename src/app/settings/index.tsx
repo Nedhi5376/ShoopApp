@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -14,7 +14,7 @@ import { APP_CONFIG } from '@/constants/config';
 import { Colors, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService } from '@/services/cloudAuthService';
 import { getRemainingFreeUses } from '@/services/licensePolicy';
-import { redeemActivationCodeRemote } from '@/services/manualPaymentService';
+import { fetchPaymentAccounts, redeemActivationCodeRemote } from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency } from '@/utils/format';
 
@@ -39,6 +39,25 @@ export default function SettingsScreen() {
   const [activationInput, setActivationInput] = useState(license.activationCode ?? '');
   const [activationError, setActivationError] = useState<string | undefined>();
   const [redeeming, setRedeeming] = useState(false);
+  const [showCodeInput, setShowCodeInput] = useState(false);
+  const [liveFee, setLiveFee] = useState(license.feeAmount);
+  const [liveCurrency, setLiveCurrency] = useState(license.currency);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPaymentAccounts().then((res) => {
+      if (!active) return;
+      if (Number.isFinite(res.subscriptionFee) && res.subscriptionFee > 0) {
+        setLiveFee(res.subscriptionFee);
+      }
+      if (res.currency) {
+        setLiveCurrency(res.currency);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const currentLangLabel =
     APP_CONFIG.languages.find((l) => l.code === language)?.label ?? language;
@@ -132,7 +151,7 @@ export default function SettingsScreen() {
             </Text>
           ) : null}
           <Text style={styles.metaText}>
-            {t('settings.licenseFee')}: {formatCurrency(license.feeAmount, license.currency)}
+            {t('settings.licenseFee')}: {formatCurrency(liveFee, liveCurrency)}
           </Text>
           {license.linkedAccountPhone ? (
             <Text style={styles.metaText}>
@@ -199,58 +218,74 @@ export default function SettingsScreen() {
         title={t('settings.activateLicense')}
         onClose={() => {
           setActivationError(undefined);
+          setShowCodeInput(false);
           setLicenseModal(false);
         }}>
-        <AppInput
-          label={t('settings.licenseInfo')}
-          value={activationInput}
-          onChangeText={(val) => {
-            setActivationError(undefined);
-            setActivationInput(val);
-          }}
-          placeholder="DSB-XXXX-XXXX"
-          error={activationError}
-        />
-        <AppButton
-          title={t('common.confirm')}
-          loading={redeeming}
-          onPress={async () => {
-            const cleaned = activationInput.trim().toUpperCase();
-            if (cleaned.length < 6) {
-              setActivationError(t('upgrade.invalidCode'));
-              return;
-            }
-            const session = await cloudAuthService.getSession();
-            if (!session) {
-              setActivationError(
-                'Connect your cloud account in Pay & Verify or Cloud Sync before redeeming a code.'
-              );
-              return;
-            }
-            setRedeeming(true);
-            const res = await redeemActivationCodeRemote(session, {
-              activationCode: cleaned,
-              deviceId: license.deviceId,
-              linkedAccountPhone: license.linkedAccountPhone ?? shop.phone,
-            });
-            setRedeeming(false);
-            if (!res.ok) {
-              setActivationError(res.error.message);
-              return;
-            }
-            activateLicense(cleaned, license.linkedAccountPhone ?? shop.phone);
-            setActivationError(undefined);
-            setLicenseModal(false);
-          }}
-        />
         <AppButton
           title="Pay & Verify (Telebirr / CBE / E-Birr)"
-          variant="secondary"
           onPress={() => {
             setLicenseModal(false);
             router.push('/(tabs)/pay' as never);
           }}
         />
+        <Pressable
+          onPress={() => setShowCodeInput((v) => !v)}
+          style={styles.codeToggle}
+          testID="btn-toggle-settings-code">
+          <Text style={styles.codeToggleText}>Have an activation code? (Optional)</Text>
+          <Ionicons
+            name={showCodeInput ? 'chevron-up' : 'chevron-down'}
+            size={16}
+            color={Colors.textSecondary}
+          />
+        </Pressable>
+        {showCodeInput ? (
+          <>
+            <AppInput
+              label={t('settings.licenseInfo')}
+              value={activationInput}
+              onChangeText={(val) => {
+                setActivationError(undefined);
+                setActivationInput(val);
+              }}
+              placeholder="DSB-XXXX-XXXX"
+              error={activationError}
+            />
+            <AppButton
+              title={t('common.confirm')}
+              variant="secondary"
+              loading={redeeming}
+              onPress={async () => {
+                const cleaned = activationInput.trim().toUpperCase();
+                if (cleaned.length < 6) {
+                  setActivationError(t('upgrade.invalidCode'));
+                  return;
+                }
+                const session = await cloudAuthService.getSession();
+                if (!session) {
+                  setActivationError(
+                    'Connect your cloud account in Pay & Verify or Cloud Sync before redeeming a code.'
+                  );
+                  return;
+                }
+                setRedeeming(true);
+                const res = await redeemActivationCodeRemote(session, {
+                  activationCode: cleaned,
+                  deviceId: license.deviceId,
+                  linkedAccountPhone: license.linkedAccountPhone ?? shop.phone,
+                });
+                setRedeeming(false);
+                if (!res.ok) {
+                  setActivationError(res.error.message);
+                  return;
+                }
+                activateLicense(cleaned, license.linkedAccountPhone ?? shop.phone);
+                setActivationError(undefined);
+                setLicenseModal(false);
+              }}
+            />
+          </>
+        ) : null}
       </ModalSheet>
     </View>
   );
@@ -298,4 +333,15 @@ const styles = StyleSheet.create({
   licenseTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardHeading: { ...Typography.h3 },
   metaText: { ...Typography.caption },
+  codeToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.xs,
+  },
+  codeToggleText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
 });

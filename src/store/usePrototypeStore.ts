@@ -128,6 +128,7 @@ interface PrototypeState {
     paidAmount: number;
     paymentMethod: PaymentMethod;
   }) => Sale;
+  recordCustomerDebt: (input: { customerId: string; amount: number }) => Sale;
   recordPurchase: (input: {
     supplierId: string;
     items: Array<{ product: Product; quantity: number; unitCost: number }>;
@@ -507,6 +508,41 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           : p;
       }),
       stockMovements: [...movements, ...state.stockMovements],
+      pendingSyncCount: state.pendingSyncCount + 1,
+      freeUsesUsed: nextFreeUses,
+    });
+
+    return sale;
+  },
+
+  recordCustomerDebt: ({ customerId, amount }) => {
+    const state = get();
+    const now = new Date().toISOString();
+    const safeAmount = Math.max(0, roundMoney(amount));
+    const sale: Sale = {
+      id: makeId('sale'),
+      shopId: state.shop.id,
+      customerId,
+      invoiceNumber: `DEBT-${1001 + state.sales.length}`,
+      items: [],
+      subtotal: safeAmount,
+      discount: 0,
+      totalAmount: safeAmount,
+      paidAmount: 0,
+      paymentMethod: 'credit',
+      createdAt: now,
+    };
+
+    const nextFreeUses =
+      state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
+    if (state.license.status !== 'active') {
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+    }
+
+    void businessPersistence.recordSale(sale, []).catch(() => undefined);
+
+    set({
+      sales: [sale, ...state.sales],
       pendingSyncCount: state.pendingSyncCount + 1,
       freeUsesUsed: nextFreeUses,
     });

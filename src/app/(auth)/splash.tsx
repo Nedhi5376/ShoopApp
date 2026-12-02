@@ -21,7 +21,10 @@ export default function SplashScreenView() {
         if (cancelled) return;
         if (snapshot.isAuthenticated) {
           router.replace('/(tabs)');
-        } else if (snapshot.hasCompletedOnboarding) {
+        } else if (
+          snapshot.hasCompletedOnboarding &&
+          (snapshot.hasPinConfigured || snapshot.hasCompletedShopSetup)
+        ) {
           router.replace('/(auth)/login');
         } else {
           router.replace('/(auth)/onboarding');

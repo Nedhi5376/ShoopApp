@@ -1,11 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { GoogleDriveCard } from '@/components/backup/GoogleDriveCard';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
@@ -18,22 +15,34 @@ import {
   saveAndShareBackupFile,
 } from '@/services/backupFileService';
 import { validateBackupJson, type ValidatedBackupSummary } from '@/services/backupService';
+import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
+import {
+  downloadLatestCloudBackup,
+  uploadCloudBackup,
+} from '@/services/cloudBackupService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatDateTime } from '@/utils/format';
 
 export default function BackupScreen() {
   const { t } = useTranslation();
-  const router = useRouter();
 
   const shop = usePrototypeStore((s) => s.shop);
+  const license = usePrototypeStore((s) => s.license);
   const lastBackupAt = usePrototypeStore((s) => s.lastBackupAt);
+  const linkAccountPhone = usePrototypeStore((s) => s.linkAccountPhone);
   const exportBackupJson = usePrototypeStore((s) => s.exportBackupJson);
   const importBackupJsonAsync = usePrototypeStore((s) => s.importBackupJsonAsync);
 
-  const [exportedText, setExportedText] = useState('');
+  const [session, setSession] = useState<CloudSession | null>(null);
+  const [phone, setPhone] = useState(license.linkedAccountPhone ?? shop.phone ?? '');
+  const [password, setPassword] = useState('');
+  const [busyAuth, setBusyAuth] = useState(false);
+  const [busyCloudBackup, setBusyCloudBackup] = useState(false);
+  const [busyCloudRestore, setBusyCloudRestore] = useState(false);
+
+  const [showOfflineOptions, setShowOfflineOptions] = useState(false);
   const [importInput, setImportInput] = useState('');
   const [pickedFileName, setPickedFileName] = useState<string | null>(null);
-  const [showAdvancedPaste, setShowAdvancedPaste] = useState(false);
   const [busyExport, setBusyExport] = useState(false);
   const [busyImport, setBusyImport] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(
@@ -41,12 +50,103 @@ export default function BackupScreen() {
   );
   const [pendingSummary, setPendingSummary] = useState<ValidatedBackupSummary | null>(null);
 
+  useEffect(() => {
+    void cloudAuthService.getSession().then(setSession);
+  }, []);
+
+  const handleConnect = async (mode: 'login' | 'register') => {
+    if (!phone.trim() || password.length < 6) {
+      setStatusMsg({
+        tone: 'error',
+        text: 'Enter your phone number and a password (at least 6 characters).',
+      });
+      return;
+    }
+
+    setBusyAuth(true);
+    setStatusMsg(null);
+    const res = await cloudAuthService.connectAccount({
+      mode,
+      phone: phone.trim(),
+      password,
+      shop,
+      deviceId: license.deviceId,
+    });
+    setBusyAuth(false);
+
+    if (!res.ok) {
+      setStatusMsg({ tone: 'error', text: res.error.message });
+      return;
+    }
+
+    linkAccountPhone(phone.trim());
+    setSession(res.data);
+    setPassword('');
+    setStatusMsg({
+      tone: 'success',
+      text: `Cloud account connected (${res.data.phone ?? phone.trim()}).`,
+    });
+  };
+
+  const handleLogout = async () => {
+    await cloudAuthService.clearSession();
+    setSession(null);
+    setStatusMsg(null);
+  };
+
+  const handleCloudBackup = async () => {
+    if (!session) return;
+    setBusyCloudBackup(true);
+    setStatusMsg(null);
+    const snap = exportBackupJson();
+    const res = await uploadCloudBackup(session, snap.json, license.deviceId);
+    setBusyCloudBackup(false);
+
+    if (!res.ok) {
+      if (res.error.code === 'UNAUTHORIZED') {
+        setSession(null);
+      }
+      setStatusMsg({ tone: 'error', text: res.error.message });
+      return;
+    }
+
+    setStatusMsg({
+      tone: 'success',
+      text: `Cloud backup saved (${snap.recordCount} records).`,
+    });
+  };
+
+  const handleCloudRestore = async () => {
+    if (!session) return;
+    setBusyCloudRestore(true);
+    setStatusMsg(null);
+    const res = await downloadLatestCloudBackup(session);
+    setBusyCloudRestore(false);
+
+    if (!res.ok) {
+      if (res.error.code === 'UNAUTHORIZED') {
+        setSession(null);
+      }
+      setStatusMsg({ tone: 'error', text: res.error.message });
+      return;
+    }
+
+    const validation = validateBackupJson(res.data.json);
+    if (!validation.ok) {
+      setStatusMsg({ tone: 'error', text: t('backup.validationError') });
+      return;
+    }
+
+    setPickedFileName('Cloud Backup');
+    setImportInput(res.data.json);
+    setPendingSummary(validation.data);
+  };
+
   const handleSaveAndShareFile = async () => {
     setBusyExport(true);
     setStatusMsg(null);
     try {
       const res = exportBackupJson();
-      setExportedText(res.json);
       await saveAndShareBackupFile(res.json, shop.name);
       setStatusMsg({
         tone: 'success',
@@ -55,27 +155,10 @@ export default function BackupScreen() {
     } catch {
       setStatusMsg({
         tone: 'error',
-        text: 'Could not save backup file. Try Copy Backup Text below.',
+        text: 'Could not save backup file. Please try again.',
       });
     } finally {
       setBusyExport(false);
-    }
-  };
-
-  const handleCopyBackupText = async () => {
-    const res = exportedText ? { json: exportedText, recordCount: 0 } : exportBackupJson();
-    if (!exportedText) setExportedText(res.json);
-    try {
-      await Clipboard.setStringAsync(res.json);
-      setStatusMsg({
-        tone: 'success',
-        text: 'Backup text copied to clipboard!',
-      });
-    } catch {
-      setStatusMsg({
-        tone: 'error',
-        text: 'Could not copy backup text on this device.',
-      });
     }
   };
 
@@ -95,16 +178,6 @@ export default function BackupScreen() {
     } catch {
       setStatusMsg({ tone: 'error', text: t('backup.validationError') });
     }
-  };
-
-  const handleValidatePasted = () => {
-    const validation = validateBackupJson(importInput);
-    if (!validation.ok) {
-      setStatusMsg({ tone: 'error', text: t('backup.validationError') });
-      return;
-    }
-    setPickedFileName(null);
-    setPendingSummary(validation.data);
   };
 
   const handleConfirmRestore = async () => {
@@ -128,7 +201,10 @@ export default function BackupScreen() {
         <AppCard style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.label}>{t('backup.statusLabel')}</Text>
-            <Badge label={t('backup.statusHealthy')} tone="success" />
+            <Badge
+              label={session ? 'Cloud Ready' : t('backup.statusHealthy')}
+              tone={session ? 'success' : 'neutral'}
+            />
           </View>
           <View style={styles.row}>
             <Text style={styles.label}>{t('backup.lastBackup')}</Text>
@@ -156,115 +232,118 @@ export default function BackupScreen() {
           </AppCard>
         ) : null}
 
-        {/* Google Drive (Own Email Storage) */}
-        <GoogleDriveCard
-          onBackupJsonRequest={exportBackupJson}
-          onRestoreContentReady={(content, sourceLabel) => {
-            const validation = validateBackupJson(content);
-            if (!validation.ok) {
-              setStatusMsg({ tone: 'error', text: t('backup.validationError') });
-              return;
-            }
-            setPickedFileName(sourceLabel);
-            setImportInput(content);
-            setPendingSummary(validation.data);
-          }}
-          onFeedback={setStatusMsg}
-        />
-
-        {/* Card 1: Save & Share Backup File */}
+        {/* Main Card: Simple Cloud Backup & Restore */}
         <AppCard style={styles.sectionCard}>
           <View style={styles.sectionHeader}>
             <View style={[styles.iconCircle, { backgroundColor: Colors.primarySoft }]}>
-              <Ionicons name="cloud-download-outline" size={20} color={Colors.primaryDark} />
+              <Ionicons name="cloud-outline" size={22} color={Colors.primaryDark} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>1. Save a Backup</Text>
+              <Text style={styles.sectionTitle}>Cloud Backup & Restore</Text>
               <Text style={styles.sectionDesc}>
-                Save your shop file (.json) and send it to Telegram, WhatsApp, or Google Drive.
+                Save your shop data safely online and restore it on any phone with your phone number.
               </Text>
             </View>
           </View>
-          <AppButton
-            title={t('backup.exportBtn')}
-            loading={busyExport}
-            onPress={() => void handleSaveAndShareFile()}
-            testID="btn-save-backup-file"
-          />
-          <AppButton
-            title={t('backup.shareBtn')}
-            variant="outline"
-            compact
-            onPress={() => void handleCopyBackupText()}
-          />
+
+          {session ? (
+            <View style={{ gap: Spacing.sm }}>
+              <View style={styles.accountBox}>
+                <Text style={styles.label}>Connected Account</Text>
+                <Text style={styles.accountPhone}>
+                  {session.phone || license.linkedAccountPhone || 'Shop Account'}
+                </Text>
+              </View>
+
+              <AppButton
+                title="Back Up to Cloud Now"
+                loading={busyCloudBackup}
+                onPress={() => void handleCloudBackup()}
+                testID="btn-cloud-backup"
+              />
+              <AppButton
+                title="Restore from Cloud"
+                variant="secondary"
+                loading={busyCloudRestore}
+                onPress={() => void handleCloudRestore()}
+                testID="btn-cloud-restore"
+              />
+              <AppButton
+                title="Switch Account / Log Out"
+                variant="ghost"
+                compact
+                onPress={() => void handleLogout()}
+              />
+            </View>
+          ) : (
+            <View style={{ gap: Spacing.sm }}>
+              <AppInput
+                label="Phone Number"
+                value={phone}
+                onChangeText={setPhone}
+                placeholder="09..."
+                keyboardType="phone-pad"
+                testID="input-cloud-phone"
+              />
+              <AppInput
+                label="Password"
+                value={password}
+                onChangeText={setPassword}
+                placeholder="At least 6 characters"
+                secureTextEntry
+                testID="input-cloud-password"
+              />
+              <AppButton
+                title="Log In to Restore / Back Up"
+                loading={busyAuth}
+                onPress={() => void handleConnect('login')}
+                testID="btn-cloud-login"
+              />
+              <AppButton
+                title="Create New Cloud Account"
+                variant="outline"
+                loading={busyAuth}
+                onPress={() => void handleConnect('register')}
+                testID="btn-cloud-register"
+              />
+            </View>
+          )}
         </AppCard>
 
-        {/* Card 2: Restore from Backup */}
+        {/* Collapsible Offline File Backup (Plan B when there is no internet) */}
         <AppCard style={styles.sectionCard}>
-          <View style={styles.sectionHeader}>
-            <View style={[styles.iconCircle, { backgroundColor: Colors.infoSoft }]}>
-              <Ionicons name="refresh-circle-outline" size={22} color={Colors.info} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>2. {t('backup.importBtn')}</Text>
-              <Text style={styles.sectionDesc}>
-                Choose your saved .json backup file to restore your shop on this or a new phone.
-              </Text>
-            </View>
-          </View>
-
-          <AppButton
-            title={t('backup.pickFileBtn')}
-            variant="secondary"
-            onPress={() => void handlePickBackupFile()}
-            testID="btn-pick-backup-file"
-          />
-
           <Pressable
-            onPress={() => setShowAdvancedPaste((v) => !v)}
-            style={styles.advancedToggle}>
-            <Text style={styles.advancedToggleText}>
-              {showAdvancedPaste ? 'Hide Advanced JSON Paste' : 'Advanced: Paste Backup JSON'}
-            </Text>
+            onPress={() => setShowOfflineOptions((v) => !v)}
+            style={styles.offlineToggle}
+            testID="btn-toggle-offline-backup">
+            <View style={styles.offlineToggleLeft}>
+              <Ionicons name="folder-outline" size={18} color={Colors.textSecondary} />
+              <Text style={styles.offlineToggleText}>Offline File Backup (No Internet)</Text>
+            </View>
             <Ionicons
-              name={showAdvancedPaste ? 'chevron-up' : 'chevron-down'}
-              size={16}
+              name={showOfflineOptions ? 'chevron-up' : 'chevron-down'}
+              size={18}
               color={Colors.textSecondary}
             />
           </Pressable>
 
-          {showAdvancedPaste ? (
-            <View style={{ gap: Spacing.sm }}>
-              <AppInput
-                label={t('backup.importBtn')}
-                value={importInput}
-                onChangeText={setImportInput}
-                placeholder="{ ... }"
-                multiline
+          {showOfflineOptions ? (
+            <View style={{ gap: Spacing.sm, marginTop: Spacing.xs }}>
+              <AppButton
+                title={t('backup.exportBtn')}
+                variant="outline"
+                loading={busyExport}
+                onPress={() => void handleSaveAndShareFile()}
+                testID="btn-save-backup-file"
               />
               <AppButton
-                title={t('backup.importBtn')}
-                variant="outline"
-                onPress={handleValidatePasted}
+                title={t('backup.pickFileBtn')}
+                variant="secondary"
+                onPress={() => void handlePickBackupFile()}
+                testID="btn-pick-backup-file"
               />
             </View>
           ) : null}
-        </AppCard>
-
-        {/* Card 3: Cloud Sync Shortcut */}
-        <AppCard onPress={() => router.push('/sync' as never)} style={styles.syncCard}>
-          <View style={styles.sectionHeader}>
-            <View style={[styles.iconCircle, { backgroundColor: Colors.surfaceMuted }]}>
-              <Ionicons name="sync-outline" size={20} color={Colors.textSecondary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>{t('sync.title')}</Text>
-              <Text style={styles.sectionDesc}>
-                Want automatic cloud backup across devices? Open Cloud Sync.
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
-          </View>
         </AppCard>
       </ScrollView>
 
@@ -275,7 +354,7 @@ export default function BackupScreen() {
         {pendingSummary ? (
           <>
             {pickedFileName ? (
-              <Text style={styles.fileLabel}>File: {pickedFileName}</Text>
+              <Text style={styles.fileLabel}>Source: {pickedFileName}</Text>
             ) : null}
             <Text style={styles.modalDesc}>
               {t('backup.restoreConfirmDesc', {
@@ -315,7 +394,6 @@ const styles = StyleSheet.create({
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   bannerText: { flex: 1, fontSize: 13, fontWeight: '600' },
   sectionCard: { gap: Spacing.md },
-  syncCard: { gap: Spacing.sm },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   iconCircle: {
     width: 40,
@@ -326,14 +404,27 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { ...Typography.h3, fontSize: 16 },
   sectionDesc: { ...Typography.caption, color: Colors.textSecondary },
-  advancedToggle: {
+  accountBox: {
+    backgroundColor: Colors.surfaceMuted,
+    padding: Spacing.sm,
+    borderRadius: Radius.md,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  accountPhone: { fontSize: 14, fontWeight: '700', color: Colors.text },
+  offlineToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: Spacing.xs,
   },
-  advancedToggleText: {
-    fontSize: 13,
+  offlineToggleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  offlineToggleText: {
+    fontSize: 14,
     fontWeight: '600',
     color: Colors.textSecondary,
   },

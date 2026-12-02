@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -13,7 +13,7 @@ import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService } from '@/services/cloudAuthService';
 import { getRemainingFreeUses } from '@/services/licensePolicy';
-import { redeemActivationCodeRemote } from '@/services/manualPaymentService';
+import { fetchPaymentAccounts, redeemActivationCodeRemote } from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency } from '@/utils/format';
 
@@ -36,13 +36,33 @@ export default function UpgradeScreen() {
   const [codeError, setCodeError] = useState<string | undefined>();
   const [activatedMsg, setActivatedMsg] = useState<string | undefined>();
   const [redeeming, setRedeeming] = useState(false);
+  const [showCodeBox, setShowCodeBox] = useState(false);
 
   const freeUseLimit = APP_CONFIG.license.freeUseLimit;
   const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
   const usedDisplay = Math.min(freeUseLimit, Math.max(0, freeUsesUsed));
   const progressPct = Math.min(100, Math.round((usedDisplay / freeUseLimit) * 100));
 
-  const priceLabel = formatCurrency(license.feeAmount, license.currency);
+  const [liveFee, setLiveFee] = useState(license.feeAmount);
+  const [liveCurrency, setLiveCurrency] = useState(license.currency);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPaymentAccounts().then((res) => {
+      if (!active) return;
+      if (Number.isFinite(res.subscriptionFee) && res.subscriptionFee > 0) {
+        setLiveFee(res.subscriptionFee);
+      }
+      if (res.currency) {
+        setLiveCurrency(res.currency);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const priceLabel = formatCurrency(liveFee, liveCurrency);
 
   const isLimitReached = license.status !== 'active' && remainingFreeUses <= 0;
 
@@ -228,24 +248,46 @@ export default function UpgradeScreen() {
           <Text style={styles.metaText}>
             {t('settings.support')}: {APP_CONFIG.license.supportPhone}
           </Text>
-          <AppInput
-            label={t('settings.activateLicense')}
-            value={codeInput}
-            onChangeText={(val) => {
-              setCodeError(undefined);
-              setCodeInput(val);
-            }}
-            placeholder={t('upgrade.codePlaceholder')}
-            error={codeError}
-          />
-          {activatedMsg ? <Text style={styles.successText}>{activatedMsg}</Text> : null}
-          <View style={styles.btnStack}>
+          {license.status !== 'active' ? (
             <AppButton
-              title={t('upgrade.activateBtn')}
-              loading={redeeming}
-              onPress={() => void handleActivate(codeInput)}
+              title="Pay & Verify (Telebirr / CBE / E-Birr)"
+              onPress={() => router.push('/(tabs)/pay' as never)}
             />
-          </View>
+          ) : null}
+
+          <Pressable
+            onPress={() => setShowCodeBox((v) => !v)}
+            style={styles.codeToggle}
+            testID="btn-toggle-upgrade-code">
+            <Text style={styles.codeToggleText}>Have an activation code? (Optional)</Text>
+            <Ionicons
+              name={showCodeBox ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={Colors.textSecondary}
+            />
+          </Pressable>
+
+          {showCodeBox ? (
+            <View style={styles.btnStack}>
+              <AppInput
+                label={t('settings.activateLicense')}
+                value={codeInput}
+                onChangeText={(val) => {
+                  setCodeError(undefined);
+                  setCodeInput(val);
+                }}
+                placeholder={t('upgrade.codePlaceholder')}
+                error={codeError}
+              />
+              {activatedMsg ? <Text style={styles.successText}>{activatedMsg}</Text> : null}
+              <AppButton
+                title={t('upgrade.activateBtn')}
+                variant="secondary"
+                loading={redeeming}
+                onPress={() => void handleActivate(codeInput)}
+              />
+            </View>
+          ) : null}
         </AppCard>
       </ScrollView>
     </View>
@@ -297,5 +339,16 @@ const styles = StyleSheet.create({
   usageBarFill: {
     height: '100%',
     borderRadius: Radius.full,
+  },
+  codeToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.xs,
+  },
+  codeToggleText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
 });

@@ -11,7 +11,7 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { APP_CONFIG } from '@/constants/config';
+import { APP_CONFIG, getUnitsForBusinessType } from '@/constants/config';
 import { Colors, Spacing, Typography } from '@/constants/theme';
 import { canCreateProduct } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
@@ -37,12 +37,18 @@ export default function ProductFormScreen() {
 
   const products = usePrototypeStore((s) => s.products);
   const categories = usePrototypeStore((s) => s.categories);
+  const businessType = usePrototypeStore((s) => s.shop.businessType);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const upsertProduct = usePrototypeStore((s) => s.upsertProduct);
   const [limitError, setLimitError] = useState<string | undefined>();
 
   const existing = id ? products.find((p) => p.id === id) : undefined;
+  const baseUnits = getUnitsForBusinessType(businessType);
+  const availableUnits =
+    existing && !baseUnits.includes(existing.unit)
+      ? [existing.unit, ...baseUnits]
+      : baseUnits;
 
   const {
     control,
@@ -55,7 +61,7 @@ export default function ProductFormScreen() {
       categoryId: existing?.categoryId ?? categories[0]?.id ?? 'cat-1',
       buyingPrice: existing?.buyingPrice ?? 0,
       sellingPrice: existing?.sellingPrice ?? 0,
-      unit: existing?.unit ?? 'pcs',
+      unit: existing?.unit ?? availableUnits[0] ?? 'pcs',
       currentStock: existing?.currentStock ?? 0,
       minimumStock: existing?.minimumStock ?? 5,
       barcode: existing?.barcode ?? '',
@@ -168,7 +174,7 @@ export default function ProductFormScreen() {
                 wrap
                 selected={value}
                 onSelect={onChange}
-                options={APP_CONFIG.productUnits.map((u) => ({
+                options={availableUnits.map((u) => ({
                   value: u,
                   label: t(`units.${u}`),
                 }))}

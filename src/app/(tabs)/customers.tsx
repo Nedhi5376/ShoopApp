@@ -30,6 +30,7 @@ const customerSchema = z.object({
   phone: z.string().optional(),
   address: z.string().optional(),
   notes: z.string().optional(),
+  openingDebt: z.string().optional(),
 });
 
 type CustomerForm = z.infer<typeof customerSchema>;
@@ -45,8 +46,10 @@ export default function CustomersScreen() {
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const addCustomer = usePrototypeStore((s) => s.addCustomer);
+  const recordCustomerDebt = usePrototypeStore((s) => s.recordCustomerDebt);
 
   const [query, setQuery] = useState('');
+  const [filterMode, setFilterMode] = useState<'all' | 'debtors'>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [limitError, setLimitError] = useState<string | undefined>();
 
@@ -57,7 +60,7 @@ export default function CustomersScreen() {
     formState: { errors },
   } = useForm<CustomerForm>({
     resolver: zodResolver(customerSchema),
-    defaultValues: { name: '', phone: '', address: '', notes: '' },
+    defaultValues: { name: '', phone: '', address: '', notes: '', openingDebt: '' },
   });
 
   const totalReceivables = useMemo(
@@ -67,13 +70,18 @@ export default function CustomersScreen() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return customers.filter(
-      (c) =>
+    return customers.filter((c) => {
+      const matchesQuery =
         q.length === 0 ||
         c.name.toLowerCase().includes(q) ||
-        (c.phone && c.phone.toLowerCase().includes(q))
-    );
-  }, [customers, query]);
+        (c.phone && c.phone.toLowerCase().includes(q));
+      if (!matchesQuery) return false;
+      if (filterMode === 'debtors') {
+        return calculateCustomerDebt(c.id, sales, payments) > 0;
+      }
+      return true;
+    });
+  }, [customers, query, filterMode, sales, payments]);
 
   const onSave = (values: CustomerForm) => {
     const allowed = canCreateCustomer(license, customers.length, freeUsesUsed);
@@ -82,7 +90,12 @@ export default function CustomersScreen() {
       return;
     }
     setLimitError(undefined);
-    addCustomer(values);
+    const { openingDebt, ...customerData } = values;
+    const created = addCustomer(customerData);
+    const debtAmount = Number(openingDebt);
+    if (Number.isFinite(debtAmount) && debtAmount > 0) {
+      recordCustomerDebt({ customerId: created.id, amount: debtAmount });
+    }
     reset();
     setModalOpen(false);
   };
@@ -90,7 +103,7 @@ export default function CustomersScreen() {
   return (
     <View style={styles.container}>
       <ScreenHeader
-        title={t('customers.title')}
+        title={t('customers.creditTabTitle')}
         showBack
         rightSlot={
           <Pressable onPress={() => setModalOpen(true)} style={styles.addBtn}>
@@ -101,9 +114,33 @@ export default function CustomersScreen() {
 
       <View style={styles.topSection}>
         <AppCard style={styles.summaryBanner}>
-          <Text style={styles.bannerLabel}>{t('debts.totalReceivables')}</Text>
-          <Text style={styles.bannerVal}>{formatCurrency(totalReceivables, currency)}</Text>
+          <View>
+            <Text style={styles.bannerLabel}>{t('debts.totalReceivables')}</Text>
+            <Text style={styles.bannerVal}>{formatCurrency(totalReceivables, currency)}</Text>
+          </View>
+          <Pressable
+            onPress={() => router.push('/debts' as never)}
+            style={styles.supplierDebtPill}>
+            <Text style={styles.supplierDebtPillText}>{t('customers.supplierDebtsLink')}</Text>
+            <Ionicons name="chevron-forward" size={14} color={Colors.primaryDark} />
+          </Pressable>
         </AppCard>
+        <View style={styles.segRow}>
+          <Pressable
+            onPress={() => setFilterMode('all')}
+            style={[styles.segBtn, filterMode === 'all' && styles.segActive]}>
+            <Text style={[styles.segTxt, filterMode === 'all' && styles.segTxtActive]}>
+              {t('customers.filterAll')}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setFilterMode('debtors')}
+            style={[styles.segBtn, filterMode === 'debtors' && styles.segActive]}>
+            <Text style={[styles.segTxt, filterMode === 'debtors' && styles.segTxtActive]}>
+              {t('customers.filterDebtors')}
+            </Text>
+          </Pressable>
+        </View>
         <SearchBar
           value={query}
           onChangeText={setQuery}
@@ -199,6 +236,19 @@ export default function CustomersScreen() {
         />
         <Controller
           control={control}
+          name="openingDebt"
+          render={({ field: { value, onChange } }) => (
+            <AppInput
+              label={t('customers.openingDebt')}
+              value={value ?? ''}
+              onChangeText={onChange}
+              keyboardType="numeric"
+              placeholder="0"
+            />
+          )}
+        />
+        <Controller
+          control={control}
           name="notes"
           render={({ field: { value, onChange } }) => (
             <AppInput
@@ -247,6 +297,45 @@ const styles = StyleSheet.create({
   bannerVal: {
     ...Typography.h2,
     color: Colors.primaryDark,
+  },
+  supplierDebtPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: Colors.surface,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+  },
+  supplierDebtPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  segRow: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceMuted,
+    padding: 4,
+    borderRadius: Radius.md,
+  },
+  segBtn: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    alignItems: 'center',
+    borderRadius: Radius.sm,
+  },
+  segActive: {
+    backgroundColor: Colors.primary,
+  },
+  segTxt: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  segTxtActive: {
+    color: Colors.textOnPrimary,
   },
   listContent: {
     padding: Spacing.lg,

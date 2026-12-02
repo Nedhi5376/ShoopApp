@@ -74,7 +74,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.customers'),
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people-outline" size={size} color={color as string} />
+            <Ionicons name="wallet-outline" size={size} color={color as string} />
           ),
         }}
       />

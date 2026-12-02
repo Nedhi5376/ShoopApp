@@ -134,19 +134,16 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
     expect(screen.getByText('Low Stock Alerts')).toBeTruthy();
   });
 
-  it('toggles Loading, Empty, and Error states on Products screen', async () => {
+  it('renders Products screen and shows empty state when search has no match', async () => {
     await renderWithI18n(<ProductsTabScreen />);
     expect(screen.getByText('arrow-back')).toBeTruthy();
     expect(screen.getByText('White Sugar (1kg)')).toBeTruthy();
 
-    await fireEvent.press(screen.getByText('Loading'));
-    expect(screen.getByText('Loading your shop ledger...')).toBeTruthy();
-
-    await fireEvent.press(screen.getByText('Empty'));
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('Search product name or barcode...'),
+      'nonexistent-item-xyz'
+    );
     expect(screen.getByText('No products found')).toBeTruthy();
-
-    await fireEvent.press(screen.getByText('Error'));
-    expect(screen.getByText('Something went wrong')).toBeTruthy();
   });
 
   it('adds product to cart and validates credit sale customer requirement on Sales screen', async () => {
@@ -195,6 +192,7 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
     expect(screen.getByText('Lifetime Offline Premium')).toBeTruthy();
     expect(screen.getAllByText('Pay & Verify (Telebirr / CBE / E-Birr)').length).toBeGreaterThan(0);
 
+    await fireEvent.press(screen.getByTestId('btn-toggle-upgrade-code'));
     await fireEvent.changeText(
       screen.getByPlaceholderText('Enter code (e.g. DSB-XXXX-XXXX)'),
       'DSB-A1B2-C3D4'
@@ -272,6 +270,7 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
     });
 
     await renderWithI18n(<BackupScreen />);
+    await fireEvent.press(screen.getByTestId('btn-toggle-offline-backup'));
     await fireEvent.press(screen.getByTestId('btn-save-backup-file'));
     expect(
       await screen.findByText(/Backup ready \(\d+ records\)\./)

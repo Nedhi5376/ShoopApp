@@ -8,13 +8,7 @@ import { ProductCard } from '@/components/cards/ProductCard';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  StatePreviewBar,
-  type ViewStateMode,
-} from '@/components/ui/StateViews';
+import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
@@ -28,7 +22,6 @@ export default function ProductsTabScreen() {
 
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<ViewStateMode>('normal');
 
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c.name])),
@@ -78,23 +71,15 @@ export default function ProductsTabScreen() {
             ...categories.map((c) => ({ value: c.id, label: c.name })),
           ]}
         />
-        <StatePreviewBar mode={viewMode} onChange={setViewMode} />
       </View>
 
-      {viewMode === 'loading' ? (
-        <LoadingState />
-      ) : viewMode === 'error' ? (
-        <ErrorState onRetry={() => setViewMode('normal')} />
-      ) : viewMode === 'empty' || filtered.length === 0 ? (
+      {filtered.length === 0 ? (
         <EmptyState
           icon="cube-outline"
           title={t('products.emptyTitle')}
           description={t('products.emptyDesc')}
           actionLabel={t('products.addProduct')}
-          onAction={() => {
-            setViewMode('normal');
-            router.push('/products/form');
-          }}
+          onAction={() => router.push('/products/form')}
         />
       ) : (
         <FlatList

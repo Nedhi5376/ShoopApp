@@ -43,6 +43,15 @@ export const APP_CONFIG = {
     'general_merchandise',
   ] as const,
   productUnits: ['pcs', 'kg', 'g', 'liter', 'pack', 'box', 'bag', 'meter', 'dozen'] as const,
+  unitsByBusinessType: {
+    grocery: ['kg', 'g', 'liter', 'pcs', 'pack', 'box', 'bag', 'dozen'],
+    clothing: ['pcs', 'pack', 'dozen'],
+    electronics: ['pcs', 'box', 'pack'],
+    building_materials: ['pcs', 'bag', 'meter', 'kg', 'box', 'pack'],
+    cosmetics: ['pcs', 'pack', 'box', 'dozen', 'liter'],
+    stationery: ['pcs', 'pack', 'box', 'dozen'],
+    general_merchandise: ['pcs', 'kg', 'g', 'liter', 'pack', 'box', 'bag', 'meter', 'dozen'],
+  } as Record<string, readonly string[]>,
   defaultExpenseCategories: [
     'rent',
     'transportation',
@@ -53,3 +62,7 @@ export const APP_CONFIG = {
     'other',
   ] as const,
 } as const;
+
+export function getUnitsForBusinessType(businessType: string): readonly string[] {
+  return APP_CONFIG.unitsByBusinessType[businessType] ?? APP_CONFIG.productUnits;
+}

@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
+import { APP_CONFIG } from '@/constants/config';
 import { generateSalt, hashSecret, verifySecretHash } from '@/utils/crypto';
 import { AppError, type Result, err, ok } from '@/utils/errors';
 
@@ -204,6 +205,49 @@ export const authService = {
       return JSON.parse(raw) as AuthSessionState;
     } catch {
       return null;
+    }
+  },
+
+  async requestPinResetOtp(email: string): Promise<Result<{ expiresInMinutes: number }>> {
+    try {
+      const response = await fetch(`${APP_CONFIG.api.baseUrl}/auth/pin-otp/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        expiresInMinutes?: number;
+        message?: string;
+      };
+      if (!response.ok) {
+        return err('VALIDATION_ERROR', data.message ?? 'Failed to send OTP.');
+      }
+      return ok({ expiresInMinutes: data.expiresInMinutes ?? 10 });
+    } catch (error) {
+      return err('UNKNOWN_ERROR', 'Unable to reach server.', error);
+    }
+  },
+
+  async verifyPinResetOtp(email: string, otp: string): Promise<Result<boolean>> {
+    try {
+      const response = await fetch(`${APP_CONFIG.api.baseUrl}/auth/pin-otp/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: otp.trim(),
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        verified?: boolean;
+        message?: string;
+      };
+      if (!response.ok) {
+        return err('UNAUTHORIZED', data.message ?? 'Invalid or expired OTP.');
+      }
+      return ok(Boolean(data.verified));
+    } catch (error) {
+      return err('UNKNOWN_ERROR', 'Unable to reach server.', error);
     }
   },
 };

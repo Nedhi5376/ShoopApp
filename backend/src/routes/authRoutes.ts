@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { backendConfig } from '../config';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import type { BackendStore } from '../repositories/types';
+import { issuePinResetOtp, verifyPinResetOtp } from '../services/otpService';
 import {
   hashCode,
   hashPassword,
@@ -36,6 +37,15 @@ const loginSchema = z
 
 const refreshSchema = z.object({
   refreshToken: z.string().min(10),
+});
+
+const pinOtpRequestSchema = z.object({
+  email: z.string().trim().email(),
+});
+
+const pinOtpVerifySchema = z.object({
+  email: z.string().trim().email(),
+  otp: z.string().trim().regex(/^\d{6}$/),
 });
 
 export function createAuthRouter(store: BackendStore): Router {
@@ -191,6 +201,44 @@ export function createAuthRouter(store: BackendStore): Router {
       await store.revokeRefreshToken(hashCode(parsed.data.refreshToken));
     }
     res.json({ ok: true });
+  });
+
+  router.post('/pin-otp/request', async (req, res) => {
+    const parsed = pinOtpRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Valid email is required.' });
+      return;
+    }
+
+    const result = await issuePinResetOtp(parsed.data.email);
+    res.json({
+      sent: true,
+      delivery: result.delivery,
+      expiresInMinutes: result.expiresInMinutes,
+      ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+    });
+  });
+
+  router.post('/pin-otp/verify', (req, res) => {
+    const parsed = pinOtpVerifySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Valid email and 6-digit OTP are required.' });
+      return;
+    }
+
+    const result = verifyPinResetOtp(parsed.data.email, parsed.data.otp);
+    if (!result.ok) {
+      res.status(400).json({
+        error: result.code,
+        message:
+          result.code === 'OTP_EXPIRED'
+            ? 'OTP has expired. Please request a new code.'
+            : 'Invalid OTP code.',
+      });
+      return;
+    }
+
+    res.json({ verified: true });
   });
 
   return router;

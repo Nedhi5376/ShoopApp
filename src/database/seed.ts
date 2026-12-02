@@ -53,5 +53,5 @@ export async function ensureInitialFoundationData(db: SQLiteDatabaseLike): Promi
 
   await settingsRepo.setLanguage(INITIAL_SHOP.defaultLanguage);
   await settingsRepo.setBoolean('onboarding_completed', false);
-  await settingsRepo.setBoolean('shop_setup_completed', true);
+  await settingsRepo.setBoolean('shop_setup_completed', false);
 }

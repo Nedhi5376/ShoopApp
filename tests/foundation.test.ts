@@ -202,7 +202,8 @@ describe('Phase 2: Application Foundation (SQLite, Migrations, Repositories, Sec
     await setDatabaseForTests(createInMemorySqliteAdapter());
     const snapshot = await bootstrapApp();
 
-    expect(snapshot.hasPinConfigured).toBe(true);
+    expect(snapshot.hasPinConfigured).toBe(false);
+    expect(snapshot.hasCompletedShopSetup).toBe(false);
     expect(snapshot.shop.name).toBe('Baraka General Store');
     expect(snapshot.license.status).toBe('trial');
     expect(usePrototypeStore.getState().shop.id).toBe(snapshot.shop.id);

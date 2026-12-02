@@ -30,7 +30,10 @@ export default function PinAuthScreen() {
   const [error, setError] = useState<string | undefined>();
 
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const [recoveryKey, setRecoveryKey] = useState('');
+  const [recoveryStage, setRecoveryStage] = useState<'email' | 'otp'>('email');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryOtp, setRecoveryOtp] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | undefined>();
 
   const proceedAfterAuth = () => {
@@ -78,7 +81,7 @@ export default function PinAuthScreen() {
           if (!active) return;
           setPin('');
           setError(undefined);
-          router.replace('/(auth)/shop-setup');
+          proceedAfterAuth();
         } else {
           setError(t('auth.pinMismatch'));
           setPin('');
@@ -107,15 +110,49 @@ export default function PinAuthScreen() {
         ? t('auth.createPinSubtitle')
         : t('auth.confirmPinSubtitle');
 
-  const handleRecoveryVerify = async () => {
-    const res = await authService.verifyRecoveryKey(recoveryKey);
-    if (!res.ok || !res.data) {
-      setRecoveryError(t('auth.recoveryInvalid'));
+  const handleSendOtp = async () => {
+    const trimmed = recoveryEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setRecoveryError(t('auth.otpInvalidEmail'));
+      return;
+    }
+    setRecoveryBusy(true);
+    setRecoveryError(undefined);
+    const res = await authService.requestPinResetOtp(trimmed);
+    setRecoveryBusy(false);
+    if (!res.ok) {
+      setRecoveryError(
+        res.error.code === 'UNKNOWN_ERROR' ? t('auth.otpNetworkError') : res.error.message
+      );
+      return;
+    }
+    setRecoveryOtp('');
+    setRecoveryStage('otp');
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!/^\d{6}$/.test(recoveryOtp.trim())) {
+      setRecoveryError(t('auth.otpInvalidCode'));
+      return;
+    }
+    setRecoveryBusy(true);
+    setRecoveryError(undefined);
+    const res = await authService.verifyPinResetOtp(recoveryEmail, recoveryOtp);
+    setRecoveryBusy(false);
+    if (!res.ok) {
+      setRecoveryError(
+        res.error.code === 'UNKNOWN_ERROR' ? t('auth.otpNetworkError') : t('auth.otpInvalidCode')
+      );
+      return;
+    }
+    if (!res.data) {
+      setRecoveryError(t('auth.otpInvalidCode'));
       return;
     }
     setRecoveryError(undefined);
     setRecoveryOpen(false);
-    setRecoveryKey('');
+    setRecoveryStage('email');
+    setRecoveryOtp('');
     setPin('');
     setStep('create');
   };
@@ -142,55 +179,68 @@ export default function PinAuthScreen() {
 
         <View style={styles.actions}>
           {step === 'login' ? (
-            <>
-              <AppButton
-                title={t('auth.useDemoUser')}
-                variant="secondary"
-                onPress={async () => {
-                  await authService.setSessionUnlocked('user-owner-1', shopId);
-                  usePrototypeStore.setState({ isAuthenticated: true });
-                  proceedAfterAuth();
-                }}
-              />
-              <Pressable onPress={() => setRecoveryOpen(true)} style={styles.linkBtn}>
-                <Text style={styles.linkText}>{t('auth.forgotPin')}</Text>
-              </Pressable>
-            </>
+            <Pressable onPress={() => setRecoveryOpen(true)} style={styles.linkBtn}>
+              <Text style={styles.linkText}>{t('auth.forgotPin')}</Text>
+            </Pressable>
           ) : null}
-
-          <View style={styles.modeRow}>
-            <Pressable
-              onPress={() => {
-                setPin('');
-                setError(undefined);
-                setStep(step === 'login' ? 'create' : 'login');
-              }}>
-              <Text style={styles.modeToggle}>
-                {step === 'login' ? t('auth.createPinTitle') : t('auth.loginTitle')}
-              </Text>
-            </Pressable>
-            <Text style={styles.dotSep}>•</Text>
-            <Pressable onPress={() => router.push('/(auth)/shop-setup')}>
-              <Text style={styles.modeToggle}>{t('shopSetup.title')}</Text>
-            </Pressable>
-          </View>
         </View>
       </ScrollView>
 
       <ModalSheet
         visible={recoveryOpen}
         title={t('auth.recoveryTitle')}
-        onClose={() => setRecoveryOpen(false)}>
-        <Text style={styles.recoveryDesc}>{t('auth.recoveryDesc')}</Text>
-        <AppInput
-          label={t('auth.recoveryCodeLabel')}
-          value={recoveryKey}
-          onChangeText={setRecoveryKey}
-          placeholder={t('auth.recoveryCodePlaceholder')}
-          error={recoveryError}
-          required
-        />
-        <AppButton title={t('common.confirm')} onPress={handleRecoveryVerify} />
+        onClose={() => {
+          setRecoveryOpen(false);
+          setRecoveryStage('email');
+          setRecoveryError(undefined);
+        }}>
+        {recoveryStage === 'email' ? (
+          <>
+            <Text style={styles.recoveryDesc}>{t('auth.otpEmailDesc')}</Text>
+            <AppInput
+              label={t('auth.otpEmailLabel')}
+              value={recoveryEmail}
+              onChangeText={setRecoveryEmail}
+              placeholder={t('auth.otpEmailPlaceholder')}
+              keyboardType="email-address"
+              error={recoveryError}
+              required
+            />
+            <AppButton
+              title={recoveryBusy ? t('auth.sendingOtp') : t('auth.sendOtp')}
+              onPress={() => void handleSendOtp()}
+              disabled={recoveryBusy}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={styles.recoveryDesc}>
+              {t('auth.otpSentDesc', { email: recoveryEmail.trim() })}
+            </Text>
+            <AppInput
+              label={t('auth.otpCodeLabel')}
+              value={recoveryOtp}
+              onChangeText={(text) => setRecoveryOtp(text.slice(0, 6))}
+              placeholder={t('auth.otpCodePlaceholder')}
+              keyboardType="numeric"
+              error={recoveryError}
+              required
+            />
+            <AppButton
+              title={recoveryBusy ? t('auth.verifyingOtp') : t('auth.verifyOtp')}
+              onPress={() => void handleVerifyOtp()}
+              disabled={recoveryBusy}
+            />
+            <Pressable
+              onPress={() => {
+                setRecoveryStage('email');
+                setRecoveryError(undefined);
+              }}
+              style={styles.linkBtn}>
+              <Text style={styles.linkText}>{t('auth.changeEmail')}</Text>
+            </Pressable>
+          </>
+        )}
       </ModalSheet>
     </SafeAreaView>
   );

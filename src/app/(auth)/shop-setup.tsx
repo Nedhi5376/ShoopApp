@@ -33,9 +33,12 @@ export default function ShopSetupScreen() {
   const { fromSettings } = useLocalSearchParams<{ fromSettings?: string }>();
   const { t } = useTranslation();
   const shop = usePrototypeStore((s) => s.shop);
+  const hasCompletedShopSetup = usePrototypeStore((s) => s.hasCompletedShopSetup);
   const language = usePrototypeStore((s) => s.language);
   const setLanguage = usePrototypeStore((s) => s.setLanguage);
   const completeShopSetup = usePrototypeStore((s) => s.completeShopSetup);
+
+  const shouldPrefill = fromSettings === '1' || hasCompletedShopSetup;
 
   const {
     control,
@@ -44,10 +47,10 @@ export default function ShopSetupScreen() {
   } = useForm<ShopFormValues>({
     resolver: zodResolver(shopSchema),
     defaultValues: {
-      name: shop.name,
-      ownerName: shop.ownerName,
-      phone: shop.phone ?? '',
-      address: shop.address ?? '',
+      name: shouldPrefill ? shop.name : '',
+      ownerName: shouldPrefill ? shop.ownerName : '',
+      phone: shouldPrefill ? (shop.phone ?? '') : '',
+      address: shouldPrefill ? (shop.address ?? '') : '',
       businessType: shop.businessType,
       currency: shop.currency,
       defaultLanguage: language,

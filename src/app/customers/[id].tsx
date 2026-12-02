@@ -31,8 +31,12 @@ export default function CustomerDetailScreen() {
   const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const recordPayment = usePrototypeStore((s) => s.recordPayment);
+  const recordCustomerDebt = usePrototypeStore((s) => s.recordCustomerDebt);
 
   const [payOpen, setPayOpen] = useState(false);
+  const [debtOpen, setDebtOpen] = useState(false);
+  const [debtAmountText, setDebtAmountText] = useState('');
+  const [debtError, setDebtError] = useState<string | undefined>();
   const [amountText, setAmountText] = useState('');
   const [method, setMethod] = useState<DirectMethod>('cash');
   const [notes, setNotes] = useState('');
@@ -82,6 +86,21 @@ export default function CustomerDetailScreen() {
     setPayOpen(false);
   };
 
+  const handleRecordDebt = () => {
+    const amount = Number(debtAmountText);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setDebtError(t('validation.positive'));
+      return;
+    }
+    recordCustomerDebt({
+      customerId: customer.id,
+      amount,
+    });
+    setDebtAmountText('');
+    setDebtError(undefined);
+    setDebtOpen(false);
+  };
+
   return (
     <View style={styles.container}>
       <ScreenHeader title={customer.name} subtitle={customer.phone} showBack />
@@ -89,13 +108,28 @@ export default function CustomerDetailScreen() {
         <AppCard style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>{t('customers.outstandingDebt')}</Text>
           <Text style={styles.balanceVal}>{formatCurrency(debt, currency)}</Text>
-          <AppButton
-            title={t('customers.recordPayment')}
-            onPress={() => {
-              setAmountText(debt > 0 ? String(debt) : '');
-              setPayOpen(true);
-            }}
-          />
+          <View style={styles.actionRow}>
+            <View style={styles.actionCol}>
+              <AppButton
+                title={t('customers.recordPayment')}
+                onPress={() => {
+                  setAmountText(debt > 0 ? String(debt) : '');
+                  setPayOpen(true);
+                }}
+              />
+            </View>
+            <View style={styles.actionCol}>
+              <AppButton
+                title={t('customers.recordDebt')}
+                variant="secondary"
+                onPress={() => {
+                  setDebtAmountText('');
+                  setDebtError(undefined);
+                  setDebtOpen(true);
+                }}
+              />
+            </View>
+          </View>
         </AppCard>
 
         <Text style={styles.sectionTitle}>{t('customers.creditSales')}</Text>
@@ -174,6 +208,21 @@ export default function CustomerDetailScreen() {
         />
         <AppButton title={t('common.save')} onPress={handlePay} />
       </ModalSheet>
+
+      <ModalSheet
+        visible={debtOpen}
+        title={t('customers.recordDebt')}
+        onClose={() => setDebtOpen(false)}>
+        <AppInput
+          label={t('customers.debtAmount')}
+          value={debtAmountText}
+          onChangeText={setDebtAmountText}
+          keyboardType="numeric"
+          required
+          error={debtError}
+        />
+        <AppButton title={t('common.save')} onPress={handleRecordDebt} />
+      </ModalSheet>
     </View>
   );
 }
@@ -182,6 +231,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
   balanceCard: { gap: Spacing.md, alignItems: 'stretch' },
+  actionRow: { flexDirection: 'row', gap: Spacing.sm },
+  actionCol: { flex: 1 },
   balanceLabel: { ...Typography.caption },
   balanceVal: { ...Typography.h1, color: Colors.warning },
   sectionTitle: { ...Typography.h3, marginTop: Spacing.sm },
