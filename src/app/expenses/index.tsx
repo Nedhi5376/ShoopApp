@@ -247,10 +247,12 @@ const styles = StyleSheet.create({
   content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
   banner: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: Spacing.sm,
   },
-  bannerLabel: { ...Typography.captionMedium },
+  bannerLabel: { ...Typography.captionMedium, flex: 1 },
   bannerVal: { ...Typography.h2, color: Colors.error },
   label: { ...Typography.captionMedium, color: Colors.text },
   customCatRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },

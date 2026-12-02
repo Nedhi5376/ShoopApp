@@ -1073,7 +1073,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   methodCard: {
-    width: '48.5%',
+    width: '48%',
     borderRadius: Radius.md,
     padding: Spacing.md,
     backgroundColor: Colors.surface,
@@ -1241,6 +1241,7 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
     flexShrink: 1,
+    textAlign: 'center',
   },
   segmentBtnTextActive: {
     color: '#FFFFFF',
@@ -1343,6 +1344,8 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   pendingCard: {
     gap: Spacing.md,
@@ -1390,11 +1393,14 @@ const styles = StyleSheet.create({
   summaryLabel: {
     fontSize: 13,
     color: Colors.textSecondary,
+    flexShrink: 0,
   },
   summaryValue: {
     fontSize: 13,
     fontWeight: '700',
     color: Colors.text,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   duplicateGuardText: {
     fontSize: 12.5,

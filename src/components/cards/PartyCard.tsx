@@ -115,6 +115,8 @@ const styles = StyleSheet.create({
   rightCol: {
     alignItems: 'flex-end',
     gap: 4,
+    maxWidth: '48%',
+    flexShrink: 1,
   },
   balanceText: {
     fontSize: 14,

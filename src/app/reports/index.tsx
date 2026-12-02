@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
   sectionHeading: { ...Typography.h3, fontSize: 15 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm },
   label: { ...Typography.caption, flex: 1 },
-  labelBold: { ...Typography.bodyMedium },
+  labelBold: { ...Typography.bodyMedium, flex: 1 },
   val: { ...Typography.bodyMedium },
   valBold: { ...Typography.h3 },
   divider: { height: 1, backgroundColor: Colors.border },

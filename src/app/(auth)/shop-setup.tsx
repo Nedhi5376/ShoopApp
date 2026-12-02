@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
@@ -141,7 +141,13 @@ export default function ShopSetupScreen() {
         subtitle={t('shopSetup.subtitle')}
         showBack={fromSettings === '1'}
       />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled">
         <Controller
           control={control}
           name="name"
@@ -292,14 +298,15 @@ export default function ShopSetupScreen() {
             )}
           />
         </View>
-      </ScrollView>
+        </ScrollView>
 
-      <View style={styles.footer}>
-        <AppButton
-          title={fromSettings === '1' ? t('common.save') : t('shopSetup.finishSetup')}
-          onPress={handleSubmit(onSubmit)}
-        />
-      </View>
+        <View style={styles.footer}>
+          <AppButton
+            title={fromSettings === '1' ? t('common.save') : t('shopSetup.finishSetup')}
+            onPress={handleSubmit(onSubmit)}
+          />
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

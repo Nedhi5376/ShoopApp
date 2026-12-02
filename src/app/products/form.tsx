@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
@@ -174,7 +174,13 @@ export default function ProductFormScreen() {
         title={existing ? t('products.editProduct') : t('products.addProduct')}
         showBack
       />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled">
         {limitError ? (
           <View style={styles.limitBanner}>
             <Text style={styles.limitText}>{limitError}</Text>
@@ -569,11 +575,12 @@ export default function ProductFormScreen() {
             />
           )}
         />
-      </ScrollView>
+        </ScrollView>
 
-      <View style={styles.footer}>
-        <AppButton title={t('common.save')} onPress={handleSubmit(onSubmit)} />
-      </View>
+        <View style={styles.footer}>
+          <AppButton title={t('common.save')} onPress={handleSubmit(onSubmit)} />
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -600,10 +607,12 @@ const styles = StyleSheet.create({
   },
   rowInputs: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: Spacing.md,
   },
   half: {
     flex: 1,
+    minWidth: 135,
   },
   limitBanner: {
     backgroundColor: Colors.warningSoft,

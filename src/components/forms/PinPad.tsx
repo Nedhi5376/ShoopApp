@@ -109,12 +109,14 @@ const styles = StyleSheet.create({
     rowGap: Spacing.md,
   },
   keySpacer: {
-    width: 82,
-    height: 60,
+    width: '30%',
+    minHeight: 56,
+    maxHeight: 68,
   },
   keyBtn: {
-    width: 82,
-    height: 60,
+    width: '30%',
+    minHeight: 56,
+    maxHeight: 68,
     borderRadius: Radius.lg,
     backgroundColor: Colors.surface,
     borderWidth: 1,

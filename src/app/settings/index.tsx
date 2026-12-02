@@ -362,7 +362,11 @@ function SettingRow({
       <View style={styles.rowInner}>
         <Ionicons name={icon} size={20} color={Colors.primaryDark} />
         <Text style={styles.rowTitle}>{title}</Text>
-        {value ? <Text style={styles.rowValue}>{value}</Text> : null}
+        {value ? (
+          <Text style={styles.rowValue} numberOfLines={1}>
+            {value}
+          </Text>
+        ) : null}
         {onPress ? <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} /> : null}
       </View>
     </AppCard>
@@ -382,21 +386,23 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md + 2,
   },
   rowTitle: { ...Typography.bodyMedium, flex: 1 },
-  rowValue: { ...Typography.caption },
+  rowValue: { ...Typography.caption, flexShrink: 1, maxWidth: '45%', textAlign: 'right' },
   divider: { height: 1, backgroundColor: Colors.border },
   licenseCard: { gap: Spacing.sm },
-  licenseTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardHeading: { ...Typography.h3 },
+  licenseTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
+  cardHeading: { ...Typography.h3, flex: 1 },
   metaText: { ...Typography.caption },
   codeToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.sm,
     paddingVertical: Spacing.xs,
   },
   codeToggleText: {
     fontSize: 13,
     fontWeight: '600',
     color: Colors.textSecondary,
+    flex: 1,
   },
 });

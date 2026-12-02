@@ -93,6 +93,8 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 15,
     fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   compactLabel: {
     fontSize: 13,

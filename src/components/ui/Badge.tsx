@@ -15,7 +15,9 @@ export function Badge({ label, tone = 'neutral', style }: BadgeProps) {
   const palette = TONES[tone];
   return (
     <View style={[styles.badge, { backgroundColor: palette.bg }, style]}>
-      <Text style={[styles.text, { color: palette.fg }]}>{label}</Text>
+      <Text style={[styles.text, { color: palette.fg }]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -35,6 +37,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
     paddingHorizontal: Spacing.sm + 2,
     paddingVertical: 3,
+    flexShrink: 1,
   },
   text: {
     fontSize: 11,

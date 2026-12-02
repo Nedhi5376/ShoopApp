@@ -287,12 +287,15 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primarySoft,
     borderColor: Colors.primaryBorder,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.sm,
   },
   bannerLabel: {
     ...Typography.captionMedium,
     color: Colors.primaryDark,
+    flex: 1,
   },
   bannerVal: {
     ...Typography.h2,
@@ -313,6 +316,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: Colors.primaryDark,
+    flexShrink: 1,
   },
   segRow: {
     flexDirection: 'row',
@@ -324,6 +328,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: Spacing.sm,
     alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: Radius.sm,
   },
   segActive: {
@@ -333,6 +338,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: Colors.textSecondary,
+    textAlign: 'center',
   },
   segTxtActive: {
     color: Colors.textOnPrimary,

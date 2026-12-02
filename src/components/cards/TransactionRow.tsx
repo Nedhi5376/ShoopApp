@@ -83,6 +83,8 @@ const styles = StyleSheet.create({
   right: {
     alignItems: 'flex-end',
     gap: 4,
+    maxWidth: '48%',
+    flexShrink: 1,
   },
   amount: {
     fontSize: 14,

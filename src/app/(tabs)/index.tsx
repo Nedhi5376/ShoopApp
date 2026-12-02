@@ -130,9 +130,7 @@ export default function DashboardScreen() {
           <View style={styles.statusRow}>
             <View style={styles.statusPill}>
               <Ionicons name="cloud-offline-outline" size={14} color={Colors.primaryDark} />
-              <Text style={styles.statusPillText}>
-                {t('app.offlineReady')} • {t('app.syncPending', { count: pendingSyncCount })}
-              </Text>
+              <Text style={styles.statusPillText}>{t('app.offlineReady')}</Text>
             </View>
             <Text style={styles.dateText}>{formatShortDate(new Date().toISOString())}</Text>
           </View>
@@ -389,11 +387,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: 5,
     borderRadius: Radius.full,
+    flexShrink: 1,
   },
   statusPillText: {
     fontSize: 11,
     fontWeight: '700',
     color: Colors.primaryDark,
+    flexShrink: 1,
   },
   dateText: {
     fontSize: 12,
@@ -433,9 +433,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.sm,
+    flexWrap: 'wrap',
   },
   sectionTitle: {
     ...Typography.h3,
+    flex: 1,
   },
   linkText: {
     fontSize: 13,
@@ -448,8 +451,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   quickBtn: {
-    width: '31.5%',
-    minWidth: 96,
+    width: '31%',
+    minWidth: 84,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,

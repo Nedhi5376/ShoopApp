@@ -344,11 +344,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.sm,
     paddingVertical: Spacing.xs,
   },
   codeToggleText: {
     fontSize: 13,
     fontWeight: '600',
     color: Colors.textSecondary,
+    flex: 1,
   },
 });

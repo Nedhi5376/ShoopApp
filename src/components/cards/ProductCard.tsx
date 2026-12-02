@@ -103,18 +103,22 @@ const styles = StyleSheet.create({
   },
   metricsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
+    gap: Spacing.sm,
     paddingTop: Spacing.sm,
     borderTopWidth: 1,
     borderTopColor: Colors.surfaceMuted,
   },
   metric: {
     gap: 2,
+    flexShrink: 1,
   },
   metricRight: {
     alignItems: 'flex-end',
     gap: 2,
+    flexShrink: 1,
   },
   metricLabel: {
     ...Typography.small,

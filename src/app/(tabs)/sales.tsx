@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { TransactionRow } from '@/components/cards/TransactionRow';
 import { AppButton } from '@/components/ui/AppButton';
@@ -216,28 +216,26 @@ export default function SalesScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader
-        title={t('sales.title')}
-        showBack
-        rightSlot={
-          <View style={styles.segmentWrap}>
-            <Pressable
-              onPress={() => setTab('new')}
-              style={[styles.segBtn, tab === 'new' && styles.segBtnActive]}>
-              <Text style={[styles.segText, tab === 'new' && styles.segTextActive]}>
-                {t('sales.newSale')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setTab('history')}
-              style={[styles.segBtn, tab === 'history' && styles.segBtnActive]}>
-              <Text style={[styles.segText, tab === 'history' && styles.segTextActive]}>
-                {t('sales.history')}
-              </Text>
-            </Pressable>
-          </View>
-        }
-      />
+      <ScreenHeader title={t('sales.title')} showBack />
+
+      <View style={styles.segmentBar}>
+        <View style={styles.segmentWrap}>
+          <Pressable
+            onPress={() => setTab('new')}
+            style={[styles.segBtn, tab === 'new' && styles.segBtnActive]}>
+            <Text style={[styles.segText, tab === 'new' && styles.segTextActive]} numberOfLines={1}>
+              {t('sales.newSale')}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setTab('history')}
+            style={[styles.segBtn, tab === 'history' && styles.segBtnActive]}>
+            <Text style={[styles.segText, tab === 'history' && styles.segTextActive]} numberOfLines={1}>
+              {t('sales.history')}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
 
       {tab === 'history' ? (
         <ScrollView contentContainerStyle={styles.scroll}>
@@ -268,7 +266,13 @@ export default function SalesScreen() {
           )}
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled">
           <SearchBar
             value={search}
             onChangeText={setSearch}
@@ -431,7 +435,8 @@ export default function SalesScreen() {
           ) : null}
 
           <AppButton title={t('sales.completeSale')} onPress={handleCompleteSale} />
-        </ScrollView>
+          </ScrollView>
+        </KeyboardAvoidingView>
       )}
 
       <ModalSheet
@@ -523,24 +528,33 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.primary,
   },
+  segmentBar: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xs,
+  },
   segmentWrap: {
     flexDirection: 'row',
     backgroundColor: Colors.surfaceMuted,
-    padding: 3,
-    borderRadius: Radius.full,
+    padding: 4,
+    borderRadius: Radius.md,
   },
   segBtn: {
+    flex: 1,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.full,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   segBtnActive: {
     backgroundColor: Colors.primary,
   },
   segText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: Colors.textSecondary,
+    textAlign: 'center',
   },
   segTextActive: {
     color: Colors.textOnPrimary,
@@ -559,7 +573,8 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   prodChipCard: {
-    width: 152,
+    minWidth: 136,
+    maxWidth: 180,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.borderStrong,
@@ -600,11 +615,13 @@ const styles = StyleSheet.create({
   },
   cartRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: Spacing.sm,
   },
   cartInfo: {
     flex: 1,
+    minWidth: 120,
   },
   cartName: {
     ...Typography.bodyMedium,
@@ -659,10 +676,12 @@ const styles = StyleSheet.create({
   },
   sumLabel: {
     ...Typography.caption,
+    flex: 1,
   },
   sumVal: {
     ...Typography.bodyMedium,
     fontSize: 14,
+    flexShrink: 0,
   },
   sumTotalLabel: {
     ...Typography.h3,

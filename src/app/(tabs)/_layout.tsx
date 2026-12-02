@@ -21,8 +21,12 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
+        tabBarAllowFontScaling: false,
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textMuted,
+        tabBarItemStyle: {
+          paddingHorizontal: 2,
+        },
         tabBarStyle: {
           backgroundColor: Colors.surface,
           borderTopColor: Colors.border,

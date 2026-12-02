@@ -206,6 +206,7 @@ const styles = StyleSheet.create({
   content: {
     padding: Spacing.lg,
     gap: Spacing.lg,
+    paddingBottom: Spacing.xxl,
   },
   card: {
     gap: Spacing.md,
@@ -242,6 +243,7 @@ const styles = StyleSheet.create({
   },
   label: {
     ...Typography.caption,
+    flexShrink: 1,
   },
   val: {
     ...Typography.bodyMedium,
@@ -251,6 +253,8 @@ const styles = StyleSheet.create({
   valPrimary: {
     ...Typography.bodyMedium,
     color: Colors.primaryDark,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   actions: {
     gap: Spacing.sm,
