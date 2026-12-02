@@ -33,6 +33,21 @@ export function createApp(store: BackendStore = new InMemoryBackendStore()) {
     res.json({ categories });
   });
 
+  app.post(['/api/telemetry/install', '/api/v1/telemetry/install'], async (req, res) => {
+    const body = (req.body ?? {}) as { deviceId?: unknown; platform?: unknown; appVersion?: unknown };
+    const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : '';
+    if (!deviceId) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', message: 'deviceId is required.' });
+      return;
+    }
+    await store.recordAppInstall({
+      deviceId,
+      platform: typeof body.platform === 'string' ? body.platform : 'android',
+      appVersion: typeof body.appVersion === 'string' ? body.appVersion : '1.0.0',
+    });
+    res.json({ ok: true });
+  });
+
   const authRouter = createAuthRouter(store);
   const shopRouter = createShopRouter(store);
   const syncRouter = createSyncRouter(store);

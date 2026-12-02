@@ -47,6 +47,7 @@ export interface AdminStats {
   totalRevenue: number;
   currency: string;
   totalShops: number;
+  totalInstalls?: number;
   recentPayments: PaymentSubmission[];
   overview?: {
     totalShops: number;

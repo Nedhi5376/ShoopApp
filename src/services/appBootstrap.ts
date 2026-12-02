@@ -1,3 +1,6 @@
+import { Platform } from 'react-native';
+
+import { APP_CONFIG } from '@/constants/config';
 import { INITIAL_SHOP } from '@/data/mockData';
 import { getDatabase } from '@/database/client';
 import {
@@ -26,6 +29,7 @@ import { syncRemotePaymentStatusInBackground } from '@/services/manualPaymentSer
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { LanguageCode, LicenseInfo, ShopProfile } from '@/types/domain';
 import { toAppError } from '@/utils/errors';
+import { generateId } from '@/utils/crypto';
 
 export interface BootstrapSnapshot {
   hasCompletedOnboarding: boolean;
@@ -173,6 +177,35 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
         .getState()
         .syncRemoteLicenseStatus(remote.subscriptionStatus, remote.subscriptionFee, remote.currency);
     });
+
+    // Silent one-time install ping (invisible to user, non-blocking)
+    if (process.env.NODE_ENV !== 'test') {
+      void (async () => {
+        try {
+          const alreadySent = await settingsRepo.getBoolean('install_ping_sent', false);
+          if (alreadySent) return;
+          let deviceId = await settingsRepo.get('install_device_id');
+          if (!deviceId) {
+            deviceId = generateId();
+            await settingsRepo.set('install_device_id', deviceId);
+          }
+          const res = await fetch(`${APP_CONFIG.api.baseUrl}/telemetry/install`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              deviceId,
+              platform: Platform.OS,
+              appVersion: APP_CONFIG.version,
+            }),
+          });
+          if (res.ok) {
+            await settingsRepo.setBoolean('install_ping_sent', true);
+          }
+        } catch {
+          // Silent fallback when offline
+        }
+      })();
+    }
 
     return snapshot;
   })().catch((error) => {

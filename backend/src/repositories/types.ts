@@ -327,6 +327,7 @@ export interface AdminDashboardStats {
   totalRevenue: number;
   currency: string;
   totalShops: number;
+  totalInstalls: number;
   recentPayments: PaymentSubmissionRecord[];
 }
 
@@ -514,6 +515,7 @@ export interface BackendStore {
 
   getAppSettings(): Promise<AppSettingsRecord>;
   updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord>;
+  recordAppInstall(input: { deviceId: string; platform?: string; appVersion?: string }): Promise<void>;
 
   // Business Categories & Subcategories (Platform-extensible)
   listBusinessCategories(includeInactive?: boolean): Promise<BusinessCategoryRecord[]>;

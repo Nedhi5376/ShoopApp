@@ -1173,6 +1173,7 @@ export class PrismaBackendStore implements BackendStore {
       approvedPayments,
       rejectedPaymentsCount,
       totalShops,
+      totalInstalls,
       recentRows,
       settings,
     ] = await Promise.all([
@@ -1188,6 +1189,7 @@ export class PrismaBackendStore implements BackendStore {
       }),
       this.prisma.paymentSubmission.count({ where: { status: 'rejected' } }),
       this.prisma.shop.count(),
+      this.prisma.appInstall.count(),
       this.prisma.paymentSubmission.findMany({
         orderBy: { createdAt: 'desc' },
         take: 8,
@@ -1207,8 +1209,27 @@ export class PrismaBackendStore implements BackendStore {
       totalRevenue: approvedPayments.reduce((sum, p) => sum + Number(p.amountPaid), 0),
       currency: settings.currency,
       totalShops,
+      totalInstalls,
       recentPayments: recentRows.map((r) => this.mapPaymentSubmission(r)),
     };
+  }
+
+  async recordAppInstall(input: {
+    deviceId: string;
+    platform?: string;
+    appVersion?: string;
+  }): Promise<void> {
+    const deviceId = input.deviceId.trim();
+    if (!deviceId) return;
+    await this.prisma.appInstall.upsert({
+      where: { deviceId },
+      create: {
+        deviceId,
+        platform: input.platform ?? 'android',
+        appVersion: input.appVersion ?? '1.0.0',
+      },
+      update: {},
+    });
   }
 
   async listAdminUsers(filter?: {

@@ -1,4 +1,4 @@
-import { ArrowRight, Banknote, Clock, UserCheck, Users } from 'lucide-react';
+import { ArrowRight, Banknote, Clock, Download, UserCheck, Users } from 'lucide-react';
 
 import type { AdminStats, PaymentSubmission } from '../types';
 
@@ -51,11 +51,18 @@ export function OverviewTab({ stats, loading, onOpenQueue }: OverviewTabProps) {
       icon: UserCheck,
       iconBg: 'bg-violet-100 text-violet-700',
     },
+    {
+      label: 'Total App Installs',
+      value: String(stats?.totalInstalls ?? 0),
+      sub: 'Unique APK / device installs',
+      icon: Download,
+      iconBg: 'bg-teal-100 text-teal-700',
+    },
   ];
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (

@@ -101,6 +101,7 @@ export class InMemoryBackendStore implements BackendStore {
     DEFAULT_PAYMENT_ACCOUNTS.map((acct) => [acct.providerKey, { ...acct }])
   );
   private paymentSubmissions = new Map<string, PaymentSubmissionRecord>();
+  private appInstalls = new Set<string>();
   private appSettings: AppSettingsRecord = { ...DEFAULT_APP_SETTINGS };
 
   async createUser(
@@ -756,8 +757,19 @@ export class InMemoryBackendStore implements BackendStore {
       totalRevenue: approved.reduce((sum, s) => sum + s.amountPaid, 0),
       currency: this.appSettings.currency,
       totalShops: this.shops.size,
+      totalInstalls: this.appInstalls.size,
       recentPayments: allSubmissions.slice(0, 8),
     };
+  }
+
+  async recordAppInstall(input: {
+    deviceId: string;
+    platform?: string;
+    appVersion?: string;
+  }): Promise<void> {
+    if (input.deviceId.trim()) {
+      this.appInstalls.add(input.deviceId.trim());
+    }
   }
 
   private buildUserSummary(user: UserRecord): AdminUserSummary {

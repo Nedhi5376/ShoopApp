@@ -554,3 +554,13 @@ model AppSetting {
 
   @@map("app_settings")
 }
+
+model AppInstall {
+  id         String   @id @default(uuid())
+  deviceId   String   @unique @map("device_id")
+  platform   String   @default("android")
+  appVersion String   @default("1.0.0") @map("app_version")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("app_installs")
+}
