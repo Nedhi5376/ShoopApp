@@ -21,4 +21,5 @@ export const backendConfig = {
     pass: process.env.SMTP_PASS ?? '',
     from: process.env.SMTP_FROM ?? process.env.SMTP_USER ?? 'no-reply@digitalshopbook.et',
   },
+  resendApiKey: process.env.RESEND_API_KEY ?? '',
 };

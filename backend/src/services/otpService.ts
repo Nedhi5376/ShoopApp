@@ -40,11 +40,36 @@ export async function issuePinResetOtp(email: string): Promise<{
     attempts: 0,
   });
 
+  if (backendConfig.resendApiKey) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${backendConfig.resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: backendConfig.smtp.from || 'onboarding@resend.dev',
+        to: [normalized],
+        subject: 'Digital Shop Book — PIN Reset Code (OTP)',
+        text: `Your Digital Shop Book PIN reset verification code is: ${otp}\n\nThis code expires in 10 minutes. If you did not request this, please ignore this email.`,
+        html: `<p>Your <strong>Digital Shop Book</strong> PIN reset verification code is:</p><h2 style="letter-spacing:4px;">${otp}</h2><p>This code expires in <strong>10 minutes</strong>.</p>`,
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Email API error (${res.status}): ${errText}`);
+    }
+    return { delivery: 'smtp', expiresInMinutes: 10 };
+  }
+
   if (isSmtpConfigured()) {
     const transporter = nodemailer.createTransport({
       host: backendConfig.smtp.host,
       port: backendConfig.smtp.port,
       secure: backendConfig.smtp.secure,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
       auth: {
         user: backendConfig.smtp.user,
         pass: backendConfig.smtp.pass,
