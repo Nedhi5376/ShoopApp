@@ -10,7 +10,10 @@ import {
   SqliteSaleRepository,
   SqliteSupplierRepository,
 } from '@/database/repositories/businessRepositories';
-import { SqliteShopRepository } from '@/database/repositories/sqliteRepositories';
+import {
+  SqliteCategoryRepository,
+  SqliteShopRepository,
+} from '@/database/repositories/sqliteRepositories';
 import type {
   Category,
   Customer,
@@ -160,6 +163,18 @@ export const businessPersistence = {
     return enqueueDatabaseTask(async () => {
       const db = await getDatabase();
       await new SqliteShopRepository(db).setActiveShopId(shopId);
+    });
+  },
+
+  saveCategoriesForShop(shopId: string, categories: Category[]): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await db.runAsync('DELETE FROM categories WHERE shop_id = ?', shopId);
+      const repo = new SqliteCategoryRepository(db);
+      for (const c of categories) {
+        await repo.upsert({ ...c, shopId });
+      }
     });
   },
 };

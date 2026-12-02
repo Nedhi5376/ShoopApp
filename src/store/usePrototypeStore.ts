@@ -18,7 +18,7 @@ import { authService } from '@/services/authService';
 import { createBackupSnapshot, validateBackupJson } from '@/services/backupService';
 import { businessPersistence } from '@/services/businessPersistence';
 import { foundationPersistence } from '@/services/foundationPersistence';
-import { resolveFeatureConfig } from '@/constants/businessCategories';
+import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
 import type {
   Category,
   Customer,
@@ -212,6 +212,15 @@ interface PrototypeState {
 
 const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
+const buildDefaultCategoriesForBusiness = (shopId: string, businessType: string): Category[] => {
+  const def = resolveCategoryDef(businessType);
+  return def.defaultProductCategories.map((name, idx) => ({
+    id: shopId === 'shop-001' ? `cat-${idx + 1}` : `cat-${shopId}-${idx + 1}`,
+    shopId,
+    name,
+  }));
+};
+
 export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   hasCompletedOnboarding: false,
   hasPinConfigured: true,
@@ -335,10 +344,18 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         featureConfig: resolveFeatureConfig(businessType, updates.featureConfig ?? state.shop.featureConfig),
       };
       void foundationPersistence.saveShopProfile(nextShop, true).catch(() => undefined);
+      const shouldUpdateCategories = Boolean(updates.businessType) && state.products.length === 0;
+      const nextCategories = shouldUpdateCategories
+        ? buildDefaultCategoriesForBusiness(nextShop.id, businessType)
+        : state.categories;
+      if (shouldUpdateCategories) {
+        void businessPersistence.saveCategoriesForShop(nextShop.id, nextCategories).catch(() => undefined);
+      }
       const existsInShops = state.shops.some((s) => s.id === nextShop.id);
       return {
         hasCompletedShopSetup: true,
         shop: nextShop,
+        categories: nextCategories,
         shops: existsInShops
           ? state.shops.map((s) => (s.id === nextShop.id ? nextShop : s))
           : [...state.shops, nextShop],
@@ -380,11 +397,14 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       defaultLanguage: input.defaultLanguage ?? state.language,
       createdAt: now,
     };
+    const nextCategories = buildDefaultCategoriesForBusiness(newShop.id, newShop.businessType);
     void foundationPersistence.saveShopProfile(newShop, true).catch(() => undefined);
     void businessPersistence.setActiveShopId(newShop.id).catch(() => undefined);
+    void businessPersistence.saveCategoriesForShop(newShop.id, nextCategories).catch(() => undefined);
     set({
       hasCompletedShopSetup: true,
       shop: newShop,
+      categories: nextCategories,
       shops: [...state.shops, newShop],
       products: [],
       productVariants: [],

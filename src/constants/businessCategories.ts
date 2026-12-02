@@ -41,7 +41,9 @@ export interface BusinessCategoryDef {
   businessModel: BusinessModel;
   isActive: boolean;
   defaultConfig: BusinessFeatureConfig;
+  relevantFeatures: Array<keyof BusinessFeatureConfig>;
   defaultUnits: readonly string[];
+  defaultProductCategories: readonly string[];
   subcategories: BusinessSubcategoryDef[];
 }
 
@@ -58,7 +60,15 @@ export const BUSINESS_CATEGORIES_V1: BusinessCategoryDef[] = [
       enableBarcode: true,
       enableExpiry: true,
     },
+    relevantFeatures: ['enableBarcode', 'enableExpiry'],
     defaultUnits: ['kg', 'g', 'liter', 'pcs', 'pack', 'box', 'bag', 'dozen'],
+    defaultProductCategories: [
+      'Grains & Sugar',
+      'Cooking Oil & Spices',
+      'Beverages & Tea',
+      'Soap & Household',
+      'Snacks & Essentials',
+    ],
     subcategories: [
       { id: 'bsub-small-neighborhood', key: 'small_neighborhood_shop', name: 'Small neighborhood shops' },
       { id: 'bsub-grocery-store', key: 'grocery_store', name: 'Grocery stores' },
@@ -80,7 +90,15 @@ export const BUSINESS_CATEGORIES_V1: BusinessCategoryDef[] = [
       enableVariants: true,
       enableMultipleImages: true,
     },
+    relevantFeatures: ['enableVariants', 'enableMultipleImages'],
     defaultUnits: ['pcs', 'pack', 'dozen'],
+    defaultProductCategories: [
+      "Men's Clothing",
+      "Women's Clothing",
+      "Children's Clothing",
+      'Shoes',
+      'Bags & Traditional',
+    ],
     subcategories: [
       { id: 'bsub-mens-clothing', key: 'mens_clothing', name: "Men's clothing" },
       { id: 'bsub-womens-clothing', key: 'womens_clothing', name: "Women's clothing" },
@@ -104,7 +122,15 @@ export const BUSINESS_CATEGORIES_V1: BusinessCategoryDef[] = [
       enableWarranty: true,
       enableVariants: true,
     },
+    relevantFeatures: ['enableBarcode', 'enableSerialImei', 'enableWarranty', 'enableVariants'],
     defaultUnits: ['pcs', 'box', 'pack'],
+    defaultProductCategories: [
+      'Mobile Phones',
+      'Phone Accessories',
+      'Computer Accessories',
+      'Electronics',
+      'Electrical Devices',
+    ],
     subcategories: [
       { id: 'bsub-mobile-phones', key: 'mobile_phones', name: 'Mobile phones' },
       { id: 'bsub-phone-accessories', key: 'phone_accessories', name: 'Phone accessories' },
@@ -127,7 +153,20 @@ export const BUSINESS_CATEGORIES_V1: BusinessCategoryDef[] = [
       enableCustomerPricing: true,
       enableUnitConversions: true,
     },
+    relevantFeatures: [
+      'enableWholesalePricing',
+      'enableUnitConversions',
+      'enableCustomerPricing',
+      'enableBarcode',
+    ],
     defaultUnits: ['carton', 'dozen', 'pcs', 'kg', 'bag', 'box', 'pack', 'liter'],
+    defaultProductCategories: [
+      'Food Wholesale',
+      'Beverage Wholesale',
+      'Household Goods',
+      'General Merchandise',
+      'Bulk Packs',
+    ],
     subcategories: [
       { id: 'bsub-food-wholesale', key: 'food_wholesale', name: 'Food wholesale' },
       { id: 'bsub-beverage-wholesale', key: 'beverage_wholesale', name: 'Beverage wholesale' },
@@ -150,7 +189,15 @@ export const BUSINESS_CATEGORIES_V1: BusinessCategoryDef[] = [
       enableUnitConversions: true,
       enableWeightLength: true,
     },
+    relevantFeatures: ['enableWholesalePricing', 'enableUnitConversions', 'enableWeightLength'],
     defaultUnits: ['pcs', 'bag', 'meter', 'kg', 'box', 'pack', 'liter'],
+    defaultProductCategories: [
+      'Cement & Construction',
+      'Steel & Iron',
+      'Paint & Finishes',
+      'Electrical Materials',
+      'Plumbing & Tools',
+    ],
     subcategories: [
       { id: 'bsub-cement-construction', key: 'cement_construction', name: 'Cement and construction materials' },
       { id: 'bsub-steel-iron', key: 'steel_iron', name: 'Steel and iron products' },

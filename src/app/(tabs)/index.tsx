@@ -9,6 +9,7 @@ import { SummaryCard } from '@/components/cards/SummaryCard';
 import { TransactionRow } from '@/components/cards/TransactionRow';
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge } from '@/components/ui/Badge';
+import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { APP_CONFIG } from '@/constants/config';
 import { getRemainingFreeUses } from '@/services/licensePolicy';
@@ -30,7 +31,16 @@ export default function DashboardScreen() {
 
   const shop = usePrototypeStore((s) => s.shop);
   const products = usePrototypeStore((s) => s.products);
+  const productVariants = usePrototypeStore((s) => s.productVariants);
+  const productUnits = usePrototypeStore((s) => s.productUnits);
+  const productSerials = usePrototypeStore((s) => s.productSerials);
   const customers = usePrototypeStore((s) => s.customers);
+
+  const categoryDef = resolveCategoryDef(shop.businessType);
+  const featureConfig = resolveFeatureConfig(shop.businessType, shop.featureConfig);
+  const expiringCount = products.filter((p) => Boolean(p.expiryDate)).length;
+  const inStockSerialsCount = productSerials.filter((s) => s.status === 'in_stock').length;
+  const wholesaleReadyCount = products.filter((p) => p.wholesalePrice !== undefined).length;
   const suppliers = usePrototypeStore((s) => s.suppliers);
   const sales = usePrototypeStore((s) => s.sales);
   const purchases = usePrototypeStore((s) => s.purchases);
@@ -191,6 +201,38 @@ export default function DashboardScreen() {
               onPress={() => router.push('/reports')}
             />
           </View>
+
+          <AppCard>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>{categoryDef.name}</Text>
+              <Badge label={shop.businessSubcategoryKey?.replace(/_/g, ' ') || 'Active'} tone="primary" />
+            </View>
+            {featureConfig.enableExpiry ? (
+              <Text style={styles.emptyNote}>
+                Expiry Tracking: {expiringCount} product(s) with expiry dates
+              </Text>
+            ) : null}
+            {featureConfig.enableVariants ? (
+              <Text style={styles.emptyNote}>
+                Variants Active: {productVariants.length} variant(s) tracked
+              </Text>
+            ) : null}
+            {featureConfig.enableSerialImei ? (
+              <Text style={styles.emptyNote}>
+                IMEI / Serial Stock: {inStockSerialsCount} in stock
+              </Text>
+            ) : null}
+            {featureConfig.enableWholesalePricing ? (
+              <Text style={styles.emptyNote}>
+                Wholesale & Bulk: {wholesaleReadyCount} wholesale item(s), {productUnits.length} unit conversion(s)
+              </Text>
+            ) : null}
+            {featureConfig.enableWeightLength ? (
+              <Text style={styles.emptyNote}>
+                Weight & Length Specs enabled for hardware inventory
+              </Text>
+            ) : null}
+          </AppCard>
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t('dashboard.quickActions')}</Text>

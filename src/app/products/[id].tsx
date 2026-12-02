@@ -238,12 +238,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: Spacing.md,
   },
   label: {
     ...Typography.caption,
   },
   val: {
     ...Typography.bodyMedium,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   valPrimary: {
     ...Typography.bodyMedium,

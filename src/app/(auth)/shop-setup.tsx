@@ -13,7 +13,6 @@ import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import {
   BUSINESS_CATEGORIES_V1,
-  FEATURE_FLAG_KEYS,
   resolveCategoryDef,
   resolveFeatureConfig,
   resolveLegacySubcategoryKey,
@@ -239,9 +238,9 @@ export default function ShopSetupScreen() {
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Business Features (Configurable)</Text>
+          <Text style={styles.label}>Category Features (Configurable)</Text>
           <View style={styles.featureCard}>
-            {FEATURE_FLAG_KEYS.map((flagKey) => (
+            {selectedCategoryDef.relevantFeatures.map((flagKey) => (
               <View key={flagKey} style={styles.featureRow}>
                 <Text style={styles.featureLabel}>{FEATURE_LABELS[flagKey]}</Text>
                 <Switch
