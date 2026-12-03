@@ -1,9 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
@@ -11,7 +22,7 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { APP_CONFIG, getUnitsForBusinessType } from '@/constants/config';
+import { getUnitsForBusinessType } from '@/constants/config';
 import { resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Spacing, Typography } from '@/constants/theme';
 import { canCreateProduct } from '@/services/licensePolicy';
@@ -49,6 +60,9 @@ export default function ProductFormScreen() {
   const featureConfig = resolveFeatureConfig(businessType, shop.featureConfig);
   const allVariants = usePrototypeStore((s) => s.productVariants);
   const allUnits = usePrototypeStore((s) => s.productUnits);
+  const allSerials = usePrototypeStore((s) => s.productSerials);
+  const allCustomerPrices = usePrototypeStore((s) => s.customerPrices);
+  const customers = usePrototypeStore((s) => s.customers);
   const existingVariants = useMemo(
     () => (id ? allVariants.filter((v) => v.productId === id) : []),
     [allVariants, id]
@@ -57,19 +71,47 @@ export default function ProductFormScreen() {
     () => (id ? allUnits.filter((u) => u.productId === id) : []),
     [allUnits, id]
   );
+  const existingSerials = useMemo(
+    () => (id ? allSerials.filter((sn) => sn.productId === id) : []),
+    [allSerials, id]
+  );
+  const existingCustomerPrices = useMemo(
+    () => (id ? allCustomerPrices.filter((cp) => cp.productId === id) : []),
+    [allCustomerPrices, id]
+  );
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const addCategory = usePrototypeStore((s) => s.addCategory);
+  const deleteCategory = usePrototypeStore((s) => s.deleteCategory);
   const upsertProduct = usePrototypeStore((s) => s.upsertProduct);
   const upsertProductVariant = usePrototypeStore((s) => s.upsertProductVariant);
+  const deleteProductVariant = usePrototypeStore((s) => s.deleteProductVariant);
   const upsertProductUnit = usePrototypeStore((s) => s.upsertProductUnit);
+  const deleteProductUnit = usePrototypeStore((s) => s.deleteProductUnit);
   const upsertProductSerial = usePrototypeStore((s) => s.upsertProductSerial);
+  const deleteProductSerial = usePrototypeStore((s) => s.deleteProductSerial);
+  const upsertCustomerPrice = usePrototypeStore((s) => s.upsertCustomerPrice);
+  const deleteCustomerPrice = usePrototypeStore((s) => s.deleteCustomerPrice);
   const [limitError, setLimitError] = useState<string | undefined>();
+
+  const existing = id ? products.find((p) => p.id === id) : undefined;
+
+  // Custom product category draft
+  const [showAddCategory, setShowAddCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [categoryError, setCategoryError] = useState<string | undefined>();
+
+  // Images
+  const [imageUris, setImageUris] = useState<string[]>(existing?.imageUris ?? []);
 
   // Optional category-specific drafts
   const [variantSize, setVariantSize] = useState('');
   const [variantColor, setVariantColor] = useState('');
+  const [variantPrice, setVariantPrice] = useState('');
   const [variantStock, setVariantStock] = useState('0');
-  const [draftVariants, setDraftVariants] = useState<Array<{ size: string; color: string; stock: number }>>([]);
+  const [draftVariants, setDraftVariants] = useState<
+    Array<{ size: string; color: string; price?: number; stock: number }>
+  >([]);
 
   const [unitNameDraft, setUnitNameDraft] = useState('carton');
   const [unitFactorDraft, setUnitFactorDraft] = useState('12');
@@ -79,16 +121,30 @@ export default function ProductFormScreen() {
   const [serialDraft, setSerialDraft] = useState('');
   const [draftSerials, setDraftSerials] = useState<string[]>([]);
 
-  const existing = id ? products.find((p) => p.id === id) : undefined;
+  const [selectedCustomerId, setSelectedCustomerId] = useState(customers[0]?.id ?? '');
+  const [customerPriceDraft, setCustomerPriceDraft] = useState('');
+  const [draftCustomerPrices, setDraftCustomerPrices] = useState<
+    Array<{ customerId: string; customerName: string; customPrice: number }>
+  >([]);
+
   const baseUnits = getUnitsForBusinessType(businessType);
   const availableUnits =
     existing && !baseUnits.includes(existing.unit)
       ? [existing.unit, ...baseUnits]
       : baseUnits;
 
+  const totalVariantStock = useMemo(() => {
+    const existingSum = existingVariants.reduce((sum, v) => sum + v.currentStock, 0);
+    const draftSum = draftVariants.reduce((sum, v) => sum + v.stock, 0);
+    return existingSum + draftSum;
+  }, [existingVariants, draftVariants]);
+  const hasAnyVariants = featureConfig.enableVariants && (existingVariants.length + draftVariants.length > 0);
+
   const {
     control,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema) as never,
@@ -111,6 +167,52 @@ export default function ProductFormScreen() {
     },
   });
 
+  const handlePickImages = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(t('common.error'), t('products.permissionDenied'));
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      quality: 0.7,
+    });
+    if (!result.canceled && result.assets.length > 0) {
+      setImageUris((prev) => [...prev, ...result.assets.map((a) => a.uri)]);
+    }
+  };
+
+  const handleAddCategory = () => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) {
+      setCategoryError(t('validation.required'));
+      return;
+    }
+    setCategoryError(undefined);
+    const created = addCategory(trimmed);
+    setValue('categoryId', created.id, { shouldDirty: true, shouldValidate: true });
+    setNewCategoryName('');
+    setShowAddCategory(false);
+  };
+
+  const handleDeleteCategory = (categoryId: string) => {
+    const res = deleteCategory(categoryId);
+    if (!res.ok) {
+      Alert.alert(
+        t('products.categoryInUseTitle'),
+        res.reason === 'last_category'
+          ? t('products.cannotDeleteLastCategory')
+          : t('products.categoryInUse')
+      );
+      return;
+    }
+    const remaining = usePrototypeStore.getState().categories;
+    if (watch('categoryId') === categoryId && remaining[0]) {
+      setValue('categoryId', remaining[0].id, { shouldDirty: true, shouldValidate: true });
+    }
+  };
+
   const onSubmit = (values: ProductFormValues) => {
     if (!existing) {
       const activeCount = products.filter((p) => p.isActive).length;
@@ -121,11 +223,14 @@ export default function ProductFormScreen() {
       }
     }
     setLimitError(undefined);
+    const effectiveStock = hasAnyVariants ? totalVariantStock : values.currentStock;
     const saved = upsertProduct(
       {
         ...values,
-        hasVariants: featureConfig.enableVariants && (draftVariants.length > 0 || existingVariants.length > 0),
-        trackSerials: featureConfig.enableSerialImei && draftSerials.length > 0,
+        currentStock: effectiveStock,
+        imageUris: featureConfig.enableMultipleImages ? imageUris : existing?.imageUris,
+        hasVariants: hasAnyVariants,
+        trackSerials: featureConfig.enableSerialImei && (draftSerials.length > 0 || existingSerials.length > 0),
       },
       existing?.id
     );
@@ -137,7 +242,7 @@ export default function ProductFormScreen() {
         color: v.color || undefined,
         variantName: [v.size, v.color].filter(Boolean).join(' / ') || 'Default',
         buyingPrice: saved.buyingPrice,
-        sellingPrice: saved.sellingPrice,
+        sellingPrice: v.price && v.price > 0 ? v.price : saved.sellingPrice,
         wholesalePrice: saved.wholesalePrice,
         currentStock: v.stock,
         minimumStock: saved.minimumStock,
@@ -162,6 +267,15 @@ export default function ProductFormScreen() {
         serialNumber: sn,
         imei: sn,
         status: 'in_stock',
+      });
+    }
+
+    for (const cp of draftCustomerPrices) {
+      upsertCustomerPrice({
+        customerId: cp.customerId,
+        productId: saved.id,
+        unitName: saved.unit,
+        customPrice: cp.customPrice,
       });
     }
 
@@ -207,7 +321,18 @@ export default function ProductFormScreen() {
         />
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>{t('products.category')}</Text>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.label}>{t('products.category')}</Text>
+            <Pressable
+              onPress={() => {
+                setShowAddCategory((prev) => !prev);
+                setCategoryError(undefined);
+              }}>
+              <Text style={styles.manageLink}>
+                {showAddCategory ? t('common.cancel') : `+ ${t('common.add')}`}
+              </Text>
+            </Pressable>
+          </View>
           <Controller
             control={control}
             name="categoryId"
@@ -216,10 +341,33 @@ export default function ProductFormScreen() {
                 wrap
                 selected={value}
                 onSelect={onChange}
+                onLongPress={handleDeleteCategory}
+                onDeleteOption={categories.length > 1 ? handleDeleteCategory : undefined}
                 options={categories.map((c) => ({ value: c.id, label: c.name }))}
               />
             )}
           />
+          {showAddCategory ? (
+            <View style={styles.inlineAddRow}>
+              <AppInput
+                value={newCategoryName}
+                onChangeText={(text) => {
+                  setNewCategoryName(text);
+                  if (categoryError) setCategoryError(undefined);
+                }}
+                placeholder={t('products.addCategoryPlaceholder')}
+                error={categoryError}
+                containerStyle={{ flex: 1 }}
+              />
+              <AppButton
+                title={t('common.add')}
+                variant="secondary"
+                compact
+                style={{ flexShrink: 0 }}
+                onPress={handleAddCategory}
+              />
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.rowInputs}>
@@ -321,6 +469,38 @@ export default function ProductFormScreen() {
           />
         ) : null}
 
+        {featureConfig.enableMultipleImages ? (
+          <View style={styles.fieldGroup}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.label}>
+                {t('products.images')} ({imageUris.length})
+              </Text>
+              <AppButton
+                title={t('products.addImages')}
+                variant="secondary"
+                compact
+                onPress={() => {
+                  void handlePickImages();
+                }}
+              />
+            </View>
+            {imageUris.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.imageRow}>
+                {imageUris.map((uri, idx) => (
+                  <View key={`${uri}-${idx}`} style={styles.imageWrap}>
+                    <Image source={{ uri }} style={styles.imageThumb} />
+                    <Pressable
+                      style={styles.imageRemoveBtn}
+                      onPress={() => setImageUris((prev) => prev.filter((_, i) => i !== idx))}>
+                      <Text style={styles.imageRemoveText}>×</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </ScrollView>
+            ) : null}
+          </View>
+        ) : null}
+
         {featureConfig.enableWholesalePricing ? (
           <View style={styles.rowInputs}>
             <Controller
@@ -328,7 +508,7 @@ export default function ProductFormScreen() {
               name="wholesalePrice"
               render={({ field: { value, onChange } }) => (
                 <AppInput
-                  label="Wholesale Price"
+                  label={t('products.wholesalePrice')}
                   value={value !== undefined ? String(value) : ''}
                   onChangeText={onChange}
                   keyboardType="numeric"
@@ -341,7 +521,7 @@ export default function ProductFormScreen() {
               name="minWholesaleQty"
               render={({ field: { value, onChange } }) => (
                 <AppInput
-                  label="Min Wholesale Qty"
+                  label={t('products.minWholesaleQty')}
                   value={value !== undefined ? String(value) : ''}
                   onChangeText={onChange}
                   keyboardType="numeric"
@@ -358,10 +538,10 @@ export default function ProductFormScreen() {
             name="expiryDate"
             render={({ field: { value, onChange } }) => (
               <AppInput
-                label="Expiry Date (YYYY-MM-DD)"
+                label={t('products.expiryDate')}
                 value={value ?? ''}
                 onChangeText={onChange}
-                placeholder="e.g. 2027-06-30"
+                placeholder={t('products.expiryPlaceholder')}
               />
             )}
           />
@@ -373,11 +553,11 @@ export default function ProductFormScreen() {
             name="warrantyMonths"
             render={({ field: { value, onChange } }) => (
               <AppInput
-                label="Warranty (Months)"
+                label={t('products.warrantyMonths')}
                 value={value !== undefined ? String(value) : ''}
                 onChangeText={onChange}
                 keyboardType="numeric"
-                placeholder="e.g. 12"
+                placeholder={t('products.warrantyPlaceholder')}
               />
             )}
           />
@@ -390,7 +570,7 @@ export default function ProductFormScreen() {
               name="weightUnit"
               render={({ field: { value, onChange } }) => (
                 <AppInput
-                  label="Weight Spec (e.g. 50kg)"
+                  label={t('products.weightSpec')}
                   value={value ?? ''}
                   onChangeText={onChange}
                   containerStyle={styles.half}
@@ -402,7 +582,7 @@ export default function ProductFormScreen() {
               name="lengthUnit"
               render={({ field: { value, onChange } }) => (
                 <AppInput
-                  label="Length Spec (e.g. 6m)"
+                  label={t('products.lengthSpec')}
                   value={value ?? ''}
                   onChangeText={onChange}
                   containerStyle={styles.half}
@@ -415,58 +595,87 @@ export default function ProductFormScreen() {
         {featureConfig.enableVariants ? (
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>
-              Variants ({existingVariants.length + draftVariants.length})
+              {t('products.variants')} ({existingVariants.length + draftVariants.length})
             </Text>
+            {hasAnyVariants ? (
+              <Text style={styles.syncNotice}>
+                {t('products.variantStockSynced', { count: totalVariantStock })}
+              </Text>
+            ) : null}
             <View style={styles.rowInputs}>
               <AppInput
-                label="Size"
+                label={t('products.size')}
                 value={variantSize}
                 onChangeText={setVariantSize}
-                placeholder="e.g. L / 42"
+                placeholder={t('products.sizePlaceholder')}
                 containerStyle={styles.half}
               />
               <AppInput
-                label="Color"
+                label={t('products.color')}
                 value={variantColor}
                 onChangeText={setVariantColor}
-                placeholder="e.g. Black"
+                placeholder={t('products.colorPlaceholder')}
                 containerStyle={styles.half}
               />
             </View>
             <View style={styles.rowInputs}>
               <AppInput
-                label="Variant Stock"
+                label={t('products.variantPrice')}
+                value={variantPrice}
+                onChangeText={setVariantPrice}
+                keyboardType="numeric"
+                containerStyle={styles.half}
+              />
+              <AppInput
+                label={t('products.variantStock')}
                 value={variantStock}
                 onChangeText={setVariantStock}
                 keyboardType="numeric"
                 containerStyle={styles.half}
               />
-              <View style={[styles.half, { justifyContent: 'flex-end' }]}>
-                <AppButton
-                  title="+ Add Variant"
-                  variant="secondary"
-                  compact
-                  onPress={() => {
-                    if (!variantSize.trim() && !variantColor.trim()) return;
-                    setDraftVariants((prev) => [
-                      ...prev,
-                      {
-                        size: variantSize.trim(),
-                        color: variantColor.trim(),
-                        stock: Math.max(0, Number(variantStock) || 0),
-                      },
-                    ]);
-                    setVariantSize('');
-                    setVariantColor('');
-                    setVariantStock('0');
-                  }}
-                />
-              </View>
             </View>
+            <AppButton
+              title={t('products.addVariant')}
+              variant="secondary"
+              compact
+              onPress={() => {
+                if (!variantSize.trim() && !variantColor.trim()) return;
+                const parsedPrice = Number(variantPrice);
+                setDraftVariants((prev) => [
+                  ...prev,
+                  {
+                    size: variantSize.trim(),
+                    color: variantColor.trim(),
+                    price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : undefined,
+                    stock: Math.max(0, Number(variantStock) || 0),
+                  },
+                ]);
+                setVariantSize('');
+                setVariantColor('');
+                setVariantPrice('');
+                setVariantStock('0');
+              }}
+            />
+            {existingVariants.map((v) => (
+              <View key={v.id} style={styles.subItemRow}>
+                <Text style={styles.helperText}>
+                  • {v.variantName} — {v.sellingPrice} ({v.currentStock})
+                </Text>
+                <Pressable onPress={() => deleteProductVariant(v.id)}>
+                  <Text style={styles.removeLink}>{t('products.remove')}</Text>
+                </Pressable>
+              </View>
+            ))}
             {draftVariants.map((v, idx) => (
-              <Text key={`${v.size}-${v.color}-${idx}`} style={styles.helperText}>
-                • {[v.size, v.color].filter(Boolean).join(' / ')} — Stock: {v.stock}
-              </Text>
+              <View key={`${v.size}-${v.color}-${idx}`} style={styles.subItemRow}>
+                <Text style={styles.helperText}>
+                  • {[v.size, v.color].filter(Boolean).join(' / ')}
+                  {v.price ? ` — ${v.price}` : ''} ({v.stock})
+                </Text>
+                <Pressable onPress={() => setDraftVariants((prev) => prev.filter((_, i) => i !== idx))}>
+                  <Text style={styles.removeLink}>{t('products.remove')}</Text>
+                </Pressable>
+              </View>
             ))}
           </View>
         ) : null}
@@ -474,18 +683,18 @@ export default function ProductFormScreen() {
         {featureConfig.enableUnitConversions ? (
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>
-              Unit Conversions ({existingUnits.length + draftUnits.length})
+              {t('products.unitConversions')} ({existingUnits.length + draftUnits.length})
             </Text>
             <View style={styles.rowInputs}>
               <AppInput
-                label="Pack Unit"
+                label={t('products.packUnit')}
                 value={unitNameDraft}
                 onChangeText={setUnitNameDraft}
-                placeholder="carton / dozen"
+                placeholder={t('products.packUnitPlaceholder')}
                 containerStyle={styles.half}
               />
               <AppInput
-                label="Base Units Inside"
+                label={t('products.baseUnitsInside')}
                 value={unitFactorDraft}
                 onChangeText={setUnitFactorDraft}
                 keyboardType="numeric"
@@ -494,7 +703,7 @@ export default function ProductFormScreen() {
             </View>
             <View style={styles.rowInputs}>
               <AppInput
-                label="Unit Price"
+                label={t('products.unitPrice')}
                 value={unitPriceDraft}
                 onChangeText={setUnitPriceDraft}
                 keyboardType="numeric"
@@ -502,7 +711,7 @@ export default function ProductFormScreen() {
               />
               <View style={[styles.half, { justifyContent: 'flex-end' }]}>
                 <AppButton
-                  title="+ Add Unit"
+                  title={t('products.addUnit')}
                   variant="secondary"
                   compact
                   onPress={() => {
@@ -523,28 +732,46 @@ export default function ProductFormScreen() {
                 />
               </View>
             </View>
+            {existingUnits.map((u) => (
+              <View key={u.id} style={styles.subItemRow}>
+                <Text style={styles.helperText}>
+                  • 1 {u.unitName} = {u.conversionFactor} {watch('unit')} ({u.retailPrice})
+                </Text>
+                <Pressable onPress={() => deleteProductUnit(u.id)}>
+                  <Text style={styles.removeLink}>{t('products.remove')}</Text>
+                </Pressable>
+              </View>
+            ))}
             {draftUnits.map((u, idx) => (
-              <Text key={`${u.unitName}-${idx}`} style={styles.helperText}>
-                • 1 {u.unitName} = {u.conversionFactor} base units
-              </Text>
+              <View key={`${u.unitName}-${idx}`} style={styles.subItemRow}>
+                <Text style={styles.helperText}>
+                  • 1 {u.unitName} = {u.conversionFactor} {watch('unit')}
+                  {u.retailPrice > 0 ? ` (${u.retailPrice})` : ''}
+                </Text>
+                <Pressable onPress={() => setDraftUnits((prev) => prev.filter((_, i) => i !== idx))}>
+                  <Text style={styles.removeLink}>{t('products.remove')}</Text>
+                </Pressable>
+              </View>
             ))}
           </View>
         ) : null}
 
         {featureConfig.enableSerialImei ? (
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>Serial / IMEI Numbers ({draftSerials.length})</Text>
+            <Text style={styles.label}>
+              {t('products.serialsImei')} ({existingSerials.length + draftSerials.length})
+            </Text>
             <View style={styles.rowInputs}>
               <AppInput
                 label="Serial / IMEI"
                 value={serialDraft}
                 onChangeText={setSerialDraft}
-                placeholder="Enter IMEI or Serial"
+                placeholder={t('products.serialPlaceholder')}
                 containerStyle={styles.half}
               />
               <View style={[styles.half, { justifyContent: 'flex-end' }]}>
                 <AppButton
-                  title="+ Add IMEI"
+                  title={t('products.addSerial')}
                   variant="secondary"
                   compact
                   onPress={() => {
@@ -555,10 +782,96 @@ export default function ProductFormScreen() {
                 />
               </View>
             </View>
+            {existingSerials.map((sn) => (
+              <View key={sn.id} style={styles.subItemRow}>
+                <Text style={styles.helperText}>
+                  • {sn.serialNumber} ({sn.status})
+                </Text>
+                {sn.status === 'in_stock' ? (
+                  <Pressable onPress={() => deleteProductSerial(sn.id)}>
+                    <Text style={styles.removeLink}>{t('products.remove')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
             {draftSerials.map((sn, idx) => (
-              <Text key={`${sn}-${idx}`} style={styles.helperText}>
-                • {sn}
-              </Text>
+              <View key={`${sn}-${idx}`} style={styles.subItemRow}>
+                <Text style={styles.helperText}>• {sn}</Text>
+                <Pressable onPress={() => setDraftSerials((prev) => prev.filter((_, i) => i !== idx))}>
+                  <Text style={styles.removeLink}>{t('products.remove')}</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {featureConfig.enableCustomerPricing ? (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>
+              {t('products.customerPricing')} ({existingCustomerPrices.length + draftCustomerPrices.length})
+            </Text>
+            {customers.length === 0 ? (
+              <Text style={styles.helperText}>{t('products.noCustomers')}</Text>
+            ) : (
+              <>
+                <ChipSelector
+                  wrap
+                  selected={selectedCustomerId}
+                  onSelect={setSelectedCustomerId}
+                  options={customers.map((c) => ({ value: c.id, label: c.name }))}
+                />
+                <View style={styles.inlineAddRow}>
+                  <AppInput
+                    label={t('products.customPrice')}
+                    value={customerPriceDraft}
+                    onChangeText={setCustomerPriceDraft}
+                    keyboardType="numeric"
+                    containerStyle={{ flex: 1 }}
+                  />
+                  <AppButton
+                    title={t('products.addCustomerPrice')}
+                    variant="secondary"
+                    compact
+                    onPress={() => {
+                      const price = Number(customerPriceDraft);
+                      const targetId = selectedCustomerId || customers[0]?.id;
+                      const cust = customers.find((c) => c.id === targetId);
+                      if (!cust || !Number.isFinite(price) || price <= 0) return;
+                      setDraftCustomerPrices((prev) => [
+                        ...prev.filter((item) => item.customerId !== cust.id),
+                        { customerId: cust.id, customerName: cust.name, customPrice: price },
+                      ]);
+                      setCustomerPriceDraft('');
+                    }}
+                  />
+                </View>
+              </>
+            )}
+            {existingCustomerPrices.map((cp) => {
+              const custName = customers.find((c) => c.id === cp.customerId)?.name ?? cp.customerId;
+              return (
+                <View key={cp.id} style={styles.subItemRow}>
+                  <Text style={styles.helperText}>
+                    • {custName}: {cp.customPrice} / {cp.unitName}
+                  </Text>
+                  <Pressable onPress={() => deleteCustomerPrice(cp.id)}>
+                    <Text style={styles.removeLink}>{t('products.remove')}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+            {draftCustomerPrices.map((cp) => (
+              <View key={cp.customerId} style={styles.subItemRow}>
+                <Text style={styles.helperText}>
+                  • {cp.customerName}: {cp.customPrice}
+                </Text>
+                <Pressable
+                  onPress={() =>
+                    setDraftCustomerPrices((prev) => prev.filter((item) => item.customerId !== cp.customerId))
+                  }>
+                  <Text style={styles.removeLink}>{t('products.remove')}</Text>
+                </Pressable>
+              </View>
             ))}
           </View>
         ) : null}
@@ -632,5 +945,72 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+  },
+  inlineAddRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: Spacing.sm,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  imageRow: {
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  imageWrap: {
+    position: 'relative',
+    width: 72,
+    height: 72,
+    borderRadius: 10,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  imageThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  imageRemoveBtn: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageRemoveText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 16,
+  },
+  syncNotice: {
+    ...Typography.caption,
+    color: Colors.primaryDark,
+    fontWeight: '600',
+  },
+  subItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    paddingVertical: 2,
+  },
+  removeLink: {
+    ...Typography.caption,
+    color: Colors.error,
+    fontWeight: '600',
+  },
+  manageLink: {
+    ...Typography.caption,
+    color: Colors.primaryDark,
+    fontWeight: '600',
   },
 });

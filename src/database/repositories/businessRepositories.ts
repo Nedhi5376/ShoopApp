@@ -1539,4 +1539,20 @@ export class SqliteProductExtensionRepository {
     );
     return p;
   }
+
+  async deleteVariant(id: string): Promise<void> {
+    await this.db.runAsync('DELETE FROM product_variants WHERE id = ?', id);
+  }
+
+  async deleteUnit(id: string): Promise<void> {
+    await this.db.runAsync('DELETE FROM product_units WHERE id = ?', id);
+  }
+
+  async deleteSerial(id: string): Promise<void> {
+    await this.db.runAsync('DELETE FROM product_serials WHERE id = ?', id);
+  }
+
+  async deleteCustomerPrice(id: string): Promise<void> {
+    await this.db.runAsync('DELETE FROM customer_product_prices WHERE id = ?', id);
+  }
 }

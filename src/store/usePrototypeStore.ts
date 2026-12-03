@@ -126,6 +126,8 @@ interface PrototypeState {
   switchShop: (shopId: string) => void;
 
   // Product actions
+  addCategory: (name: string) => Category;
+  deleteCategory: (id: string) => { ok: boolean; reason?: 'last_category' | 'in_use' };
   upsertProduct: (
     data: Omit<Product, 'id' | 'shopId' | 'createdAt' | 'updatedAt' | 'isActive'>,
     existingId?: string
@@ -136,18 +138,22 @@ interface PrototypeState {
     data: Omit<ProductVariant, 'id' | 'shopId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
   ) => ProductVariant;
+  deleteProductVariant: (id: string) => void;
   upsertProductUnit: (
     data: Omit<ProductUnit, 'id' | 'shopId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
   ) => ProductUnit;
+  deleteProductUnit: (id: string) => void;
   upsertProductSerial: (
     data: Omit<ProductSerial, 'id' | 'shopId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
   ) => ProductSerial;
+  deleteProductSerial: (id: string) => void;
   upsertCustomerPrice: (
     data: Omit<CustomerProductPrice, 'id' | 'shopId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
   ) => CustomerProductPrice;
+  deleteCustomerPrice: (id: string) => void;
 
   // Customer & Supplier actions
   addCustomer: (data: Omit<Customer, 'id' | 'shopId' | 'createdAt'>) => Customer;
@@ -344,7 +350,8 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         featureConfig: resolveFeatureConfig(businessType, updates.featureConfig ?? state.shop.featureConfig),
       };
       void foundationPersistence.saveShopProfile(nextShop, true).catch(() => undefined);
-      const shouldUpdateCategories = Boolean(updates.businessType) && state.products.length === 0;
+      const businessTypeChanged = Boolean(updates.businessType && updates.businessType !== state.shop.businessType);
+      const shouldUpdateCategories = Boolean(updates.businessType) && (state.products.length === 0 || businessTypeChanged);
       const nextCategories = shouldUpdateCategories
         ? buildDefaultCategoriesForBusiness(nextShop.id, businessType)
         : state.categories;
@@ -544,6 +551,74 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       pendingSyncCount: state.pendingSyncCount + 1,
     });
     return price;
+  },
+
+  addCategory: (name) => {
+    const trimmed = name.trim();
+    const state = get();
+    const existing = state.categories.find((c) => c.name.toLowerCase() === trimmed.toLowerCase());
+    if (existing) return existing;
+    const created: Category = {
+      id: makeId('cat'),
+      shopId: state.shop.id,
+      name: trimmed,
+    };
+    const nextCategories = [...state.categories, created];
+    void businessPersistence.saveCategoriesForShop(state.shop.id, nextCategories).catch(() => undefined);
+    set({
+      categories: nextCategories,
+      pendingSyncCount: state.pendingSyncCount + 1,
+    });
+    return created;
+  },
+
+  deleteCategory: (id) => {
+    const state = get();
+    if (state.categories.length <= 1) {
+      return { ok: false, reason: 'last_category' };
+    }
+    if (state.products.some((p) => p.categoryId === id)) {
+      return { ok: false, reason: 'in_use' };
+    }
+    const nextCategories = state.categories.filter((c) => c.id !== id);
+    void businessPersistence.saveCategoriesForShop(state.shop.id, nextCategories).catch(() => undefined);
+    set({
+      categories: nextCategories,
+      pendingSyncCount: state.pendingSyncCount + 1,
+    });
+    return { ok: true };
+  },
+
+  deleteProductVariant: (id) => {
+    void businessPersistence.deleteProductVariant(id).catch(() => undefined);
+    set((state) => ({
+      productVariants: state.productVariants.filter((v) => v.id !== id),
+      pendingSyncCount: state.pendingSyncCount + 1,
+    }));
+  },
+
+  deleteProductUnit: (id) => {
+    void businessPersistence.deleteProductUnit(id).catch(() => undefined);
+    set((state) => ({
+      productUnits: state.productUnits.filter((u) => u.id !== id),
+      pendingSyncCount: state.pendingSyncCount + 1,
+    }));
+  },
+
+  deleteProductSerial: (id) => {
+    void businessPersistence.deleteProductSerial(id).catch(() => undefined);
+    set((state) => ({
+      productSerials: state.productSerials.filter((s) => s.id !== id),
+      pendingSyncCount: state.pendingSyncCount + 1,
+    }));
+  },
+
+  deleteCustomerPrice: (id) => {
+    void businessPersistence.deleteCustomerPrice(id).catch(() => undefined);
+    set((state) => ({
+      customerPrices: state.customerPrices.filter((p) => p.id !== id),
+      pendingSyncCount: state.pendingSyncCount + 1,
+    }));
   },
 
   upsertProduct: (data, existingId) => {

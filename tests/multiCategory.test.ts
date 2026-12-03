@@ -243,4 +243,92 @@ describe('5-Category Multi-Business Platform', () => {
     expect(soldSerial?.status).toBe('sold');
     expect(soldSerial?.warrantyEndsAt).toBeTruthy();
   });
+
+  it('updates categories on completeShopSetup businessType change, supports custom categories, and deletes sub-items', () => {
+    const store = usePrototypeStore.getState();
+
+    // Even when products exist, changing businessType in setup updates default product categories
+    store.completeShopSetup({ businessType: 'clothing_fashion' });
+    const catNames = usePrototypeStore.getState().categories.map((c) => c.name);
+    expect(catNames).toContain("Men's Clothing");
+    expect(catNames).not.toContain('Grains & Sugar');
+
+    // Custom category creation (deduplicated case-insensitively)
+    const custom = store.addCategory('Sportswear');
+    expect(usePrototypeStore.getState().categories.some((c) => c.id === custom.id)).toBe(true);
+    const duplicate = store.addCategory('sportswear');
+    expect(duplicate.id).toBe(custom.id);
+
+    // Deleting variants, units, serials, and customer prices
+    const prod = store.upsertProduct({
+      categoryId: custom.id,
+      name: 'Jersey',
+      buyingPrice: 300,
+      sellingPrice: 500,
+      unit: 'pcs',
+      currentStock: 5,
+      minimumStock: 1,
+      imageUris: ['file:///jersey-1.jpg'],
+    });
+    expect(prod.imageUris).toEqual(['file:///jersey-1.jpg']);
+
+    const variant = store.upsertProductVariant({
+      productId: prod.id,
+      variantName: 'M / Blue',
+      buyingPrice: 300,
+      sellingPrice: 500,
+      currentStock: 5,
+      minimumStock: 1,
+      isActive: true,
+    });
+    const unit = store.upsertProductUnit({
+      productId: prod.id,
+      unitName: 'carton',
+      conversionFactor: 10,
+      isBaseUnit: false,
+      retailPrice: 4500,
+    });
+    const serial = store.upsertProductSerial({
+      productId: prod.id,
+      serialNumber: 'SN-123',
+      status: 'in_stock',
+    });
+    const cust = store.addCustomer({ name: 'Team Buyer' });
+    const cp = store.upsertCustomerPrice({
+      customerId: cust.id,
+      productId: prod.id,
+      unitName: 'pcs',
+      customPrice: 450,
+    });
+
+    store.deleteProductVariant(variant.id);
+    store.deleteProductUnit(unit.id);
+    store.deleteProductSerial(serial.id);
+    store.deleteCustomerPrice(cp.id);
+
+    const after = usePrototypeStore.getState();
+    expect(after.productVariants.some((v) => v.id === variant.id)).toBe(false);
+    expect(after.productUnits.some((u) => u.id === unit.id)).toBe(false);
+    expect(after.productSerials.some((s) => s.id === serial.id)).toBe(false);
+    expect(after.customerPrices.some((p) => p.id === cp.id)).toBe(false);
+
+    // Safe category deletion: blocked when in use, allowed when empty, blocked for last category
+    expect(store.deleteCategory(custom.id)).toEqual({ ok: false, reason: 'in_use' });
+    const emptyCat = store.addCategory('Temp Empty');
+    expect(store.deleteCategory(emptyCat.id)).toEqual({ ok: true });
+    expect(usePrototypeStore.getState().categories.some((c) => c.id === emptyCat.id)).toBe(false);
+
+    // Delete all other empty categories in a fresh business until only 1 remains
+    store.createBusiness({
+      name: 'Clean Shop',
+      ownerName: 'Chaltu',
+      businessType: 'clothing_fashion',
+    });
+    const cleanCats = usePrototypeStore.getState().categories;
+    for (let i = 1; i < cleanCats.length; i += 1) {
+      expect(store.deleteCategory(cleanCats[i].id)).toEqual({ ok: true });
+    }
+    expect(usePrototypeStore.getState().categories).toHaveLength(1);
+    expect(store.deleteCategory(cleanCats[0].id)).toEqual({ ok: false, reason: 'last_category' });
+  });
 });

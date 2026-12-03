@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -86,6 +86,14 @@ export default function ProductDetailScreen() {
             <Text style={styles.desc}>{product.description}</Text>
           ) : null}
 
+          {product.imageUris && product.imageUris.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.imageRow}>
+              {product.imageUris.map((uri, idx) => (
+                <Image key={`${uri}-${idx}`} source={{ uri }} style={styles.imageThumb} />
+              ))}
+            </ScrollView>
+          ) : null}
+
           <View style={styles.divider} />
 
           <View style={styles.row}>
@@ -120,7 +128,7 @@ export default function ProductDetailScreen() {
           ) : null}
           {product.wholesalePrice !== undefined ? (
             <View style={styles.row}>
-              <Text style={styles.label}>Wholesale Price</Text>
+              <Text style={styles.label}>{t('products.wholesalePrice')}</Text>
               <Text style={styles.val}>
                 {formatCurrency(product.wholesalePrice, currency)}
                 {product.minWholesaleQty ? ` (min ${product.minWholesaleQty})` : ''}
@@ -129,19 +137,19 @@ export default function ProductDetailScreen() {
           ) : null}
           {product.expiryDate ? (
             <View style={styles.row}>
-              <Text style={styles.label}>Expiry Date</Text>
+              <Text style={styles.label}>{t('products.expiryDate')}</Text>
               <Text style={styles.val}>{product.expiryDate}</Text>
             </View>
           ) : null}
           {product.warrantyMonths ? (
             <View style={styles.row}>
-              <Text style={styles.label}>Warranty</Text>
-              <Text style={styles.val}>{product.warrantyMonths} months</Text>
+              <Text style={styles.label}>{t('products.warrantyMonths')}</Text>
+              <Text style={styles.val}>{product.warrantyMonths}</Text>
             </View>
           ) : null}
           {product.weightUnit || product.lengthUnit ? (
             <View style={styles.row}>
-              <Text style={styles.label}>Specs</Text>
+              <Text style={styles.label}>{t('products.specs')}</Text>
               <Text style={styles.val}>
                 {[product.weightUnit, product.lengthUnit].filter(Boolean).join(' • ')}
               </Text>
@@ -149,7 +157,7 @@ export default function ProductDetailScreen() {
           ) : null}
           {variants.length > 0 ? (
             <View style={styles.row}>
-              <Text style={styles.label}>Variants</Text>
+              <Text style={styles.label}>{t('products.variants')}</Text>
               <Text style={styles.val}>
                 {variants.map((v) => `${v.variantName} (${v.currentStock})`).join(', ')}
               </Text>
@@ -157,7 +165,7 @@ export default function ProductDetailScreen() {
           ) : null}
           {units.length > 0 ? (
             <View style={styles.row}>
-              <Text style={styles.label}>Units</Text>
+              <Text style={styles.label}>{t('products.units')}</Text>
               <Text style={styles.val}>
                 {units.map((u) => `1 ${u.unitName} = ${u.conversionFactor} ${product.unit}`).join(', ')}
               </Text>
@@ -165,7 +173,7 @@ export default function ProductDetailScreen() {
           ) : null}
           {serials.length > 0 ? (
             <View style={styles.row}>
-              <Text style={styles.label}>In-Stock Serials / IMEI</Text>
+              <Text style={styles.label}>{t('products.inStockSerials')}</Text>
               <Text style={styles.val}>
                 {serials.filter((s) => s.status === 'in_stock').length} / {serials.length}
               </Text>
@@ -258,5 +266,16 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: Spacing.sm,
+  },
+  imageRow: {
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  imageThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
 });

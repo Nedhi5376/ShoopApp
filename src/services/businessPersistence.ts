@@ -158,6 +158,38 @@ export const businessPersistence = {
     });
   },
 
+  deleteProductVariant(id: string): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteProductExtensionRepository(db).deleteVariant(id);
+    });
+  },
+
+  deleteProductUnit(id: string): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteProductExtensionRepository(db).deleteUnit(id);
+    });
+  },
+
+  deleteProductSerial(id: string): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteProductExtensionRepository(db).deleteSerial(id);
+    });
+  },
+
+  deleteCustomerPrice(id: string): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteProductExtensionRepository(db).deleteCustomerPrice(id);
+    });
+  },
+
   setActiveShopId(shopId: string): Promise<void> {
     if (!isDatabaseInitialized()) return Promise.resolve();
     return enqueueDatabaseTask(async () => {
