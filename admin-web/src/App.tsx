@@ -374,6 +374,7 @@ export default function App() {
 
         {section === 'settings' ? (
           <SettingsTab
+            creds={creds}
             accounts={accounts}
             settings={settings}
             codes={codes}

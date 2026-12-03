@@ -1,14 +1,17 @@
 import { KeyRound, Save, Wallet } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 
+import type { AdminCredentials } from '../api/adminApi';
 import type {
   ActivationCodeRecord,
   AppSettings,
   ManualPaymentMethod,
   PaymentAccount,
 } from '../types';
+import { TwoFactorSettingsCard } from './TwoFactorSettingsCard';
 
 interface SettingsTabProps {
+  creds: AdminCredentials;
   accounts: PaymentAccount[];
   settings: AppSettings | null;
   codes: ActivationCodeRecord[];
@@ -21,6 +24,7 @@ interface SettingsTabProps {
 }
 
 export function SettingsTab({
+  creds,
   accounts,
   settings,
   codes,
@@ -116,6 +120,8 @@ export function SettingsTab({
           {savedNotice}
         </div>
       ) : null}
+
+      <TwoFactorSettingsCard creds={creds} />
 
       {/* Official Receiving Payment Accounts */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">

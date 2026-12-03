@@ -852,6 +852,31 @@ export class InMemoryBackendStore implements BackendStore {
     return this.buildUserSummary(updated);
   }
 
+  async updateUserTwoFactor(
+    userId: string,
+    updates: {
+      twoFactorEnabled: boolean;
+      twoFactorSecret?: string | null;
+      twoFactorRecoveryCodes?: string[] | null;
+    }
+  ): Promise<UserRecord | null> {
+    const existing = this.users.get(userId);
+    if (!existing) return null;
+    const updated: UserRecord = {
+      ...existing,
+      twoFactorEnabled: updates.twoFactorEnabled,
+      twoFactorSecret:
+        updates.twoFactorSecret !== undefined ? updates.twoFactorSecret : existing.twoFactorSecret,
+      twoFactorRecoveryCodes:
+        updates.twoFactorRecoveryCodes !== undefined
+          ? updates.twoFactorRecoveryCodes
+          : existing.twoFactorRecoveryCodes,
+      updatedAt: new Date().toISOString(),
+    };
+    this.users.set(userId, updated);
+    return updated;
+  }
+
   async getAppSettings(): Promise<AppSettingsRecord> {
     return { ...this.appSettings };
   }

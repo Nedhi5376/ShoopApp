@@ -77,6 +77,11 @@ function mapUser(row: PrismaUser): UserRecord {
     role: row.role as UserRecord['role'],
     isActive: row.isActive,
     subscriptionStatus: row.subscriptionStatus as LicenseStatus,
+    twoFactorEnabled: row.twoFactorEnabled,
+    twoFactorSecret: row.twoFactorSecret,
+    twoFactorRecoveryCodes: Array.isArray(row.twoFactorRecoveryCodes)
+      ? (row.twoFactorRecoveryCodes as string[])
+      : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -1327,6 +1332,37 @@ export class PrismaBackendStore implements BackendStore {
 
     const list = await this.listAdminUsers();
     return list.find((u) => u.id === userId) ?? null;
+  }
+
+  async updateUserTwoFactor(
+    userId: string,
+    updates: {
+      twoFactorEnabled: boolean;
+      twoFactorSecret?: string | null;
+      twoFactorRecoveryCodes?: string[] | null;
+    }
+  ): Promise<UserRecord | null> {
+    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) return null;
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        twoFactorEnabled: updates.twoFactorEnabled,
+        ...(updates.twoFactorSecret !== undefined
+          ? { twoFactorSecret: updates.twoFactorSecret }
+          : {}),
+        ...(updates.twoFactorRecoveryCodes !== undefined
+          ? {
+              twoFactorRecoveryCodes:
+                updates.twoFactorRecoveryCodes === null
+                  ? Prisma.DbNull
+                  : updates.twoFactorRecoveryCodes,
+            }
+          : {}),
+      },
+    });
+    return mapUser(updated);
   }
 
   async getAppSettings(): Promise<AppSettingsRecord> {

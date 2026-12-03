@@ -87,21 +87,70 @@ async function apiFetch<T>(
   return body as T;
 }
 
+export type AdminLoginResult =
+  | { status: 'authenticated'; credentials: AdminCredentials }
+  | { status: 'requires_2fa'; twoFactorToken: string; label: string };
+
 export async function loginWithAdminCredentials(input: {
   identifier: string;
   password: string;
-}): Promise<AdminCredentials> {
+}): Promise<AdminLoginResult> {
   const trimmed = input.identifier.trim();
   const payload = trimmed.includes('@')
     ? { email: trimmed, password: input.password }
     : { phone: trimmed, password: input.password };
 
   const res = await apiFetch<{
+    requiresTwoFactor?: boolean;
+    twoFactorToken?: string;
     user: { id: string; email?: string; phone?: string; role: string };
-    accessToken: string;
+    accessToken?: string;
   }>('/api/auth/login', null, {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+
+  if (res.user.role !== 'platform_admin') {
+    throw new Error('This account does not have platform_admin privileges.');
+  }
+
+  const label = res.user.email || res.user.phone || 'Platform Admin';
+
+  if (res.requiresTwoFactor && res.twoFactorToken) {
+    return {
+      status: 'requires_2fa',
+      twoFactorToken: res.twoFactorToken,
+      label,
+    };
+  }
+
+  if (!res.accessToken) {
+    throw new Error('Authentication failed: missing access token.');
+  }
+
+  return {
+    status: 'authenticated',
+    credentials: {
+      mode: 'jwt',
+      accessToken: res.accessToken,
+      label,
+    },
+  };
+}
+
+export async function verifyAdminTwoFactorLogin(input: {
+  twoFactorToken: string;
+  code: string;
+}): Promise<AdminCredentials> {
+  const res = await apiFetch<{
+    user: { id: string; email?: string; phone?: string; role: string };
+    accessToken: string;
+  }>('/api/auth/2fa/verify-login', null, {
+    method: 'POST',
+    body: JSON.stringify({
+      twoFactorToken: input.twoFactorToken,
+      code: input.code.trim(),
+    }),
   });
 
   if (res.user.role !== 'platform_admin') {
@@ -113,6 +162,57 @@ export async function loginWithAdminCredentials(input: {
     accessToken: res.accessToken,
     label: res.user.email || res.user.phone || 'Platform Admin',
   };
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  recoveryCodesRemaining: number;
+}
+
+export interface TwoFactorSetupPayload {
+  secret: string;
+  otpauthUri: string;
+  setupToken: string;
+}
+
+export async function fetchTwoFactorStatus(creds: AdminCredentials): Promise<TwoFactorStatus> {
+  return apiFetch<TwoFactorStatus>('/api/auth/2fa/status', creds);
+}
+
+export async function setupTwoFactor(creds: AdminCredentials): Promise<TwoFactorSetupPayload> {
+  return apiFetch<TwoFactorSetupPayload>('/api/auth/2fa/setup', creds, {
+    method: 'POST',
+  });
+}
+
+export async function enableTwoFactor(
+  creds: AdminCredentials,
+  input: { setupToken: string; code: string }
+): Promise<{ enabled: boolean; recoveryCodes: string[] }> {
+  return apiFetch<{ enabled: boolean; recoveryCodes: string[] }>('/api/auth/2fa/enable', creds, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function disableTwoFactor(
+  creds: AdminCredentials,
+  input: { password: string; code: string }
+): Promise<{ enabled: boolean }> {
+  return apiFetch<{ enabled: boolean }>('/api/auth/2fa/disable', creds, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function regenerateRecoveryCodes(
+  creds: AdminCredentials,
+  code: string
+): Promise<{ recoveryCodes: string[] }> {
+  return apiFetch<{ recoveryCodes: string[] }>('/api/auth/2fa/recovery-codes', creds, {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
 }
 
 export async function registerAdminAccount(input: {

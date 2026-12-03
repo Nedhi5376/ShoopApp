@@ -13,10 +13,13 @@ model User {
   phone              String?             @unique
   fullName           String              @default("") @map("full_name")
   passwordHash       String              @map("password_hash")
-  role               String              @default("shop_owner") // "shop_owner" | "platform_admin"
-  isActive           Boolean             @default(true) @map("is_active")
-  subscriptionStatus String              @default("trial") @map("subscription_status") // "trial" | "free_basic" | "active"
-  createdAt          DateTime            @default(now()) @map("created_at")
+  role                   String              @default("shop_owner") // "shop_owner" | "platform_admin"
+  isActive               Boolean             @default(true) @map("is_active")
+  subscriptionStatus     String              @default("trial") @map("subscription_status") // "trial" | "free_basic" | "active"
+  twoFactorEnabled       Boolean             @default(false) @map("two_factor_enabled")
+  twoFactorSecret        String?             @map("two_factor_secret")
+  twoFactorRecoveryCodes Json?               @map("two_factor_recovery_codes")
+  createdAt              DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 
   ownedShops         Shop[]              @relation("ShopOwner")

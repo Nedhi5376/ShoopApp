@@ -10,6 +10,9 @@ export interface UserRecord {
   role: UserRole;
   isActive?: boolean;
   subscriptionStatus?: LicenseStatus;
+  twoFactorEnabled?: boolean;
+  twoFactorSecret?: string | null;
+  twoFactorRecoveryCodes?: string[] | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -512,6 +515,14 @@ export interface BackendStore {
     userId: string,
     updates: { isActive?: boolean; subscriptionStatus?: LicenseStatus }
   ): Promise<AdminUserSummary | null>;
+  updateUserTwoFactor(
+    userId: string,
+    updates: {
+      twoFactorEnabled: boolean;
+      twoFactorSecret?: string | null;
+      twoFactorRecoveryCodes?: string[] | null;
+    }
+  ): Promise<UserRecord | null>;
 
   getAppSettings(): Promise<AppSettingsRecord>;
   updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord>;
