@@ -86,6 +86,37 @@ export const cloudAuthService = {
   },
 
   /**
+   * Rotates an expired access token using the stored refresh token and persists the updated session.
+   */
+  async refreshSession(
+    session: CloudSession,
+    baseUrl: string = APP_CONFIG.api.baseUrl,
+    fetchFn?: FetchLike
+  ): Promise<CloudSession | null> {
+    if (!session.refreshToken) return null;
+    const fetchImpl: FetchLike = fetchFn ?? (fetch as unknown as FetchLike);
+    try {
+      const res = await fetchImpl(`${baseUrl}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { accessToken?: string; refreshToken?: string };
+      if (!body.accessToken || !body.refreshToken) return null;
+      const updated: CloudSession = {
+        ...session,
+        accessToken: body.accessToken,
+        refreshToken: body.refreshToken,
+      };
+      await this.saveSession(updated);
+      return updated;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
    * Authenticates (login or register) a shop owner cloud account and ensures a remote shop exists.
    */
   async connectAccount(input: {

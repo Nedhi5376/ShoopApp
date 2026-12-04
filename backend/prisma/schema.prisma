@@ -25,8 +25,20 @@ model User {
   ownedShops         Shop[]              @relation("ShopOwner")
   memberships        ShopUser[]
   paymentSubmissions PaymentSubmission[]
+  refreshTokens      RefreshToken[]
 
   @@map("users")
+}
+
+model RefreshToken {
+  tokenHash String   @id @map("token_hash")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
 }
 
 model BusinessCategory {

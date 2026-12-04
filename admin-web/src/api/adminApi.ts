@@ -17,6 +17,7 @@ import type {
 export interface AdminCredentials {
   mode: 'jwt' | 'key';
   accessToken?: string;
+  refreshToken?: string;
   adminKey?: string;
   label: string;
 }
@@ -62,19 +63,68 @@ function authHeaders(creds: AdminCredentials): Record<string, string> {
   return {};
 }
 
+let refreshPromise: Promise<boolean> | null = null;
+
+async function refreshAdminJwt(creds: AdminCredentials): Promise<boolean> {
+  if (creds.mode !== 'jwt' || !creds.refreshToken) {
+    return false;
+  }
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_ORIGIN}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: creds.refreshToken }),
+      });
+      if (!res.ok) {
+        saveStoredCredentials(null);
+        return false;
+      }
+      const data = (await res.json()) as { accessToken?: string; refreshToken?: string };
+      if (!data.accessToken || !data.refreshToken) {
+        saveStoredCredentials(null);
+        return false;
+      }
+      creds.accessToken = data.accessToken;
+      creds.refreshToken = data.refreshToken;
+      saveStoredCredentials(creds);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
 async function apiFetch<T>(
   path: string,
   creds: AdminCredentials | null,
   init?: RequestInit
 ): Promise<T> {
-  const res = await fetch(`${API_ORIGIN}${path}`, {
-    ...init,
-    headers: {
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(creds ? authHeaders(creds) : {}),
-      ...(init?.headers as Record<string, string> | undefined),
-    },
-  });
+  const execute = () =>
+    fetch(`${API_ORIGIN}${path}`, {
+      ...init,
+      headers: {
+        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(creds ? authHeaders(creds) : {}),
+        ...(init?.headers as Record<string, string> | undefined),
+      },
+    });
+
+  let res = await execute();
+  if (res.status === 401 && creds?.mode === 'jwt' && creds.refreshToken) {
+    const refreshed = await refreshAdminJwt(creds);
+    if (refreshed) {
+      res = await execute();
+    }
+  }
 
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
@@ -105,6 +155,7 @@ export async function loginWithAdminCredentials(input: {
     twoFactorToken?: string;
     user: { id: string; email?: string; phone?: string; role: string };
     accessToken?: string;
+    refreshToken?: string;
   }>('/api/auth/login', null, {
     method: 'POST',
     body: JSON.stringify(payload),
@@ -133,6 +184,7 @@ export async function loginWithAdminCredentials(input: {
     credentials: {
       mode: 'jwt',
       accessToken: res.accessToken,
+      refreshToken: res.refreshToken,
       label,
     },
   };
@@ -145,6 +197,7 @@ export async function verifyAdminTwoFactorLogin(input: {
   const res = await apiFetch<{
     user: { id: string; email?: string; phone?: string; role: string };
     accessToken: string;
+    refreshToken?: string;
   }>('/api/auth/2fa/verify-login', null, {
     method: 'POST',
     body: JSON.stringify({
@@ -160,6 +213,7 @@ export async function verifyAdminTwoFactorLogin(input: {
   return {
     mode: 'jwt',
     accessToken: res.accessToken,
+    refreshToken: res.refreshToken,
     label: res.user.email || res.user.phone || 'Platform Admin',
   };
 }
@@ -229,6 +283,7 @@ export async function registerAdminAccount(input: {
   const res = await apiFetch<{
     user: { id: string; email?: string; phone?: string; role: string };
     accessToken: string;
+    refreshToken?: string;
   }>('/api/auth/register', null, {
     method: 'POST',
     headers: { 'x-admin-key': input.adminKey.trim() },
@@ -238,6 +293,7 @@ export async function registerAdminAccount(input: {
   return {
     mode: 'jwt',
     accessToken: res.accessToken,
+    refreshToken: res.refreshToken,
     label: res.user.email || res.user.phone || 'Platform Admin',
   };
 }

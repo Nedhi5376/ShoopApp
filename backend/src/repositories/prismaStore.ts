@@ -91,8 +91,6 @@ function mapUser(row: PrismaUser): UserRecord {
  * PostgreSQL-backed Prisma implementation of BackendStore for production deployment.
  */
 export class PrismaBackendStore implements BackendStore {
-  private refreshTokens = new Map<string, string>();
-
   constructor(private readonly prisma: PrismaClient) {}
 
   async createUser(
@@ -133,15 +131,25 @@ export class PrismaBackendStore implements BackendStore {
   }
 
   async storeRefreshToken(tokenHash: string, userId: string): Promise<void> {
-    this.refreshTokens.set(tokenHash, userId);
+    await this.prisma.refreshToken.upsert({
+      where: { tokenHash },
+      create: { tokenHash, userId },
+      update: { userId },
+    });
   }
 
   async hasRefreshToken(tokenHash: string): Promise<boolean> {
-    return this.refreshTokens.has(tokenHash);
+    const row = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
+      select: { tokenHash: true },
+    });
+    return Boolean(row);
   }
 
   async revokeRefreshToken(tokenHash: string): Promise<void> {
-    this.refreshTokens.delete(tokenHash);
+    await this.prisma.refreshToken.deleteMany({
+      where: { tokenHash },
+    });
   }
 
   async createShop(

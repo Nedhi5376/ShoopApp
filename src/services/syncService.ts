@@ -41,11 +41,40 @@ export async function syncNow(options?: {
     return err('UNAUTHORIZED', 'Connect a cloud phone account before syncing.');
   }
 
+  let activeSession = session;
   const baseUrl = options?.baseUrl ?? APP_CONFIG.api.baseUrl;
   const fetchImpl: FetchLike = options?.fetchFn ?? (fetch as unknown as FetchLike);
   const storeState = usePrototypeStore.getState();
   const localShopId = storeState.shop.id;
   const deviceId = storeState.license.deviceId;
+
+  const fetchWithRefresh = async (
+    url: string,
+    init: { method?: string; headers?: Record<string, string>; body?: string }
+  ): Promise<Awaited<ReturnType<FetchLike>>> => {
+    const res = await fetchImpl(url, {
+      ...init,
+      headers: {
+        ...init.headers,
+        Authorization: `Bearer ${activeSession.accessToken}`,
+      },
+    });
+    if (res.status !== 401) {
+      return res;
+    }
+    const refreshed = await cloudAuthService.refreshSession(activeSession, baseUrl, fetchImpl);
+    if (!refreshed) {
+      return res;
+    }
+    activeSession = refreshed;
+    return fetchImpl(url, {
+      ...init,
+      headers: {
+        ...init.headers,
+        Authorization: `Bearer ${activeSession.accessToken}`,
+      },
+    });
+  };
 
   storeState.setSyncStatus('syncing');
 
@@ -62,11 +91,10 @@ export async function syncNow(options?: {
       if (pending.length > 0) {
         let pushRes: Awaited<ReturnType<FetchLike>>;
         try {
-          pushRes = await fetchImpl(`${baseUrl}/shops/${session.cloudShopId}/sync/push`, {
+          pushRes = await fetchWithRefresh(`${baseUrl}/shops/${activeSession.cloudShopId}/sync/push`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${session.accessToken}`,
             },
             body: JSON.stringify({
               deviceId,
@@ -99,12 +127,9 @@ export async function syncNow(options?: {
       }
 
       const meta = await syncRepo.getMetadata(localShopId, deviceId);
-      const pullRes = await fetchImpl(
-        `${baseUrl}/shops/${session.cloudShopId}/sync/pull?since=${meta.lastServerCursor}`,
-        {
-          method: 'GET',
-          headers: { Authorization: `Bearer ${session.accessToken}` },
-        }
+      const pullRes = await fetchWithRefresh(
+        `${baseUrl}/shops/${activeSession.cloudShopId}/sync/pull?since=${meta.lastServerCursor}`,
+        { method: 'GET' }
       );
 
       if (!pullRes.ok) {
