@@ -441,7 +441,7 @@
     "freeFeature3": "4-digit PIN lock & offline backup",
     "freeFeature4": "Always view past records even after 15 uses",
     "premiumTierTitle": "Lifetime Offline Premium",
-    "premiumTierPrice": "{{price}} Once Forever",
+    "premiumTierPrice": "{{price}}",
     "premiumFeature1": "Pay once ({{price}}) — no monthly or yearly fees",
     "premiumFeature2": "100% offline lifetime use with unlimited products, sales & customers",
     "premiumFeature3": "Full Profit, COGS, purchases, payables & expense reports",

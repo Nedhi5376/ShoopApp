@@ -441,7 +441,7 @@
     "freeFeature3": "Cufinsa PIN dijiitii 4 fi kuusaa eegumsaa",
     "freeFeature4": "Itti fayyadama 15 boodas galmee duraa ilaaluu ni dandeessu",
     "premiumTierTitle": "Premium Umurii Guutuu (Offline)",
-    "premiumTierPrice": "{{price}} Al-tokko Qofa",
+    "premiumTierPrice": "{{price}}",
     "premiumFeature1": "Al-tokko qofa kaffalaa ({{price}}) — kaffaltiin ji'aa ykn waggaa hin jiru",
     "premiumFeature2": "Umurii guutuu offline meeshaalee, gurgurtaa fi maamiltoota daangaa malee",
     "premiumFeature3": "Gabaasa bu'aa, COGS, bittaa, liqii fi baasii guutuu",
