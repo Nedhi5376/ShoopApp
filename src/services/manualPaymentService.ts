@@ -97,25 +97,7 @@ async function refreshSessionToken(
   session: CloudSession,
   origin: string
 ): Promise<CloudSession | null> {
-  try {
-    const res = await fetch(`${origin}/api/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { accessToken?: string; refreshToken?: string };
-    if (!body.accessToken || !body.refreshToken) return null;
-    const updated: CloudSession = {
-      ...session,
-      accessToken: body.accessToken,
-      refreshToken: body.refreshToken,
-    };
-    await cloudAuthService.saveSession(updated);
-    return updated;
-  } catch {
-    return null;
-  }
+  return cloudAuthService.refreshSession(session, `${origin}/api`);
 }
 
 export async function fetchPaymentAccounts(baseUrl?: string): Promise<{

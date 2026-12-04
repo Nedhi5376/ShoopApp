@@ -2,6 +2,7 @@ import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 
+import { backendConfig } from './config';
 import { InMemoryBackendStore } from './repositories/inMemoryStore';
 import type { BackendStore } from './repositories/types';
 import { createAdminRouter } from './routes/adminRoutes';
@@ -20,7 +21,13 @@ export function createApp(store: BackendStore = new InMemoryBackendStore()) {
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     })
   );
-  app.use(cors());
+  app.use(
+    cors(
+      backendConfig.corsOrigins.length > 0
+        ? { origin: backendConfig.corsOrigins }
+        : undefined
+    )
+  );
   app.use(express.json({ limit: '10mb' }));
   app.use('/uploads', express.static(UPLOADS_ROOT_DIR));
 
@@ -72,7 +79,9 @@ export function createApp(store: BackendStore = new InMemoryBackendStore()) {
   app.use('/api/payment-accounts', paymentAccountsRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const message = err instanceof Error ? err.message : 'Internal server error';
+    const isProd = process.env.NODE_ENV === 'production';
+    const message =
+      !isProd && err instanceof Error ? err.message : 'Internal server error';
     res.status(500).json({ error: 'INTERNAL_ERROR', message });
   });
 

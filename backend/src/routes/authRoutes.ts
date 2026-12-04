@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { backendConfig } from '../config';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
+import { createRateLimiter } from '../middleware/rateLimit';
 import type { BackendStore, UserRecord } from '../repositories/types';
 import { issuePinResetOtp, verifyPinResetOtp } from '../services/otpService';
 import {
@@ -127,8 +128,18 @@ async function verifyTotpOrRecovery(
 
 export function createAuthRouter(store: BackendStore): Router {
   const router = Router();
+  const authRateLimit = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 30,
+    message: 'Too many authentication attempts. Please wait a few minutes and try again.',
+  });
+  const otpRateLimit = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 10,
+    message: 'Too many OTP requests. Please wait a few minutes and try again.',
+  });
 
-  router.post('/register', async (req, res) => {
+  router.post('/register', authRateLimit, async (req, res) => {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
@@ -168,7 +179,7 @@ export function createAuthRouter(store: BackendStore): Router {
     });
   });
 
-  router.post('/login', async (req, res) => {
+  router.post('/login', authRateLimit, async (req, res) => {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
@@ -211,7 +222,7 @@ export function createAuthRouter(store: BackendStore): Router {
     });
   });
 
-  router.post('/2fa/verify-login', async (req, res) => {
+  router.post('/2fa/verify-login', authRateLimit, async (req, res) => {
     const parsed = twoFactorVerifyLoginSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -468,7 +479,7 @@ export function createAuthRouter(store: BackendStore): Router {
     res.json({ ok: true });
   });
 
-  router.post('/pin-otp/request', async (req, res) => {
+  router.post('/pin-otp/request', otpRateLimit, async (req, res) => {
     const parsed = pinOtpRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Valid email is required.' });
@@ -484,7 +495,7 @@ export function createAuthRouter(store: BackendStore): Router {
     });
   });
 
-  router.post('/pin-otp/verify', (req, res) => {
+  router.post('/pin-otp/verify', otpRateLimit, (req, res) => {
     const parsed = pinOtpVerifySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Valid email and 6-digit OTP are required.' });

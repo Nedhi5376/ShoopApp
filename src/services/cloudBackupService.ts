@@ -10,32 +10,6 @@ interface CloudSyncEvent {
   createdAt?: string;
 }
 
-async function refreshAccessToken(
-  session: CloudSession,
-  baseUrl: string,
-  fetchImpl: FetchLike
-): Promise<CloudSession | null> {
-  try {
-    const res = await fetchImpl(`${baseUrl}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { accessToken?: string; refreshToken?: string };
-    if (!body.accessToken || !body.refreshToken) return null;
-    const updated: CloudSession = {
-      ...session,
-      accessToken: body.accessToken,
-      refreshToken: body.refreshToken,
-    };
-    await cloudAuthService.saveSession(updated);
-    return updated;
-  } catch {
-    return null;
-  }
-}
-
 async function fetchWithRefresh(
   session: CloudSession,
   baseUrl: string,
@@ -48,7 +22,7 @@ async function fetchWithRefresh(
   let activeSession = session;
   let res = await makeRequest(activeSession.accessToken);
   if (res.status === 401) {
-    const refreshed = await refreshAccessToken(activeSession, baseUrl, fetchImpl);
+    const refreshed = await cloudAuthService.refreshSession(activeSession, baseUrl, fetchImpl);
     if (refreshed) {
       activeSession = refreshed;
       res = await makeRequest(activeSession.accessToken);

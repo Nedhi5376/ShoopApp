@@ -11,6 +11,10 @@ export const backendConfig = {
   adminApiKey: process.env.ADMIN_API_KEY ?? 'dsb-platform-admin-dev-key',
   defaultLicenseFee: Number(process.env.DEFAULT_LICENSE_FEE ?? 200),
   defaultCurrency: process.env.DEFAULT_CURRENCY ?? 'ETB',
+  corsOrigins: (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
   accessTokenExpiresIn: '15m' as const,
   refreshTokenExpiresIn: '30d' as const,
   smtp: {
