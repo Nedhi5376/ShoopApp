@@ -39,8 +39,8 @@ export function SettingsTab({
     subscriptionFee: 200,
     currency: 'ETB',
     trialDays: 30,
-    supportPhone: '+251 91 500 2026',
-    supportEmail: 'support@digitalshopbook.et',
+    supportPhone: '0924736862',
+    supportEmail: 'nadhiijemal503@gmail.com',
     announcementText: '',
   });
   const [savingKey, setSavingKey] = useState<string | null>(null);
