@@ -30,7 +30,7 @@ export const APP_CONFIG = {
     supportEmail: 'nadhiijemal503@gmail.com',
   },
   languages: [
-    { code: 'om' as LanguageCode, label: 'Afaan Oromoo', nativeLabel: 'Afaan Oromoo', region: 'Oromia / Harargee' },
+    { code: 'om' as LanguageCode, label: 'Afaan Oromoo', nativeLabel: 'Afaan Oromoo', region: 'Oromia' },
     { code: 'am' as LanguageCode, label: 'Afaan Amaaraa', nativeLabel: 'አማርኛ', region: 'Ethiopia' },
     { code: 'en' as LanguageCode, label: 'English', nativeLabel: 'English', region: 'International' },
   ],
