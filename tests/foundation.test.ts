@@ -221,4 +221,31 @@ describe('Phase 2: Application Foundation (SQLite, Migrations, Repositories, Sec
     expect(normalized.code).toBe('DATABASE_ERROR');
     expect(normalized.message).toBe('SQLITE_CONSTRAINT');
   });
+
+  it('isolates license and freeUsesUsed per business in store (Option B)', async () => {
+    await setDatabaseForTests(createInMemorySqliteAdapter());
+    const snapshot = await bootstrapApp();
+    const store = usePrototypeStore.getState();
+
+    // Activate Shop 1
+    expect(store.activateLicense('DSB-TEST-2026-001', '+251911000001')).toBe(true);
+    expect(usePrototypeStore.getState().license.status).toBe('active');
+
+    // Creating Business 2 must start with a fresh trial license and 0 freeUsesUsed
+    const shop2 = usePrototypeStore.getState().createBusiness({
+      name: 'Second Branch',
+      ownerName: 'Owner',
+      businessType: 'general_grocery',
+    });
+    expect(usePrototypeStore.getState().license.status).toBe('trial');
+    expect(usePrototypeStore.getState().freeUsesUsed).toBe(0);
+
+    // Switching back to Shop 1 restores its active license
+    usePrototypeStore.getState().switchShop(snapshot.shop.id);
+    expect(usePrototypeStore.getState().license.status).toBe('active');
+
+    // Switching to Shop 2 restores its trial license
+    usePrototypeStore.getState().switchShop(shop2.id);
+    expect(usePrototypeStore.getState().license.status).toBe('trial');
+  });
 });

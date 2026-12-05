@@ -354,4 +354,89 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
     const updatedPublic = await request(app).get('/api/payment-accounts');
     expect(updatedPublic.body.subscriptionFee).toBe(250);
   });
+
+  it('scopes premium licenses per shop (Option B) and preserves shop license on ownership transfer', async () => {
+    const store = new InMemoryBackendStore();
+    const app = createApp(store);
+
+    const regA = await request(app).post('/api/auth/register').send({
+      fullName: 'Owner A',
+      phone: '+251922000001',
+      password: 'password123',
+    });
+    expect(regA.status).toBe(201);
+    const tokenA = regA.body.accessToken as string;
+
+    const shop1Res = await request(app)
+      .post('/api/shops')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ name: 'Shop One', ownerName: 'Owner A', businessType: 'general_grocery' });
+    expect(shop1Res.status).toBe(201);
+    const shop1Id = shop1Res.body.shop.id as string;
+
+    const regB = await request(app).post('/api/auth/register').send({
+      fullName: 'Owner B',
+      phone: '+251922000002',
+      password: 'password123',
+    });
+    expect(regB.status).toBe(201);
+    const tokenB = regB.body.accessToken as string;
+
+    // Owner A pays for Shop One and gets approved
+    const payRes = await request(app)
+      .post('/api/payments/submit')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        fullName: 'Owner A',
+        paymentMethod: 'CBE',
+        verificationMethod: 'transaction_info',
+        transactionNumber: 'FT99887766',
+        amountPaid: 200,
+        shopId: shop1Id,
+      });
+    expect(payRes.status).toBe(201);
+
+    const approveRes = await request(app)
+      .patch(`/api/admin/payments/${payRes.body.submission.id}/approve`)
+      .set('x-admin-key', backendConfig.adminApiKey)
+      .send({});
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.license.status).toBe('active');
+
+    // Owner A creates Shop Two -> must start as trial (not inherit active)
+    const shop2Res = await request(app)
+      .post('/api/shops')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ name: 'Shop Two', ownerName: 'Owner A', businessType: 'general_grocery' });
+    expect(shop2Res.status).toBe(201);
+    const shop2Id = shop2Res.body.shop.id as string;
+    expect(shop2Res.body.license.status).toBe('trial');
+
+    const statusShop1 = await request(app)
+      .get(`/api/payments/my-status?shopId=${shop1Id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(statusShop1.body.subscriptionStatus).toBe('active');
+
+    const statusShop2 = await request(app)
+      .get(`/api/payments/my-status?shopId=${shop2Id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(statusShop2.body.subscriptionStatus).toBe('trial');
+
+    // Owner A transfers Shop One to Owner B -> Shop One stays active for Owner B, Owner A loses access
+    const transferRes = await request(app)
+      .post(`/api/shops/${shop1Id}/transfer`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ phone: '+251922000002' });
+    expect(transferRes.status).toBe(200);
+
+    const ownerAList = await request(app)
+      .get('/api/shops')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(ownerAList.body.shops.some((s: { id: string }) => s.id === shop1Id)).toBe(false);
+
+    const ownerBStatusShop1 = await request(app)
+      .get(`/api/payments/my-status?shopId=${shop1Id}`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(ownerBStatusShop1.body.subscriptionStatus).toBe('active');
+  });
 });

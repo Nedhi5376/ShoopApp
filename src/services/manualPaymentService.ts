@@ -140,12 +140,14 @@ export async function fetchPaymentAccounts(baseUrl?: string): Promise<{
 
 export async function fetchMyPaymentStatus(
   session: CloudSession,
-  baseUrl?: string
+  baseUrl?: string,
+  shopId?: string
 ): Promise<Result<MyPaymentStatus>> {
   const origin = resolveBackendOrigin(baseUrl);
+  const query = shopId ? `?shopId=${encodeURIComponent(shopId)}` : '';
   try {
     let activeSession = session;
-    let res = await fetch(`${origin}/api/payments/my-status`, {
+    let res = await fetch(`${origin}/api/payments/my-status${query}`, {
       headers: { Authorization: `Bearer ${activeSession.accessToken}` },
     });
 
@@ -153,7 +155,7 @@ export async function fetchMyPaymentStatus(
       const refreshed = await refreshSessionToken(activeSession, origin);
       if (refreshed) {
         activeSession = refreshed;
-        res = await fetch(`${origin}/api/payments/my-status`, {
+        res = await fetch(`${origin}/api/payments/my-status${query}`, {
           headers: { Authorization: `Bearer ${activeSession.accessToken}` },
         });
       }
@@ -389,13 +391,15 @@ export async function redeemActivationCodeRemote(
 
 export async function syncRemotePaymentStatusInBackground(
   onSynced?: (status: MyPaymentStatus) => void,
-  baseUrl?: string
+  baseUrl?: string,
+  shopId?: string
 ): Promise<void> {
   try {
     if (typeof fetch !== 'function') return;
     const session = await cloudAuthService.getSession();
     if (!session) return;
-    const res = await fetchMyPaymentStatus(session, baseUrl);
+    const targetShopId = shopId ?? session.cloudShopId;
+    const res = await fetchMyPaymentStatus(session, baseUrl, targetShopId);
     if (res.ok && onSynced) {
       onSynced(res.data);
     }

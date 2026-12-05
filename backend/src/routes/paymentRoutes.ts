@@ -127,8 +127,12 @@ export function createPaymentRouter(store: BackendStore): Router {
 
   router.get('/my-status', async (req: AuthenticatedRequest, res) => {
     const userId = req.auth!.userId;
+    const shopId =
+      typeof req.query.shopId === 'string' && req.query.shopId.trim().length > 0
+        ? req.query.shopId.trim()
+        : undefined;
     const [status, settings] = await Promise.all([
-      store.getUserPaymentStatus(userId),
+      store.getUserPaymentStatus(userId, shopId),
       store.getAppSettings(),
     ]);
 

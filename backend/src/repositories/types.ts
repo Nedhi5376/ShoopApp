@@ -477,7 +477,10 @@ export interface BackendStore {
     | { ok: false; reason: 'PENDING_EXISTS'; existing: PaymentSubmissionRecord }
   >;
   listPaymentSubmissionsForUser(userId: string): Promise<PaymentSubmissionRecord[]>;
-  getUserPaymentStatus(userId: string): Promise<{
+  getUserPaymentStatus(
+    userId: string,
+    shopId?: string
+  ): Promise<{
     user: UserRecord;
     subscriptionStatus: LicenseStatus;
     isActive: boolean;
@@ -485,6 +488,15 @@ export interface BackendStore {
     latestSubmission: PaymentSubmissionRecord | null;
     submissions: PaymentSubmissionRecord[];
   } | null>;
+  transferShopOwnership(input: {
+    shopId: string;
+    fromUserId: string;
+    targetPhone?: string;
+    targetEmail?: string;
+  }): Promise<
+    | { ok: true; shop: ShopRecord }
+    | { ok: false; reason: 'SHOP_NOT_FOUND' | 'FORBIDDEN' | 'TARGET_USER_NOT_FOUND' | 'SAME_OWNER' }
+  >;
 
   listAdminPayments(filter?: {
     status?: PaymentSubmissionStatus;

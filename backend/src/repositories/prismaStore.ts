@@ -1007,7 +1007,10 @@ export class PrismaBackendStore implements BackendStore {
     return rows.map((r) => this.mapPaymentSubmission(r));
   }
 
-  async getUserPaymentStatus(userId: string): Promise<{
+  async getUserPaymentStatus(
+    userId: string,
+    shopId?: string
+  ): Promise<{
     user: UserRecord;
     subscriptionStatus: LicenseStatus;
     isActive: boolean;
@@ -1019,12 +1022,12 @@ export class PrismaBackendStore implements BackendStore {
     if (!userRow) return null;
     const user = mapUser(userRow);
     const shops = await this.listShopsForUser(userId);
-    const license = shops[0] ? await this.getShopLicense(shops[0].id) : null;
+    const targetShop = shopId ? shops.find((s) => s.id === shopId) : shops[0];
+    const license = targetShop ? await this.getShopLicense(targetShop.id) : null;
     const submissions = await this.listPaymentSubmissionsForUser(userId);
-    const subscriptionStatus: LicenseStatus =
-      user.subscriptionStatus === 'active' || license?.status === 'active'
-        ? 'active'
-        : license?.status ?? user.subscriptionStatus ?? 'trial';
+    const subscriptionStatus: LicenseStatus = shopId
+      ? (license?.status ?? 'trial')
+      : (license?.status ?? user.subscriptionStatus ?? 'trial');
 
     return {
       user,
@@ -1034,6 +1037,74 @@ export class PrismaBackendStore implements BackendStore {
       latestSubmission: submissions[0] ?? null,
       submissions,
     };
+  }
+
+  async transferShopOwnership(input: {
+    shopId: string;
+    fromUserId: string;
+    targetPhone?: string;
+    targetEmail?: string;
+  }): Promise<
+    | { ok: true; shop: ShopRecord }
+    | { ok: false; reason: 'SHOP_NOT_FOUND' | 'FORBIDDEN' | 'TARGET_USER_NOT_FOUND' | 'SAME_OWNER' }
+  > {
+    const shop = await this.prisma.shop.findUnique({ where: { id: input.shopId } });
+    if (!shop) return { ok: false, reason: 'SHOP_NOT_FOUND' };
+    if (shop.ownerId !== input.fromUserId) return { ok: false, reason: 'FORBIDDEN' };
+
+    const normalizedPhone = input.targetPhone?.trim();
+    const normalizedEmail = input.targetEmail?.trim().toLowerCase();
+    const targetUser = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          ...(normalizedPhone ? [{ phone: normalizedPhone }] : []),
+          ...(normalizedEmail ? [{ email: normalizedEmail }] : []),
+        ],
+      },
+    });
+    if (!targetUser) return { ok: false, reason: 'TARGET_USER_NOT_FOUND' };
+    if (targetUser.id === input.fromUserId) return { ok: false, reason: 'SAME_OWNER' };
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const nextShop = await tx.shop.update({
+        where: { id: shop.id },
+        data: {
+          ownerId: targetUser.id,
+          ownerName: targetUser.fullName || targetUser.phone || targetUser.email || shop.ownerName,
+        },
+      });
+      await tx.shopUser.deleteMany({
+        where: { shopId: shop.id, userId: input.fromUserId },
+      });
+      await tx.shopUser.upsert({
+        where: { shopId_userId: { shopId: shop.id, userId: targetUser.id } },
+        create: { shopId: shop.id, userId: targetUser.id, role: 'owner' },
+        update: { role: 'owner' },
+      });
+
+      const remainingActive = await tx.license.findFirst({
+        where: {
+          status: 'active',
+          shop: { members: { some: { userId: input.fromUserId } } },
+        },
+      });
+      await tx.user.update({
+        where: { id: input.fromUserId },
+        data: { subscriptionStatus: remainingActive ? 'active' : 'trial' },
+      });
+
+      const shopLicense = await tx.license.findUnique({ where: { shopId: shop.id } });
+      if (shopLicense?.status === 'active') {
+        await tx.user.update({
+          where: { id: targetUser.id },
+          data: { subscriptionStatus: 'active' },
+        });
+      }
+
+      return nextShop;
+    });
+
+    return { ok: true, shop: mapShop(updated) };
   }
 
   async listAdminPayments(filter?: {
@@ -1072,7 +1143,8 @@ export class PrismaBackendStore implements BackendStore {
   private async updateUserAndShopLicenses(
     userId: string,
     status: LicenseStatus,
-    feeAmount?: number
+    feeAmount?: number,
+    targetShopId?: string
   ): Promise<LicenseRecord | null> {
     const now = new Date();
     await this.prisma.user.update({
@@ -1082,9 +1154,14 @@ export class PrismaBackendStore implements BackendStore {
     const memberships = await this.prisma.shopUser.findMany({
       where: { userId },
       select: { shopId: true },
+      orderBy: { createdAt: 'desc' },
     });
+    const shopsToUpdate = targetShopId
+      ? memberships.filter((m) => m.shopId === targetShopId)
+      : memberships.slice(0, 1);
+
     let primary: LicenseRecord | null = null;
-    for (const m of memberships) {
+    for (const m of shopsToUpdate) {
       const l = await this.prisma.license.upsert({
         where: { shopId: m.shopId },
         create: {
@@ -1144,7 +1221,8 @@ export class PrismaBackendStore implements BackendStore {
     const license = await this.updateUserAndShopLicenses(
       existing.userId,
       'active',
-      Number(existing.amountPaid)
+      Number(existing.amountPaid),
+      existing.shopId ?? undefined
     );
     const userRow = await this.prisma.user.findUnique({ where: { id: existing.userId } });
     if (!userRow) return null;

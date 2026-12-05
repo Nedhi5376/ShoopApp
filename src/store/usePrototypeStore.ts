@@ -70,7 +70,9 @@ interface PrototypeState {
   customExpenseCategories: string[];
   stockMovements: StockMovement[];
   license: LicenseInfo;
+  licensesByShop: Record<string, LicenseInfo>;
   freeUsesUsed: number;
+  freeUsesByShop: Record<string, number>;
   lastBackupAt: string | null;
   lastSyncAt: string | null;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
@@ -87,7 +89,9 @@ interface PrototypeState {
     shops?: ShopProfile[];
     categories?: Category[];
     license: LicenseInfo;
+    licensesByShop?: Record<string, LicenseInfo>;
     freeUsesUsed?: number;
+    freeUsesByShop?: Record<string, number>;
     products?: Product[];
     productVariants?: ProductVariant[];
     productUnits?: ProductUnit[];
@@ -252,28 +256,42 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   customExpenseCategories: [],
   stockMovements: INITIAL_STOCK_MOVEMENTS,
   license: INITIAL_LICENSE,
+  licensesByShop: { [INITIAL_SHOP.id]: INITIAL_LICENSE },
   freeUsesUsed: 0,
+  freeUsesByShop: { [INITIAL_SHOP.id]: 0 },
   lastBackupAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
   lastSyncAt: null,
   syncStatus: 'idle',
   pendingSyncCount: 3,
 
   hydrateFoundationState: (snapshot) =>
-    set((state) => ({
-      hasCompletedOnboarding: snapshot.hasCompletedOnboarding,
-      hasCompletedShopSetup: snapshot.hasCompletedShopSetup,
-      hasPinConfigured: snapshot.hasPinConfigured,
-      isAuthenticated: snapshot.isAuthenticated,
-      language: snapshot.language,
-      shop: {
-        ...snapshot.shop,
-        featureConfig: resolveFeatureConfig(snapshot.shop.businessType, snapshot.shop.featureConfig),
-      },
-      shops: snapshot.shops ?? state.shops,
-      categories: snapshot.categories ?? state.categories,
-      license: snapshot.license,
-      freeUsesUsed: snapshot.freeUsesUsed ?? state.freeUsesUsed,
-      products: snapshot.products ?? state.products,
+    set((state) => {
+      const nextFreeUses = snapshot.freeUsesUsed ?? state.freeUsesUsed;
+      return {
+        hasCompletedOnboarding: snapshot.hasCompletedOnboarding,
+        hasCompletedShopSetup: snapshot.hasCompletedShopSetup,
+        hasPinConfigured: snapshot.hasPinConfigured,
+        isAuthenticated: snapshot.isAuthenticated,
+        language: snapshot.language,
+        shop: {
+          ...snapshot.shop,
+          featureConfig: resolveFeatureConfig(snapshot.shop.businessType, snapshot.shop.featureConfig),
+        },
+        shops: snapshot.shops ?? state.shops,
+        categories: snapshot.categories ?? state.categories,
+        license: snapshot.license,
+        licensesByShop: {
+          ...state.licensesByShop,
+          ...(snapshot.licensesByShop ?? {}),
+          [snapshot.shop.id]: snapshot.license,
+        },
+        freeUsesUsed: nextFreeUses,
+        freeUsesByShop: {
+          ...state.freeUsesByShop,
+          ...(snapshot.freeUsesByShop ?? {}),
+          [snapshot.shop.id]: nextFreeUses,
+        },
+        products: snapshot.products ?? state.products,
       productVariants: snapshot.productVariants ?? state.productVariants,
       productUnits: snapshot.productUnits ?? state.productUnits,
       productSerials: snapshot.productSerials ?? state.productSerials,
@@ -288,7 +306,8 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       pendingSyncCount: snapshot.pendingSyncCount ?? state.pendingSyncCount,
       lastBackupAt: snapshot.lastBackupAt ?? state.lastBackupAt,
       lastSyncAt: snapshot.lastSyncAt ?? state.lastSyncAt,
-    })),
+      };
+    }),
 
   setSyncStatus: (syncStatus) => set({ syncStatus }),
 
@@ -405,7 +424,16 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: now,
     };
     const nextCategories = buildDefaultCategoriesForBusiness(newShop.id, newShop.businessType);
+    const freshLicense: LicenseInfo = {
+      status: 'trial',
+      trialEndsAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+      feeAmount: state.license.feeAmount ?? INITIAL_LICENSE.feeAmount,
+      currency: newShop.currency ?? state.license.currency ?? INITIAL_LICENSE.currency,
+      deviceId: state.license.deviceId ?? INITIAL_LICENSE.deviceId,
+    };
     void foundationPersistence.saveShopProfile(newShop, true).catch(() => undefined);
+    void foundationPersistence.saveLicense(newShop.id, freshLicense).catch(() => undefined);
+    void foundationPersistence.saveFreeUsesUsed(0, newShop.id).catch(() => undefined);
     void businessPersistence.setActiveShopId(newShop.id).catch(() => undefined);
     void businessPersistence.saveCategoriesForShop(newShop.id, nextCategories).catch(() => undefined);
     set({
@@ -413,6 +441,18 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       shop: newShop,
       categories: nextCategories,
       shops: [...state.shops, newShop],
+      license: freshLicense,
+      licensesByShop: {
+        ...state.licensesByShop,
+        [state.shop.id]: state.license,
+        [newShop.id]: freshLicense,
+      },
+      freeUsesUsed: 0,
+      freeUsesByShop: {
+        ...state.freeUsesByShop,
+        [state.shop.id]: state.freeUsesUsed,
+        [newShop.id]: 0,
+      },
       products: [],
       productVariants: [],
       productUnits: [],
@@ -434,10 +474,30 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const target = state.shops.find((s) => s.id === shopId);
     if (!target || target.id === state.shop.id) return;
     void businessPersistence.setActiveShopId(target.id).catch(() => undefined);
+    const targetLicense: LicenseInfo = state.licensesByShop[target.id] ?? {
+      status: 'trial',
+      trialEndsAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+      feeAmount: state.license.feeAmount ?? INITIAL_LICENSE.feeAmount,
+      currency: target.currency ?? state.license.currency ?? INITIAL_LICENSE.currency,
+      deviceId: state.license.deviceId ?? INITIAL_LICENSE.deviceId,
+    };
+    const targetFreeUses = state.freeUsesByShop[target.id] ?? 0;
     set({
       shop: {
         ...target,
         featureConfig: resolveFeatureConfig(target.businessType, target.featureConfig),
+      },
+      license: targetLicense,
+      licensesByShop: {
+        ...state.licensesByShop,
+        [state.shop.id]: state.license,
+        [target.id]: targetLicense,
+      },
+      freeUsesUsed: targetFreeUses,
+      freeUsesByShop: {
+        ...state.freeUsesByShop,
+        [state.shop.id]: state.freeUsesUsed,
+        [target.id]: targetFreeUses,
       },
       products: state.products.filter((p) => p.shopId === target.id),
       productVariants: state.productVariants.filter((v) => v.shopId === target.id),
@@ -663,7 +723,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
     }
     void businessPersistence.saveProduct(created, openingMovement).catch(() => undefined);
     set({
@@ -673,6 +733,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         : state.stockMovements,
       pendingSyncCount: state.pendingSyncCount + 1,
       freeUsesUsed: nextFreeUses,
+      freeUsesByShop: { ...state.freeUsesByShop, [state.shop.id]: nextFreeUses },
     });
     return created;
   },
@@ -730,12 +791,13 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       const nextFreeUses =
         state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
       if (state.license.status !== 'active') {
-        void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
       }
       return {
         customers: [customer, ...state.customers],
         pendingSyncCount: state.pendingSyncCount + 1,
         freeUsesUsed: nextFreeUses,
+      freeUsesByShop: { ...state.freeUsesByShop, [state.shop.id]: nextFreeUses },
       };
     });
     return customer;
@@ -766,12 +828,13 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       const nextFreeUses =
         state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
       if (state.license.status !== 'active') {
-        void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
       }
       return {
         suppliers: [supplier, ...state.suppliers],
         pendingSyncCount: state.pendingSyncCount + 1,
         freeUsesUsed: nextFreeUses,
+      freeUsesByShop: { ...state.freeUsesByShop, [state.shop.id]: nextFreeUses },
       };
     });
     return supplier;
@@ -896,7 +959,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
     }
 
     void businessPersistence.recordSale(sale, movements).catch(() => undefined);
@@ -916,6 +979,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       stockMovements: [...movements, ...state.stockMovements],
       pendingSyncCount: state.pendingSyncCount + 1,
       freeUsesUsed: nextFreeUses,
+      freeUsesByShop: { ...state.freeUsesByShop, [state.shop.id]: nextFreeUses },
     });
 
     return sale;
@@ -942,7 +1006,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
     }
 
     void businessPersistence.recordSale(sale, []).catch(() => undefined);
@@ -951,6 +1015,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       sales: [sale, ...state.sales],
       pendingSyncCount: state.pendingSyncCount + 1,
       freeUsesUsed: nextFreeUses,
+      freeUsesByShop: { ...state.freeUsesByShop, [state.shop.id]: nextFreeUses },
     });
 
     return sale;
@@ -1049,7 +1114,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
     }
 
     void businessPersistence.recordPurchase(purchase, movements).catch(() => undefined);
@@ -1078,6 +1143,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       stockMovements: [...movements, ...state.stockMovements],
       pendingSyncCount: state.pendingSyncCount + 1,
       freeUsesUsed: nextFreeUses,
+      freeUsesByShop: { ...state.freeUsesByShop, [state.shop.id]: nextFreeUses },
     });
 
     return purchase;
@@ -1114,12 +1180,13 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       const nextFreeUses =
         state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
       if (state.license.status !== 'active') {
-        void foundationPersistence.saveFreeUsesUsed(nextFreeUses).catch(() => undefined);
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
       }
       return {
         expenses: [expense, ...state.expenses],
         pendingSyncCount: state.pendingSyncCount + 1,
         freeUsesUsed: nextFreeUses,
+      freeUsesByShop: { ...state.freeUsesByShop, [state.shop.id]: nextFreeUses },
       };
     });
     return expense;
@@ -1208,7 +1275,10 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       void foundationPersistence
         .saveLicense(state.shop.id, nextLicense, cleaned)
         .catch(() => undefined);
-      return { license: nextLicense };
+      return {
+        license: nextLicense,
+        licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
+      };
     });
     return true;
   },
@@ -1232,7 +1302,10 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
             : undefined,
       };
       void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
-      return { license: nextLicense };
+      return {
+        license: nextLicense,
+        licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
+      };
     }),
 
   linkAccountPhone: (phone) =>
@@ -1242,7 +1315,10 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         linkedAccountPhone: phone.trim() || undefined,
       };
       void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
-      return { license: nextLicense };
+      return {
+        license: nextLicense,
+        licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
+      };
     }),
 
   syncRemoteLicenseStatus: (status, feeAmount, currency) =>
@@ -1256,6 +1332,9 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         currency: currency ?? state.license.currency,
       };
       void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
-      return { license: nextLicense };
+      return {
+        license: nextLicense,
+        licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
+      };
     }),
 }));

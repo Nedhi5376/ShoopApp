@@ -544,31 +544,41 @@ export class InMemoryBackendStore implements BackendStore {
     };
   }
 
-  private async activateUserLicenses(userId: string, status: LicenseStatus, feeAmount?: number): Promise<LicenseRecord | null> {
+  private async activateUserLicenses(
+    userId: string,
+    status: LicenseStatus,
+    feeAmount?: number,
+    targetShopId?: string
+  ): Promise<LicenseRecord | null> {
     const now = new Date().toISOString();
     const user = this.users.get(userId);
     if (user) {
       this.users.set(userId, { ...user, subscriptionStatus: status, updatedAt: now });
     }
+    const candidateShops = Array.from(this.shops.values()).filter(
+      (shop) => shop.ownerId === userId || this.memberships.has(`${shop.id}:${userId}`)
+    );
+    const shopsToUpdate = targetShopId
+      ? candidateShops.filter((shop) => shop.id === targetShopId)
+      : candidateShops.slice(0, 1);
+
     let primaryLicense: LicenseRecord | null = null;
-    for (const shop of this.shops.values()) {
-      if (shop.ownerId === userId || this.memberships.has(`${shop.id}:${userId}`)) {
-        const existing = this.licenses.get(shop.id);
-        const updated: LicenseRecord = {
-          id: existing?.id ?? crypto.randomUUID(),
-          shopId: shop.id,
-          status,
-          activatedAt: status === 'active' ? now : existing?.activatedAt,
-          trialEndsAt: existing?.trialEndsAt,
-          linkedAccountPhone: existing?.linkedAccountPhone ?? user?.phone,
-          feeAmount: feeAmount ?? existing?.feeAmount ?? this.appSettings.subscriptionFee,
-          currency: existing?.currency ?? this.appSettings.currency,
-          deviceId: existing?.deviceId ?? 'MANUAL-PAYMENT',
-          createdAt: existing?.createdAt ?? now,
-        };
-        this.licenses.set(shop.id, updated);
-        if (!primaryLicense) primaryLicense = updated;
-      }
+    for (const shop of shopsToUpdate) {
+      const existing = this.licenses.get(shop.id);
+      const updated: LicenseRecord = {
+        id: existing?.id ?? crypto.randomUUID(),
+        shopId: shop.id,
+        status,
+        activatedAt: status === 'active' ? now : existing?.activatedAt,
+        trialEndsAt: existing?.trialEndsAt,
+        linkedAccountPhone: existing?.linkedAccountPhone ?? user?.phone,
+        feeAmount: feeAmount ?? existing?.feeAmount ?? this.appSettings.subscriptionFee,
+        currency: existing?.currency ?? this.appSettings.currency,
+        deviceId: existing?.deviceId ?? 'MANUAL-PAYMENT',
+        createdAt: existing?.createdAt ?? now,
+      };
+      this.licenses.set(shop.id, updated);
+      if (!primaryLicense) primaryLicense = updated;
     }
     return primaryLicense;
   }
@@ -638,7 +648,10 @@ export class InMemoryBackendStore implements BackendStore {
       .map((s) => this.enrichSubmission(s));
   }
 
-  async getUserPaymentStatus(userId: string): Promise<{
+  async getUserPaymentStatus(
+    userId: string,
+    shopId?: string
+  ): Promise<{
     user: UserRecord;
     subscriptionStatus: LicenseStatus;
     isActive: boolean;
@@ -649,12 +662,12 @@ export class InMemoryBackendStore implements BackendStore {
     const user = this.users.get(userId);
     if (!user) return null;
     const shops = await this.listShopsForUser(userId);
-    const license = shops[0] ? (this.licenses.get(shops[0].id) ?? null) : null;
+    const targetShop = shopId ? shops.find((s) => s.id === shopId) : shops[0];
+    const license = targetShop ? (this.licenses.get(targetShop.id) ?? null) : null;
     const submissions = await this.listPaymentSubmissionsForUser(userId);
-    const subscriptionStatus: LicenseStatus =
-      user.subscriptionStatus === 'active' || license?.status === 'active'
-        ? 'active'
-        : license?.status ?? user.subscriptionStatus ?? 'trial';
+    const subscriptionStatus: LicenseStatus = shopId
+      ? (license?.status ?? 'trial')
+      : (license?.status ?? user.subscriptionStatus ?? 'trial');
 
     return {
       user,
@@ -664,6 +677,67 @@ export class InMemoryBackendStore implements BackendStore {
       latestSubmission: submissions[0] ?? null,
       submissions,
     };
+  }
+
+  async transferShopOwnership(input: {
+    shopId: string;
+    fromUserId: string;
+    targetPhone?: string;
+    targetEmail?: string;
+  }): Promise<
+    | { ok: true; shop: ShopRecord }
+    | { ok: false; reason: 'SHOP_NOT_FOUND' | 'FORBIDDEN' | 'TARGET_USER_NOT_FOUND' | 'SAME_OWNER' }
+  > {
+    const shop = this.shops.get(input.shopId);
+    if (!shop) return { ok: false, reason: 'SHOP_NOT_FOUND' };
+    if (shop.ownerId !== input.fromUserId) return { ok: false, reason: 'FORBIDDEN' };
+
+    const normalizedPhone = input.targetPhone?.trim();
+    const normalizedEmail = input.targetEmail?.trim().toLowerCase();
+    const targetUser = Array.from(this.users.values()).find(
+      (u) =>
+        (normalizedPhone && u.phone === normalizedPhone) ||
+        (normalizedEmail && u.email?.toLowerCase() === normalizedEmail)
+    );
+    if (!targetUser) return { ok: false, reason: 'TARGET_USER_NOT_FOUND' };
+    if (targetUser.id === input.fromUserId) return { ok: false, reason: 'SAME_OWNER' };
+
+    const now = new Date().toISOString();
+    const updatedShop: ShopRecord = {
+      ...shop,
+      ownerId: targetUser.id,
+      ownerName: targetUser.fullName || targetUser.phone || targetUser.email || shop.ownerName,
+      updatedAt: now,
+    };
+    this.shops.set(shop.id, updatedShop);
+    this.memberships.delete(`${shop.id}:${input.fromUserId}`);
+    this.memberships.add(`${shop.id}:${targetUser.id}`);
+
+    // Recompute previous owner's summary subscriptionStatus from their remaining shops
+    const remainingShops = await this.listShopsForUser(input.fromUserId);
+    const hasRemainingActive = remainingShops.some(
+      (s) => this.licenses.get(s.id)?.status === 'active'
+    );
+    const prevOwner = this.users.get(input.fromUserId);
+    if (prevOwner) {
+      this.users.set(input.fromUserId, {
+        ...prevOwner,
+        subscriptionStatus: hasRemainingActive ? 'active' : 'trial',
+        updatedAt: now,
+      });
+    }
+
+    // If the transferred shop has an active license, reflect it on the new owner
+    const shopLicense = this.licenses.get(shop.id);
+    if (shopLicense?.status === 'active') {
+      this.users.set(targetUser.id, {
+        ...targetUser,
+        subscriptionStatus: 'active',
+        updatedAt: now,
+      });
+    }
+
+    return { ok: true, shop: updatedShop };
   }
 
   async listAdminPayments(filter?: {
@@ -710,7 +784,12 @@ export class InMemoryBackendStore implements BackendStore {
       updatedAt: now,
     };
     this.paymentSubmissions.set(paymentId, updated);
-    const license = await this.activateUserLicenses(existing.userId, 'active', existing.amountPaid);
+    const license = await this.activateUserLicenses(
+      existing.userId,
+      'active',
+      existing.amountPaid,
+      existing.shopId
+    );
     const user = this.users.get(existing.userId)!;
     return { payment: this.enrichSubmission(updated), user, license };
   }

@@ -89,12 +89,32 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       authService.hasConfiguredPin(),
       authService.getSessionState(),
     ]);
-    const freeUsesUsed = Math.max(0, Number.parseInt(freeUsesRaw ?? '0', 10) || 0);
+    const activeShop = shop ?? INITIAL_SHOP;
+    const shopFreeUsesRaw = await settingsRepo.get(`free_uses_used_${activeShop.id}`);
+    const freeUsesUsed = Math.max(
+      0,
+      Number.parseInt(shopFreeUsesRaw ?? freeUsesRaw ?? '0', 10) || 0
+    );
 
     const extRepo = new SqliteProductExtensionRepository(db);
     const allShops = await shopRepo.listShops();
 
-    const activeShop = shop ?? INITIAL_SHOP;
+    const shopLicenseEntries = await Promise.all(
+      allShops.map(async (s) => {
+        const [lic, rawUses] = await Promise.all([
+          licenseRepo.getByShop(s.id),
+          settingsRepo.get(`free_uses_used_${s.id}`),
+        ]);
+        const uses = Math.max(0, Number.parseInt(rawUses ?? (s.id === activeShop.id ? freeUsesRaw ?? '0' : '0'), 10) || 0);
+        return { shopId: s.id, license: lic, freeUses: uses };
+      })
+    );
+    const licensesByShop: Record<string, LicenseInfo> = {};
+    const freeUsesByShop: Record<string, number> = {};
+    for (const entry of shopLicenseEntries) {
+      if (entry.license) licensesByShop[entry.shopId] = entry.license;
+      freeUsesByShop[entry.shopId] = entry.freeUses;
+    }
     const [
       categories,
       license,
@@ -153,6 +173,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       shops: allShops.length > 0 ? allShops : [activeShop],
       categories: categories.length > 0 ? categories : undefined,
       license: snapshot.license,
+      licensesByShop,
       products,
       productVariants,
       productUnits,
@@ -169,6 +190,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       lastBackupAt: lastBackupAt ?? undefined,
       lastSyncAt: syncMeta.lastSyncAt ?? undefined,
       freeUsesUsed,
+      freeUsesByShop,
     });
 
     // Non-blocking background sync so admin-approved payments unlock automatically on startup
@@ -176,7 +198,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       usePrototypeStore
         .getState()
         .syncRemoteLicenseStatus(remote.subscriptionStatus, remote.subscriptionFee, remote.currency);
-    });
+    }, undefined, activeShop.id);
 
     // Silent one-time install ping (invisible to user, non-blocking)
     if (process.env.NODE_ENV !== 'test') {

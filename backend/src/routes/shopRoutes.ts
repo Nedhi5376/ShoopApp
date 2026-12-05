@@ -211,6 +211,39 @@ export function createShopRouter(store: BackendStore): Router {
     res.json({ shop: updated });
   });
 
+  router.post('/:shopId/transfer', requireShopMember(store), async (req: AuthenticatedRequest, res) => {
+    const transferSchema = z
+      .object({
+        phone: z.string().trim().min(3).optional(),
+        email: z.string().trim().email().optional(),
+      })
+      .refine((v) => Boolean(v.phone || v.email), {
+        message: 'Provide target user phone or email.',
+      });
+    const parsed = transferSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const result = await store.transferShopOwnership({
+      shopId: String(req.params.shopId),
+      fromUserId: req.auth!.userId,
+      targetPhone: parsed.data.phone,
+      targetEmail: parsed.data.email,
+    });
+    if (!result.ok) {
+      const statusMap: Record<typeof result.reason, number> = {
+        SHOP_NOT_FOUND: 404,
+        FORBIDDEN: 403,
+        TARGET_USER_NOT_FOUND: 404,
+        SAME_OWNER: 400,
+      };
+      res.status(statusMap[result.reason]).json({ error: result.reason });
+      return;
+    }
+    res.json({ shop: result.shop });
+  });
+
   // Products
   router.get('/:shopId/products', requireShopMember(store), async (req, res) => {
     const products = await store.listProducts(String(req.params.shopId));
