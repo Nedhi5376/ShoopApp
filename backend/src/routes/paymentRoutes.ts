@@ -51,6 +51,10 @@ export function createPaymentAccountsRouter(store: BackendStore): Router {
       allAccounts: accounts,
       subscriptionFee: settings.subscriptionFee,
       currency: settings.currency,
+      trialDays: settings.trialDays,
+      freeUseLimit: settings.freeUseLimit,
+      maxFreeProducts: settings.maxFreeProducts,
+      maxFreeCustomers: settings.maxFreeCustomers,
     });
   });
 
@@ -149,6 +153,10 @@ export function createPaymentRouter(store: BackendStore): Router {
       submissions: status.submissions,
       subscriptionFee: settings.subscriptionFee,
       currency: settings.currency,
+      trialDays: settings.trialDays,
+      freeUseLimit: settings.freeUseLimit,
+      maxFreeProducts: settings.maxFreeProducts,
+      maxFreeCustomers: settings.maxFreeCustomers,
       user: {
         id: status.user.id,
         fullName: status.user.fullName ?? '',

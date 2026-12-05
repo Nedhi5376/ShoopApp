@@ -100,6 +100,27 @@ async function refreshSessionToken(
   return cloudAuthService.refreshSession(session, `${origin}/api`);
 }
 
+function applyRemoteLicenseConfig(body: Record<string, unknown>): void {
+  if (typeof body.subscriptionFee === 'number' && Number.isFinite(body.subscriptionFee)) {
+    APP_CONFIG.license.defaultActivationFee = body.subscriptionFee;
+  }
+  if (typeof body.currency === 'string' && body.currency.trim()) {
+    APP_CONFIG.license.currency = body.currency.trim();
+  }
+  if (typeof body.trialDays === 'number' && Number.isFinite(body.trialDays)) {
+    APP_CONFIG.license.trialDays = body.trialDays;
+  }
+  if (typeof body.freeUseLimit === 'number' && Number.isFinite(body.freeUseLimit)) {
+    APP_CONFIG.license.freeUseLimit = body.freeUseLimit;
+  }
+  if (typeof body.maxFreeProducts === 'number' && Number.isFinite(body.maxFreeProducts)) {
+    APP_CONFIG.license.freeLimits.maxProducts = body.maxFreeProducts;
+  }
+  if (typeof body.maxFreeCustomers === 'number' && Number.isFinite(body.maxFreeCustomers)) {
+    APP_CONFIG.license.freeLimits.maxCustomers = body.maxFreeCustomers;
+  }
+}
+
 export async function fetchPaymentAccounts(baseUrl?: string): Promise<{
   accounts: PaymentAccountInfo[];
   subscriptionFee: number;
@@ -119,7 +140,12 @@ export async function fetchPaymentAccounts(baseUrl?: string): Promise<{
       accounts?: PaymentAccountInfo[];
       subscriptionFee?: number;
       currency?: string;
+      trialDays?: number;
+      freeUseLimit?: number;
+      maxFreeProducts?: number;
+      maxFreeCustomers?: number;
     };
+    applyRemoteLicenseConfig(body as Record<string, unknown>);
     const accounts =
       Array.isArray(body.accounts) && body.accounts.length > 0
         ? body.accounts
@@ -168,6 +194,7 @@ export async function fetchMyPaymentStatus(
         typeof body.message === 'string' ? body.message : 'Unable to load payment status.'
       );
     }
+    applyRemoteLicenseConfig(body);
 
     return ok({
       subscriptionStatus: (body.subscriptionStatus as LicenseStatus) ?? 'trial',

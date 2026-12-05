@@ -302,6 +302,9 @@ export interface AppSettingsRecord {
   subscriptionFee: number;
   currency: string;
   trialDays: number;
+  freeUseLimit: number;
+  maxFreeProducts: number;
+  maxFreeCustomers: number;
   supportPhone: string;
   supportEmail: string;
   announcementText: string;

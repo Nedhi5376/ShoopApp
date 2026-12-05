@@ -39,6 +39,9 @@ export function SettingsTab({
     subscriptionFee: 200,
     currency: 'ETB',
     trialDays: 30,
+    freeUseLimit: 15,
+    maxFreeProducts: 50,
+    maxFreeCustomers: 25,
     supportPhone: '0924736862',
     supportEmail: 'nadhiijemal503@gmail.com',
     announcementText: '',
@@ -47,6 +50,7 @@ export function SettingsTab({
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const [codeCount, setCodeCount] = useState('5');
+  const [codeFeeAmount, setCodeFeeAmount] = useState('200');
   const [codeNotes, setCodeNotes] = useState('');
   const [newlyGenerated, setNewlyGenerated] = useState<ActivationCodeRecord[]>([]);
 
@@ -66,6 +70,7 @@ export function SettingsTab({
   useEffect(() => {
     if (settings) {
       setSettingsDraft(settings);
+      setCodeFeeAmount(String(settings.subscriptionFee));
     }
   }, [settings]);
 
@@ -100,9 +105,10 @@ export function SettingsTab({
   const handleGenerate = async () => {
     setSavingKey('codes');
     try {
+      const fee = Math.max(0, Number(codeFeeAmount) || settingsDraft.subscriptionFee);
       const created = await onGenerateCodes(
         Math.max(1, Number(codeCount) || 1),
-        settingsDraft.subscriptionFee,
+        fee,
         codeNotes.trim() || undefined
       );
       setNewlyGenerated(created);
@@ -260,6 +266,51 @@ export function SettingsTab({
           </div>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Free Uses Limit
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={settingsDraft.freeUseLimit}
+              onChange={(e) =>
+                setSettingsDraft((s) => ({ ...s, freeUseLimit: Number(e.target.value) }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Free Max Products
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={settingsDraft.maxFreeProducts}
+              onChange={(e) =>
+                setSettingsDraft((s) => ({ ...s, maxFreeProducts: Number(e.target.value) }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Free Max Customers
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={settingsDraft.maxFreeCustomers}
+              onChange={(e) =>
+                setSettingsDraft((s) => ({ ...s, maxFreeCustomers: Number(e.target.value) }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -334,6 +385,14 @@ export function SettingsTab({
             onChange={(e) => setCodeCount(e.target.value)}
             className="w-28 rounded-xl border border-slate-300 px-3 py-2 text-sm"
             placeholder="Count"
+          />
+          <input
+            type="number"
+            min={0}
+            value={codeFeeAmount}
+            onChange={(e) => setCodeFeeAmount(e.target.value)}
+            className="w-32 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            placeholder="Fee amount"
           />
           <input
             type="text"

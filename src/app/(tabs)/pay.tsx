@@ -92,8 +92,10 @@ export default function PayTabScreen() {
 
   const [accounts, setAccounts] = useState<PaymentAccountInfo[]>(DEFAULT_PAYMENT_ACCOUNTS);
   const [selectedMethod, setSelectedMethod] = useState<ManualPaymentMethod>('Telebirr');
-  const [subscriptionFee, setSubscriptionFee] = useState<number>(license.feeAmount || 200);
-  const [currency, setCurrency] = useState<string>(license.currency || 'ETB');
+  const [subscriptionFee, setSubscriptionFee] = useState<number>(
+    license.feeAmount || APP_CONFIG.license.defaultActivationFee
+  );
+  const [currency, setCurrency] = useState<string>(license.currency || APP_CONFIG.license.currency);
 
   const [session, setSession] = useState<CloudSession | null>(null);
   const [latestSubmission, setLatestSubmission] = useState<PaymentSubmission | null>(null);
@@ -107,7 +109,7 @@ export default function PayTabScreen() {
     useState<VerificationMethod>('transaction_info');
   const [fullName, setFullName] = useState(shop.ownerName || '');
   const [transactionNumber, setTransactionNumber] = useState('');
-  const [amountPaid, setAmountPaid] = useState(String(license.feeAmount || 200));
+  const [amountPaid, setAmountPaid] = useState('');
   const [screenshotNote, setScreenshotNote] = useState('');
   const [receiptAsset, setReceiptAsset] = useState<{
     uri: string;
@@ -137,16 +139,13 @@ export default function PayTabScreen() {
       setAccounts(acctData.accounts);
       setSubscriptionFee(acctData.subscriptionFee);
       setCurrency(acctData.currency);
-      setAmountPaid((prev) =>
-        prev === String(license.feeAmount || 200) ? String(acctData.subscriptionFee) : prev
-      );
 
       if (existingSession) {
         setSession(existingSession);
         if (existingSession.fullName && !fullName.trim()) {
           setFullName(existingSession.fullName);
         }
-        const statusRes = await fetchMyPaymentStatus(existingSession);
+        const statusRes = await fetchMyPaymentStatus(existingSession, undefined, shop.id);
         if (statusRes.ok) {
           setLatestSubmission(statusRes.data.latestSubmission);
           setSubscriptionFee(statusRes.data.subscriptionFee);
@@ -161,16 +160,23 @@ export default function PayTabScreen() {
     } finally {
       setLoadingStatus(false);
     }
-  }, [fullName, license.feeAmount, syncRemoteLicenseStatus]);
+  }, [fullName, shop.id, syncRemoteLicenseStatus]);
 
   useEffect(() => {
     void loadRemoteState();
   }, []);
 
   const refreshStatusSilently = useCallback(async () => {
-    const activeSession = session ?? (await cloudAuthService.getSession());
+    const [acctData, activeSession] = await Promise.all([
+      fetchPaymentAccounts(),
+      session ? Promise.resolve(session) : cloudAuthService.getSession(),
+    ]);
+    setAccounts(acctData.accounts);
+    setSubscriptionFee(acctData.subscriptionFee);
+    setCurrency(acctData.currency);
+
     if (!activeSession) return;
-    const statusRes = await fetchMyPaymentStatus(activeSession);
+    const statusRes = await fetchMyPaymentStatus(activeSession, undefined, shop.id);
     if (statusRes.ok) {
       setLatestSubmission(statusRes.data.latestSubmission);
       setSubscriptionFee(statusRes.data.subscriptionFee);
@@ -181,7 +187,7 @@ export default function PayTabScreen() {
         statusRes.data.currency
       );
     }
-  }, [session, syncRemoteLicenseStatus]);
+  }, [session, shop.id, syncRemoteLicenseStatus]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -195,10 +201,13 @@ export default function PayTabScreen() {
   }, [refreshStatusSilently]);
 
   useEffect(() => {
-    if (!session || latestSubmission?.status !== 'pending') return;
+    if (process.env.NODE_ENV === 'test' && (!session || latestSubmission?.status !== 'pending')) {
+      return;
+    }
+    const intervalMs = latestSubmission?.status === 'pending' ? 3000 : 15000;
     const intervalId = setInterval(() => {
       void refreshStatusSilently();
-    }, 3000);
+    }, intervalMs);
     return () => {
       clearInterval(intervalId);
     };

@@ -7,6 +7,18 @@ if (!config.resolver.assetExts.includes('wasm')) {
   config.resolver.assetExts.push('wasm');
 }
 
+const existingBlockList = config.resolver.blockList;
+const extraBlocks = [
+  /[\\/]backend[\\/].*/,
+  /[\\/]admin-web[\\/].*/,
+  /[\\/]\.expo-web-check[\\/].*/,
+];
+config.resolver.blockList = Array.isArray(existingBlockList)
+  ? [...existingBlockList, ...extraBlocks]
+  : existingBlockList
+    ? [existingBlockList, ...extraBlocks]
+    : extraBlocks;
+
 config.server = config.server || {};
 const previousEnhanceMiddleware = config.server.enhanceMiddleware;
 config.server.enhanceMiddleware = (metroMiddleware, metroServer) => {
