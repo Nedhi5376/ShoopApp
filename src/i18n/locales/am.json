@@ -408,7 +408,7 @@
     "currency": "ምንዛሬ",
     "pinSecurity": "የPIN ደህንነት",
     "changePin": "ባለ 4 አሃዝ PIN ቀይር",
-    "syncSettings": "ያለ ኢንተርኔት ማመሳሰል ቅንብር",
+    "syncSettings": "የደመና ማመሳሰል እና መለያ",
     "licenseInfo": "የሱቅ ፈቃድ",
     "licenseStatus": "የፈቃድ ሁኔታ",
     "licenseActive": "የዕድሜ ልክ Offline Premium",
@@ -487,10 +487,18 @@
     "connectedAs": "በ{{phone}} ተገናኝቷል",
     "phoneLabel": "ስልክ ቁጥር",
     "passwordLabel": "የይለፍ ቃል",
-    "loginBtn": "ወደ ደመና ግባ",
-    "registerBtn": "የደመና መለያ ፍጠር",
-    "disconnectBtn": "ከደመና መለያ ውጣ",
+    "confirmPasswordLabel": "የይለፍ ቃል ያረጋግጡ",
+    "loginBtn": "ግባ",
+    "registerBtn": "መለያ ፍጠር",
+    "disconnectBtn": "ውጣ",
     "syncNowBtn": "አሁን አመሳስል",
-    "syncResult": "ተመሳስሏል! የተላከ {{pushed}}፣ የመጣ {{pulled}}፣ የቀረ {{remaining}}።"
+    "syncResult": "ተመሳስሏል! የተላከ {{pushed}}፣ የመጣ {{pulled}}፣ የቀረ {{remaining}}።",
+    "phoneRequired": "ስልክ ቁጥርዎን ያስገቡ።",
+    "passwordMinError": "የይለፍ ቃል ቢያንስ 6 ቁምፊ መሆን አለበት።",
+    "passwordMismatch": "የይለፍ ቃሎቹ አይዛመዱም።",
+    "signOutConfirmTitle": "ከደመና መለያ ይውጡ?",
+    "signOutConfirmDesc": "በማንኛውም ጊዜ በስልክ ቁጥርዎ መልሰው መግባት ይችላሉ።",
+    "signOutPendingWarn": "ለመላክ የሚጠብቁ {{count}} ለውጦች አሉ። ከመውጣትዎ በፊት ማመሳሰል ይመከራል።",
+    "backupHint": "ሙሉ የመረጃ ምትኬ ፋይል ማስቀመጥ ወይም መመለስ ይፈልጋሉ? ምትኬ እና መመለሻን ይክፈቱ።"
   }
 }

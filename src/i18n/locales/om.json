@@ -408,7 +408,7 @@
     "currency": "Maallaqa",
     "pinSecurity": "Nageenya PIN",
     "changePin": "PIN Dijiitii 4 Jijjiiri",
-    "syncSettings": "Qindaa'ina Wal-simsiisaa",
+    "syncSettings": "Wal-simsiisa Duumessaa fi Herrega",
     "licenseInfo": "Hayyama Suuqii",
     "licenseStatus": "Haala Hayyamaa",
     "licenseActive": "Premium Umurii Guutuu (Offline)",
@@ -487,10 +487,18 @@
     "connectedAs": "{{phone}} tiin walqabateera",
     "phoneLabel": "Lakkoofsa Bilbilaa",
     "passwordLabel": "Jecha Iccitii",
-    "loginBtn": "Gara Duumessaatti Seeni",
-    "registerBtn": "Herrega Duumessaa Uumi",
-    "disconnectBtn": "Herrega Duumessaa Ba'i",
+    "confirmPasswordLabel": "Jecha Iccitii Mirkaneessi",
+    "loginBtn": "Seeni",
+    "registerBtn": "Herrega Uumi",
+    "disconnectBtn": "Ba'i",
     "syncNowBtn": "Amma Wal-simsiisi",
-    "syncResult": "Wal-simeera! Ergame {{pushed}}, fudhatame {{pulled}}, hafe {{remaining}}."
+    "syncResult": "Wal-simeera! Ergame {{pushed}}, fudhatame {{pulled}}, hafe {{remaining}}.",
+    "phoneRequired": "Lakkoofsa bilbilaa keessan galchaa.",
+    "passwordMinError": "Jechi iccitii yoo xiqqaate arfii 6 ta'uu qaba.",
+    "passwordMismatch": "Jechoonni iccitii wal hin siman.",
+    "signOutConfirmTitle": "Herrega Duumessaa keessaa ba'uu?",
+    "signOutConfirmDesc": "Yeroo barbaaddanitti lakkoofsa bilbilaa keessaniin deebi'uu dandeessu.",
+    "signOutPendingWarn": "Jijjiiramoonni {{count}} ol-ergamuuf eegaa jiru. Osoo hin ba'in dura wal-simsiisuu yaalaa.",
+    "backupHint": "Faayila kuusaa guutuu ol-kaa'uu ykn deebisuu barbaadduu? Backup & Restore banaa."
   }
 }

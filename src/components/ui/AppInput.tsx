@@ -1,5 +1,7 @@
-import React from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import React, { useState } from 'react';
 import {
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +23,7 @@ interface AppInputProps {
   multiline?: boolean;
   keyboardType?: KeyboardTypeOptions;
   secureTextEntry?: boolean;
+  allowPasswordToggle?: boolean;
   editable?: boolean;
   containerStyle?: ViewStyle;
   testID?: string;
@@ -37,10 +40,15 @@ export function AppInput({
   multiline = false,
   keyboardType = 'default',
   secureTextEntry = false,
+  allowPasswordToggle = false,
   editable = true,
   containerStyle,
   testID,
 }: AppInputProps) {
+  const [revealed, setRevealed] = useState(false);
+  const showToggle = secureTextEntry && allowPasswordToggle;
+  const isSecure = secureTextEntry && !revealed;
+
   return (
     <View style={[styles.container, containerStyle]}>
       {label ? (
@@ -49,23 +57,40 @@ export function AppInput({
           {required ? <Text style={styles.requiredMark}>*</Text> : null}
         </View>
       ) : null}
-      <TextInput
-        testID={testID}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={Colors.textMuted}
-        keyboardType={keyboardType}
-        secureTextEntry={secureTextEntry}
-        multiline={multiline}
-        editable={editable}
-        style={[
-          styles.input,
-          multiline && styles.multiline,
-          Boolean(error) && styles.inputError,
-          !editable && styles.inputDisabled,
-        ]}
-      />
+      <View style={styles.inputWrapper}>
+        <TextInput
+          testID={testID}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={Colors.textMuted}
+          keyboardType={keyboardType}
+          secureTextEntry={isSecure}
+          multiline={multiline}
+          editable={editable}
+          style={[
+            styles.input,
+            showToggle && styles.inputWithToggle,
+            multiline && styles.multiline,
+            Boolean(error) && styles.inputError,
+            !editable && styles.inputDisabled,
+          ]}
+        />
+        {showToggle ? (
+          <Pressable
+            onPress={() => setRevealed((v) => !v)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
+            style={styles.toggleBtn}>
+            <Ionicons
+              name={revealed ? 'eye-off-outline' : 'eye-outline'}
+              size={20}
+              color={Colors.textMuted}
+            />
+          </Pressable>
+        ) : null}
+      </View>
       {error ? (
         <Text style={styles.errorText}>{error}</Text>
       ) : helperText ? (
@@ -102,6 +127,18 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     fontSize: 15,
     color: Colors.text,
+  },
+  inputWrapper: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  inputWithToggle: {
+    paddingRight: 44,
+  },
+  toggleBtn: {
+    position: 'absolute',
+    right: Spacing.md,
+    padding: 4,
   },
   multiline: {
     minHeight: 88,
