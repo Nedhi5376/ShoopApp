@@ -69,7 +69,12 @@ export function SettingsTab({
 
   useEffect(() => {
     if (settings) {
-      setSettingsDraft(settings);
+      setSettingsDraft({
+        ...settings,
+        freeUseLimit: settings.freeUseLimit ?? 15,
+        maxFreeProducts: settings.maxFreeProducts ?? 50,
+        maxFreeCustomers: settings.maxFreeCustomers ?? 25,
+      });
       setCodeFeeAmount(String(settings.subscriptionFee));
     }
   }, [settings]);
