@@ -136,7 +136,7 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
 
   it('renders Products screen and shows empty state when search has no match', async () => {
     await renderWithI18n(<ProductsTabScreen />);
-    expect(screen.getByText('arrow-back')).toBeTruthy();
+    expect(screen.queryByText('arrow-back')).toBeNull();
     expect(screen.getByText('White Sugar (1kg)')).toBeTruthy();
 
     await fireEvent.changeText(

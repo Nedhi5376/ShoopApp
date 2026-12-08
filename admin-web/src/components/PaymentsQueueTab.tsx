@@ -64,13 +64,13 @@ export function PaymentsQueueTab({
     <div className="space-y-4">
       {/* Status Tabs + Filters */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div className="inline-flex bg-slate-100 p-1 rounded-xl self-start">
+        <div className="inline-flex max-w-full overflow-x-auto bg-slate-100 p-1 rounded-xl self-start">
           {(['pending', 'approved', 'rejected'] as PaymentSubmissionStatus[]).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => onStatusChange(tab)}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold capitalize transition cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-sm font-semibold capitalize whitespace-nowrap transition cursor-pointer ${
                 statusFilter === tab
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -95,7 +95,7 @@ export function PaymentsQueueTab({
           <select
             value={methodFilter}
             onChange={(e) => onMethodChange(e.target.value as ManualPaymentMethod | 'all')}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            className="w-full sm:w-auto rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
             {PROVIDERS.map((p) => (
               <option key={p} value={p}>
                 {p === 'all' ? 'All Methods' : p}
@@ -105,7 +105,7 @@ export function PaymentsQueueTab({
         </div>
       </div>
 
-      {/* Payments Table */}
+      {/* Payments List / Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-sm text-slate-500">Loading payment submissions...</div>
@@ -114,54 +114,53 @@ export function PaymentsQueueTab({
             No {statusFilter} payment submissions match your filters.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                <tr>
-                  <th className="px-5 py-3.5 font-semibold">User Name</th>
-                  <th className="px-5 py-3.5 font-semibold">Payment Method</th>
-                  <th className="px-5 py-3.5 font-semibold">Amount ({currency})</th>
-                  <th className="px-5 py-3.5 font-semibold">Transaction Number</th>
-                  <th className="px-5 py-3.5 font-semibold">Submitted</th>
-                  <th className="px-5 py-3.5 font-semibold">Receipt</th>
-                  <th className="px-5 py-3.5 font-semibold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {payments.map((p) => {
-                  const receiptSrc = resolveReceiptUrl(p.receiptImageUrl);
-                  return (
-                    <tr key={p.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-4">
-                        <div className="font-semibold text-slate-900">{p.fullName}</div>
-                        <div className="text-xs text-slate-500">
+          <>
+            {/* Mobile card list */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {payments.map((p) => {
+                const receiptSrc = resolveReceiptUrl(p.receiptImageUrl);
+                return (
+                  <div key={p.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">{p.fullName}</div>
+                        <div className="text-xs text-slate-500 truncate">
                           {p.userPhone || p.userEmail || 'No contact'}
                           {p.shopName ? ` • ${p.shopName}` : ''}
                         </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className="inline-flex px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold">
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-bold text-slate-900">
+                          {p.amountPaid.toLocaleString()} {currency}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {new Date(p.createdAt).toLocaleDateString()}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold">
                           {p.paymentMethod}
                         </span>
-                        <div className="text-xs text-slate-400 mt-1">
+                        <span className="text-slate-500">
                           {p.verificationMethod === 'screenshot' ? 'Screenshot' : 'Txn Info'}
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 font-bold text-slate-900">
-                        {p.amountPaid.toLocaleString()} {currency}
-                      </td>
-                      <td className="px-5 py-4 font-mono text-xs text-slate-700">
-                        {p.transactionNumber || '—'}
-                        {p.adminNote ? (
-                          <div className="font-sans text-xs text-red-600 mt-1">
-                            Note: {p.adminNote}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="px-5 py-4 text-xs text-slate-500">
-                        {new Date(p.createdAt).toLocaleString()}
-                      </td>
-                      <td className="px-5 py-4">
+                        </span>
+                      </div>
+                      {p.transactionNumber ? (
+                        <span className="font-mono text-slate-700 break-all">
+                          {p.transactionNumber}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {p.adminNote ? (
+                      <div className="text-xs text-red-600">Note: {p.adminNote}</div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div>
                         {receiptSrc ? (
                           <button
                             type="button"
@@ -172,38 +171,129 @@ export function PaymentsQueueTab({
                         ) : (
                           <span className="text-xs text-slate-400">No image</span>
                         )}
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        {p.status === 'pending' ? (
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={busyId === p.id}
-                              onClick={() => void handleApproveClick(p.id)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">
-                              <Check className="w-3.5 h-3.5" /> Approve
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === p.id}
-                              onClick={() => {
-                                setRejectTarget(p);
-                                setRejectReason('');
-                              }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">
-                              <X className="w-3.5 h-3.5" /> Reject
-                            </button>
+                      </div>
+
+                      {p.status === 'pending' ? (
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyId === p.id}
+                            onClick={() => void handleApproveClick(p.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">
+                            <Check className="w-3.5 h-3.5" /> Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === p.id}
+                            onClick={() => {
+                              setRejectTarget(p);
+                              setRejectReason('');
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">
+                            <X className="w-3.5 h-3.5" /> Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <StatusPill status={p.status} />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th className="px-5 py-3.5 font-semibold">User Name</th>
+                    <th className="px-5 py-3.5 font-semibold">Payment Method</th>
+                    <th className="px-5 py-3.5 font-semibold">Amount ({currency})</th>
+                    <th className="px-5 py-3.5 font-semibold">Transaction Number</th>
+                    <th className="px-5 py-3.5 font-semibold">Submitted</th>
+                    <th className="px-5 py-3.5 font-semibold">Receipt</th>
+                    <th className="px-5 py-3.5 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {payments.map((p) => {
+                    const receiptSrc = resolveReceiptUrl(p.receiptImageUrl);
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50/70">
+                        <td className="px-5 py-4">
+                          <div className="font-semibold text-slate-900">{p.fullName}</div>
+                          <div className="text-xs text-slate-500">
+                            {p.userPhone || p.userEmail || 'No contact'}
+                            {p.shopName ? ` • ${p.shopName}` : ''}
                           </div>
-                        ) : (
-                          <StatusPill status={p.status} />
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <span className="inline-flex px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold">
+                            {p.paymentMethod}
+                          </span>
+                          <div className="text-xs text-slate-400 mt-1">
+                            {p.verificationMethod === 'screenshot' ? 'Screenshot' : 'Txn Info'}
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 font-bold text-slate-900 whitespace-nowrap">
+                          {p.amountPaid.toLocaleString()} {currency}
+                        </td>
+                        <td className="px-5 py-4 font-mono text-xs text-slate-700">
+                          {p.transactionNumber || '—'}
+                          {p.adminNote ? (
+                            <div className="font-sans text-xs text-red-600 mt-1">
+                              Note: {p.adminNote}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="px-5 py-4 text-xs text-slate-500 whitespace-nowrap">
+                          {new Date(p.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          {receiptSrc ? (
+                            <button
+                              type="button"
+                              onClick={() => setReceiptPreview(p)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                              <Eye className="w-3.5 h-3.5" /> View Receipt
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">No image</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 text-right whitespace-nowrap">
+                          {p.status === 'pending' ? (
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busyId === p.id}
+                                onClick={() => void handleApproveClick(p.id)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">
+                                <Check className="w-3.5 h-3.5" /> Approve
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === p.id}
+                                onClick={() => {
+                                  setRejectTarget(p);
+                                  setRejectReason('');
+                                }}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer">
+                                <X className="w-3.5 h-3.5" /> Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <StatusPill status={p.status} />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -240,7 +330,7 @@ export function PaymentsQueueTab({
               />
             </div>
             {receiptPreview.status === 'pending' ? (
-              <div className="px-5 py-3.5 border-t border-slate-200 flex justify-end gap-2 bg-white">
+              <div className="px-5 py-3.5 border-t border-slate-200 flex flex-wrap justify-end gap-2 bg-white">
                 <button
                   type="button"
                   onClick={() => {

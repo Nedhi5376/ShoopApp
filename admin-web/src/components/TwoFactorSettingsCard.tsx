@@ -328,7 +328,7 @@ export function TwoFactorSettingsCard({ creds }: TwoFactorSettingsCardProps) {
                 {status.recoveryCodesRemaining} unused recovery code(s) remaining.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 type="text"
                 required
@@ -337,12 +337,12 @@ export function TwoFactorSettingsCard({ creds }: TwoFactorSettingsCardProps) {
                 value={regenCode}
                 onChange={(e) => setRegenCode(e.target.value)}
                 placeholder="6-digit code"
-                className="w-36 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full sm:w-36 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer">
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer">
                 <RefreshCw className="w-3.5 h-3.5" />
                 Regenerate
               </button>
@@ -365,7 +365,7 @@ export function TwoFactorSettingsCard({ creds }: TwoFactorSettingsCardProps) {
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
                 placeholder="Current password"
-                className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
+                className="w-full sm:flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
               />
               <input
                 type="text"
@@ -373,12 +373,12 @@ export function TwoFactorSettingsCard({ creds }: TwoFactorSettingsCardProps) {
                 value={disableCode}
                 onChange={(e) => setDisableCode(e.target.value)}
                 placeholder="2FA code"
-                className="w-28 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-red-500"
+                className="w-full sm:w-28 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-red-500"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer">
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer">
                 <ShieldOff className="w-3.5 h-3.5" />
                 Disable
               </button>

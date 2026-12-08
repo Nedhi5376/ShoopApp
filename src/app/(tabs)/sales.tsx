@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { TransactionRow } from '@/components/cards/TransactionRow';
 import { AppButton } from '@/components/ui/AppButton';
@@ -36,6 +36,7 @@ export default function SalesScreen() {
   const shopName = shop.name;
   const featureConfig = resolveFeatureConfig(shop.businessType, shop.featureConfig);
   const products = usePrototypeStore((s) => s.products);
+  const categories = usePrototypeStore((s) => s.categories);
   const productUnits = usePrototypeStore((s) => s.productUnits);
   const customerPrices = usePrototypeStore((s) => s.customerPrices);
   const customers = usePrototypeStore((s) => s.customers);
@@ -48,6 +49,8 @@ export default function SalesScreen() {
   const [tab, setTab] = useState<'new' | 'history'>('new');
   const [preferWholesale, setPreferWholesale] = useState(false);
   const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [customerQuery, setCustomerQuery] = useState('');
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState('');
@@ -64,10 +67,16 @@ export default function SalesScreen() {
 
   const activeProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter(
-      (p) => p.isActive && (q.length === 0 || p.name.toLowerCase().includes(q))
-    );
-  }, [products, search]);
+    return products.filter((p) => {
+      if (!p.isActive) return false;
+      const matchesCat = selectedCategory === 'all' || p.categoryId === selectedCategory;
+      const matchesQuery =
+        q.length === 0 ||
+        p.name.toLowerCase().includes(q) ||
+        Boolean(p.barcode && p.barcode.toLowerCase().includes(q));
+      return matchesCat && matchesQuery;
+    });
+  }, [products, search, selectedCategory]);
 
   const filteredCustomers = useMemo(() => {
     const q = customerQuery.trim().toLowerCase();
@@ -154,6 +163,12 @@ export default function SalesScreen() {
 
   const updateQty = (productId: string, delta: number) => {
     setErrorMsg(undefined);
+    setQtyDrafts((prev) => {
+      if (!(productId in prev)) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
     setCart((prev) =>
       prev
         .map((c) => {
@@ -167,6 +182,37 @@ export default function SalesScreen() {
         })
         .filter((c) => c.quantity > 0)
     );
+  };
+
+  const handleQtyTextChange = (productId: string, text: string) => {
+    const cleaned = text.replace(/[^0-9]/g, '');
+    setQtyDrafts((prev) => ({ ...prev, [productId]: cleaned }));
+    if (cleaned === '') return;
+
+    const parsed = parseInt(cleaned, 10);
+    if (!Number.isFinite(parsed)) return;
+    setErrorMsg(undefined);
+    setCart((prev) =>
+      prev
+        .map((c) => {
+          if (c.product.id !== productId) return c;
+          if (parsed > c.product.currentStock) {
+            setErrorMsg(t('sales.insufficientStock', { name: c.product.name }));
+            return { ...c, quantity: c.product.currentStock };
+          }
+          return { ...c, quantity: parsed };
+        })
+        .filter((c) => c.quantity > 0)
+    );
+  };
+
+  const handleQtyBlur = (productId: string) => {
+    setQtyDrafts((prev) => {
+      if (!(productId in prev)) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
   };
 
   const handleCompleteSale = () => {
@@ -201,6 +247,7 @@ export default function SalesScreen() {
       paymentMethod,
     });
     setCart([]);
+    setQtyDrafts({});
     setDiscountText('0');
     setAmountPaidText('');
     setSelectedCustomerId('walkin');
@@ -216,7 +263,7 @@ export default function SalesScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title={t('sales.title')} showBack />
+      <ScreenHeader title={t('sales.title')} />
 
       <View style={styles.segmentBar}>
         <View style={styles.segmentWrap}>
@@ -279,6 +326,17 @@ export default function SalesScreen() {
             placeholder={t('products.searchPlaceholder')}
           />
 
+          {categories.length > 0 ? (
+            <ChipSelector
+              selected={selectedCategory}
+              onSelect={setSelectedCategory}
+              options={[
+                { value: 'all', label: t('common.all') },
+                ...categories.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
+          ) : null}
+
           <Text style={styles.sectionLabel}>{t('sales.selectProducts')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.prodStrip}>
             {activeProducts.map((p) => (
@@ -323,7 +381,15 @@ export default function SalesScreen() {
                         style={styles.qtyBtn}>
                         <Ionicons name="remove" size={16} color={Colors.text} />
                       </Pressable>
-                      <Text style={styles.qtyVal}>{line.quantity}</Text>
+                      <TextInput
+                        value={qtyDrafts[line.product.id] ?? String(line.quantity)}
+                        onChangeText={(txt) => handleQtyTextChange(line.product.id, txt)}
+                        onBlur={() => handleQtyBlur(line.product.id)}
+                        keyboardType="numeric"
+                        selectTextOnFocus
+                        style={styles.qtyInput}
+                        accessibilityLabel={`${line.product.name} quantity`}
+                      />
                       <Pressable
                         onPress={() => updateQty(line.product.id, 1)}
                         style={styles.qtyBtn}>
@@ -424,18 +490,32 @@ export default function SalesScreen() {
               </View>
             ) : null}
           </AppCard>
-
-          {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
-          {limitReached ? (
-            <AppButton
-              title={t('settings.upgradeToPremium')}
-              variant="secondary"
-              onPress={() => router.push('/(tabs)/pay' as never)}
-            />
-          ) : null}
-
-          <AppButton title={t('sales.completeSale')} onPress={handleCompleteSale} />
           </ScrollView>
+
+          <View style={styles.checkoutBar}>
+            {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
+            {limitReached ? (
+              <AppButton
+                title={t('settings.upgradeToPremium')}
+                variant="secondary"
+                compact
+                onPress={() => router.push('/(tabs)/pay' as never)}
+              />
+            ) : null}
+            <View style={styles.checkoutRow}>
+              <View style={styles.checkoutTotalWrap}>
+                <Text style={styles.checkoutMeta}>
+                  {cart.reduce((sum, line) => sum + line.quantity, 0)} {t('products.units')}
+                </Text>
+                <Text style={styles.checkoutTotal}>{formatCurrency(totalAmount, currency)}</Text>
+              </View>
+              <AppButton
+                title={t('sales.completeSale')}
+                onPress={handleCompleteSale}
+                style={styles.checkoutBtn}
+              />
+            </View>
+          </View>
         </KeyboardAvoidingView>
       )}
 
@@ -648,6 +728,48 @@ const styles = StyleSheet.create({
     minWidth: 22,
     textAlign: 'center',
     fontWeight: '700',
+  },
+  qtyInput: {
+    minWidth: 36,
+    height: 30,
+    paddingHorizontal: 6,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    backgroundColor: Colors.surface,
+    textAlign: 'center',
+    fontWeight: '700',
+    fontSize: 13,
+    color: Colors.text,
+  },
+  checkoutBar: {
+    backgroundColor: Colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  checkoutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  checkoutTotalWrap: {
+    flexShrink: 0,
+  },
+  checkoutMeta: {
+    fontSize: 11,
+    color: Colors.textMuted,
+    fontWeight: '600',
+  },
+  checkoutTotal: {
+    ...Typography.h2,
+    color: Colors.primaryDark,
+  },
+  checkoutBtn: {
+    flex: 1,
   },
   lineTotal: {
     minWidth: 70,

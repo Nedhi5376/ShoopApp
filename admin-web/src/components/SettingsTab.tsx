@@ -388,7 +388,7 @@ export function SettingsTab({
             max={100}
             value={codeCount}
             onChange={(e) => setCodeCount(e.target.value)}
-            className="w-28 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="w-full sm:w-28 rounded-xl border border-slate-300 px-3 py-2 text-sm"
             placeholder="Count"
           />
           <input
@@ -396,21 +396,21 @@ export function SettingsTab({
             min={0}
             value={codeFeeAmount}
             onChange={(e) => setCodeFeeAmount(e.target.value)}
-            className="w-32 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="w-full sm:w-32 rounded-xl border border-slate-300 px-3 py-2 text-sm"
             placeholder="Fee amount"
           />
           <input
             type="text"
             value={codeNotes}
             onChange={(e) => setCodeNotes(e.target.value)}
-            className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="w-full sm:flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
             placeholder="Batch note (e.g. Telebirr batch)"
           />
           <button
             type="button"
             disabled={savingKey === 'codes'}
             onClick={() => void handleGenerate()}
-            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold cursor-pointer">
+            className="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold whitespace-nowrap cursor-pointer">
             Generate Codes
           </button>
         </div>

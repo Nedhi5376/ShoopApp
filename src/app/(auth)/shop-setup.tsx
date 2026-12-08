@@ -1,9 +1,10 @@
+import { Ionicons } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
@@ -70,6 +71,7 @@ export default function ShopSetupScreen() {
       ? { ...BUSINESS_CATEGORIES_V1[0].defaultConfig }
       : resolveFeatureConfig(shop.businessType, shop.featureConfig)
   );
+  const [showAdvanced, setShowAdvanced] = useState(fromSettings === '1');
 
   const {
     control,
@@ -225,39 +227,58 @@ export default function ShopSetupScreen() {
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Business Subcategory</Text>
-          <Controller
-            control={control}
-            name="businessSubcategoryKey"
-            render={({ field: { value, onChange } }) => (
-              <ChipSelector
-                wrap
-                selected={value}
-                onSelect={onChange}
-                options={selectedCategoryDef.subcategories.map((sub) => ({
-                  value: sub.key,
-                  label: sub.name,
-                }))}
-              />
-            )}
-          />
-        </View>
-
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Category Features (Configurable)</Text>
-          <View style={styles.featureCard}>
-            {selectedCategoryDef.relevantFeatures.map((flagKey) => (
-              <View key={flagKey} style={styles.featureRow}>
-                <Text style={styles.featureLabel}>{FEATURE_LABELS[flagKey]}</Text>
-                <Switch
-                  value={featureConfig[flagKey]}
-                  onValueChange={() => toggleFeature(flagKey)}
-                  trackColor={{ false: Colors.border, true: Colors.primarySoft }}
-                  thumbColor={featureConfig[flagKey] ? Colors.primary : Colors.textMuted}
+          <Pressable
+            onPress={() => setShowAdvanced((prev) => !prev)}
+            accessibilityRole="button"
+            style={styles.advancedToggle}>
+            <Text style={styles.label}>
+              {t('shopSetup.advancedFeatures', { defaultValue: 'Advanced Features (Optional)' })}
+            </Text>
+            <Ionicons
+              name={showAdvanced ? 'chevron-up' : 'chevron-down'}
+              size={18}
+              color={Colors.textSecondary}
+            />
+          </Pressable>
+          {showAdvanced ? (
+            <>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>
+                  {t('shopSetup.businessSubcategory', { defaultValue: 'Business Subcategory' })}
+                </Text>
+                <Controller
+                  control={control}
+                  name="businessSubcategoryKey"
+                  render={({ field: { value, onChange } }) => (
+                    <ChipSelector
+                      wrap
+                      selected={value}
+                      onSelect={onChange}
+                      options={selectedCategoryDef.subcategories.map((sub) => ({
+                        value: sub.key,
+                        label: sub.name,
+                      }))}
+                    />
+                  )}
                 />
               </View>
-            ))}
-          </View>
+              <View style={styles.featureCard}>
+                {selectedCategoryDef.relevantFeatures.map((flagKey) => (
+                  <View key={flagKey} style={styles.featureRow}>
+                    <Text style={styles.featureLabel}>
+                      {t(`shopSetup.features.${flagKey}`, { defaultValue: FEATURE_LABELS[flagKey] })}
+                    </Text>
+                    <Switch
+                      value={featureConfig[flagKey]}
+                      onValueChange={() => toggleFeature(flagKey)}
+                      trackColor={{ false: Colors.border, true: Colors.primarySoft }}
+                      thumbColor={featureConfig[flagKey] ? Colors.primary : Colors.textMuted}
+                    />
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : null}
         </View>
 
         <View style={styles.fieldGroup}>
@@ -326,6 +347,17 @@ const styles = StyleSheet.create({
   label: {
     ...Typography.captionMedium,
     color: Colors.text,
+  },
+  advancedToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   featureCard: {
     backgroundColor: Colors.surface,

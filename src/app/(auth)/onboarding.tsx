@@ -47,7 +47,7 @@ export default function OnboardingScreen() {
 
   const handleStart = () => {
     completeOnboarding();
-    router.push('/(auth)/language');
+    router.push('/(auth)/login');
   };
 
   return (

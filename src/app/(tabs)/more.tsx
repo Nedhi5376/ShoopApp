@@ -88,7 +88,7 @@ export default function MoreTabScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title={t('more.title')} subtitle={t('more.subtitle')} showBack />
+      <ScreenHeader title={t('more.title')} subtitle={t('more.subtitle')} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.grid}>
           {modules.map((mod) => (

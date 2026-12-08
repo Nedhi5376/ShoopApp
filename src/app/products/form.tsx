@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,6 +22,7 @@ import { z } from 'zod';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { ChipSelector } from '@/components/ui/ChipSelector';
+import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { getUnitsForBusinessType } from '@/constants/config';
 import { resolveFeatureConfig } from '@/constants/businessCategories';
@@ -95,8 +97,21 @@ export default function ProductFormScreen() {
   const [limitError, setLimitError] = useState<string | undefined>();
 
   const existing = id ? products.find((p) => p.id === id) : undefined;
+  const [showMoreOptions, setShowMoreOptions] = useState<boolean>(() =>
+    Boolean(
+      existing &&
+        (existing.barcode ||
+          existing.expiryDate ||
+          existing.warrantyMonths ||
+          existing.wholesalePrice ||
+          existing.description ||
+          (existing.imageUris && existing.imageUris.length > 0))
+    )
+  );
 
   // Custom product category draft
+  const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
+  const [unitPickerOpen, setUnitPickerOpen] = useState(false);
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [categoryError, setCategoryError] = useState<string | undefined>();
@@ -197,20 +212,40 @@ export default function ProductFormScreen() {
   };
 
   const handleDeleteCategory = (categoryId: string) => {
-    const res = deleteCategory(categoryId);
-    if (!res.ok) {
-      Alert.alert(
-        t('products.categoryInUseTitle'),
-        res.reason === 'last_category'
-          ? t('products.cannotDeleteLastCategory')
-          : t('products.categoryInUse')
-      );
-      return;
-    }
-    const remaining = usePrototypeStore.getState().categories;
-    if (watch('categoryId') === categoryId && remaining[0]) {
-      setValue('categoryId', remaining[0].id, { shouldDirty: true, shouldValidate: true });
-    }
+    const targetCategory = categories.find((c) => c.id === categoryId);
+    Alert.alert(
+      t('common.delete'),
+      t('products.deleteCategoryConfirm', {
+        name: targetCategory?.name ?? '',
+        defaultValue: `Delete category "${targetCategory?.name ?? ''}"?`,
+      }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: () => {
+            const res = deleteCategory(categoryId);
+            if (!res.ok) {
+              Alert.alert(
+                t('products.categoryInUseTitle'),
+                res.reason === 'last_category'
+                  ? t('products.cannotDeleteLastCategory')
+                  : t('products.categoryInUse')
+              );
+              return;
+            }
+            const remaining = usePrototypeStore.getState().categories;
+            if (watch('categoryId') === categoryId && remaining[0]) {
+              setValue('categoryId', remaining[0].id, {
+                shouldDirty: true,
+                shouldValidate: true,
+              });
+            }
+          },
+        },
+      ]
+    );
   };
 
   const onSubmit = (values: ProductFormValues) => {
@@ -321,53 +356,28 @@ export default function ProductFormScreen() {
         />
 
         <View style={styles.fieldGroup}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.label}>{t('products.category')}</Text>
-            <Pressable
-              onPress={() => {
-                setShowAddCategory((prev) => !prev);
-                setCategoryError(undefined);
-              }}>
-              <Text style={styles.manageLink}>
-                {showAddCategory ? t('common.cancel') : `+ ${t('common.add')}`}
-              </Text>
-            </Pressable>
-          </View>
+          <Text style={styles.label}>{t('products.category')}</Text>
           <Controller
             control={control}
             name="categoryId"
-            render={({ field: { value, onChange } }) => (
-              <ChipSelector
-                wrap
-                selected={value}
-                onSelect={onChange}
-                onLongPress={handleDeleteCategory}
-                onDeleteOption={categories.length > 1 ? handleDeleteCategory : undefined}
-                options={categories.map((c) => ({ value: c.id, label: c.name }))}
-              />
-            )}
+            render={({ field: { value } }) => {
+              const selectedCat = categories.find((c) => c.id === value);
+              return (
+                <Pressable
+                  onPress={() => {
+                    setCategoryError(undefined);
+                    setCategoryPickerOpen(true);
+                  }}
+                  accessibilityRole="button"
+                  style={styles.dropdownBtn}>
+                  <Text style={styles.dropdownText} numberOfLines={1}>
+                    {selectedCat?.name ?? t('products.category')}
+                  </Text>
+                  <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
+                </Pressable>
+              );
+            }}
           />
-          {showAddCategory ? (
-            <View style={styles.inlineAddRow}>
-              <AppInput
-                value={newCategoryName}
-                onChangeText={(text) => {
-                  setNewCategoryName(text);
-                  if (categoryError) setCategoryError(undefined);
-                }}
-                placeholder={t('products.addCategoryPlaceholder')}
-                error={categoryError}
-                containerStyle={{ flex: 1 }}
-              />
-              <AppButton
-                title={t('common.add')}
-                variant="secondary"
-                compact
-                style={{ flexShrink: 0 }}
-                onPress={handleAddCategory}
-              />
-            </View>
-          ) : null}
         </View>
 
         <View style={styles.rowInputs}>
@@ -408,16 +418,16 @@ export default function ProductFormScreen() {
           <Controller
             control={control}
             name="unit"
-            render={({ field: { value, onChange } }) => (
-              <ChipSelector
-                wrap
-                selected={value}
-                onSelect={onChange}
-                options={availableUnits.map((u) => ({
-                  value: u,
-                  label: t(`units.${u}`),
-                }))}
-              />
+            render={({ field: { value } }) => (
+              <Pressable
+                onPress={() => setUnitPickerOpen(true)}
+                accessibilityRole="button"
+                style={styles.dropdownBtn}>
+                <Text style={styles.dropdownText} numberOfLines={1}>
+                  {t(`units.${value}`, { defaultValue: value })}
+                </Text>
+                <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
+              </Pressable>
             )}
           />
         </View>
@@ -455,6 +465,22 @@ export default function ProductFormScreen() {
           />
         </View>
 
+        <Pressable
+          onPress={() => setShowMoreOptions((prev) => !prev)}
+          accessibilityRole="button"
+          style={styles.advancedToggle}>
+          <Text style={styles.label}>
+            {t('products.moreOptions', { defaultValue: 'More Details & Options (Optional)' })}
+          </Text>
+          <Ionicons
+            name={showMoreOptions ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color={Colors.textSecondary}
+          />
+        </Pressable>
+
+        {showMoreOptions ? (
+          <>
         {featureConfig.enableBarcode ? (
           <Controller
             control={control}
@@ -888,12 +914,125 @@ export default function ProductFormScreen() {
             />
           )}
         />
+          </>
+        ) : null}
         </ScrollView>
 
         <View style={styles.footer}>
           <AppButton title={t('common.save')} onPress={handleSubmit(onSubmit)} />
         </View>
       </KeyboardAvoidingView>
+
+      <ModalSheet
+        visible={categoryPickerOpen}
+        title={t('products.category')}
+        onClose={() => {
+          setCategoryPickerOpen(false);
+          setShowAddCategory(false);
+          setCategoryError(undefined);
+        }}>
+        <View style={styles.pickerList}>
+          {categories.map((cat) => {
+            const active = watch('categoryId') === cat.id;
+            return (
+              <View key={cat.id} style={[styles.pickerRow, active && styles.pickerRowActive]}>
+                <Pressable
+                  onPress={() => {
+                    setValue('categoryId', cat.id, { shouldDirty: true, shouldValidate: true });
+                    setCategoryPickerOpen(false);
+                  }}
+                  style={styles.pickerMain}>
+                  <Ionicons
+                    name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={20}
+                    color={active ? Colors.primary : Colors.textMuted}
+                  />
+                  <Text style={[styles.pickerLabel, active && styles.pickerLabelActive]}>
+                    {cat.name}
+                  </Text>
+                </Pressable>
+                {categories.length > 1 ? (
+                  <Pressable
+                    onPress={() => handleDeleteCategory(cat.id)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${cat.name}`}
+                    style={styles.pickerDeleteBtn}>
+                    <Ionicons name="trash-outline" size={18} color={Colors.error} />
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+
+        {showAddCategory ? (
+          <View style={styles.inlineAddRow}>
+            <AppInput
+              value={newCategoryName}
+              onChangeText={(text) => {
+                setNewCategoryName(text);
+                if (categoryError) setCategoryError(undefined);
+              }}
+              placeholder={t('products.addCategoryPlaceholder')}
+              error={categoryError}
+              containerStyle={{ flex: 1 }}
+            />
+            <AppButton
+              title={t('common.add')}
+              variant="secondary"
+              compact
+              style={{ flexShrink: 0 }}
+              onPress={() => {
+                handleAddCategory();
+                if (newCategoryName.trim()) {
+                  setCategoryPickerOpen(false);
+                }
+              }}
+            />
+          </View>
+        ) : (
+          <AppButton
+            title={`+ ${t('common.add')} ${t('products.category')}`}
+            variant="secondary"
+            compact
+            onPress={() => {
+              setCategoryError(undefined);
+              setShowAddCategory(true);
+            }}
+          />
+        )}
+      </ModalSheet>
+
+      <ModalSheet
+        visible={unitPickerOpen}
+        title={t('products.unit')}
+        onClose={() => setUnitPickerOpen(false)}>
+        <View style={styles.pickerList}>
+          {availableUnits.map((u) => {
+            const active = watch('unit') === u;
+            return (
+              <View key={u} style={[styles.pickerRow, active && styles.pickerRowActive]}>
+                <Pressable
+                  onPress={() => {
+                    setValue('unit', u, { shouldDirty: true, shouldValidate: true });
+                    setUnitPickerOpen(false);
+                  }}
+                  style={styles.pickerMain}>
+                  <Ionicons
+                    name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={20}
+                    color={active ? Colors.primary : Colors.textMuted}
+                  />
+                  <Text style={[styles.pickerLabel, active && styles.pickerLabelActive]}>
+                    {t(`units.${u}`, { defaultValue: u })}
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })}
+        </View>
+      </ModalSheet>
     </SafeAreaView>
   );
 }
@@ -913,6 +1052,17 @@ const styles = StyleSheet.create({
   label: {
     ...Typography.captionMedium,
     color: Colors.text,
+  },
+  advancedToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   helperText: {
     ...Typography.caption,
@@ -1012,5 +1162,59 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.primaryDark,
     fontWeight: '600',
+  },
+  dropdownBtn: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: 10,
+  },
+  dropdownText: {
+    ...Typography.body,
+    color: Colors.text,
+    flex: 1,
+    paddingRight: Spacing.sm,
+  },
+  pickerList: {
+    gap: Spacing.xs,
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    paddingHorizontal: Spacing.md,
+    minHeight: 48,
+  },
+  pickerRowActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primarySoft,
+  },
+  pickerMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+  },
+  pickerLabel: {
+    ...Typography.body,
+    color: Colors.text,
+    flex: 1,
+  },
+  pickerLabelActive: {
+    ...Typography.bodyMedium,
+    color: Colors.primaryDark,
+  },
+  pickerDeleteBtn: {
+    padding: Spacing.xs,
   },
 });

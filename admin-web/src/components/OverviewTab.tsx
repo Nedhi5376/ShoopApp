@@ -11,8 +11,8 @@ interface OverviewTabProps {
 export function OverviewTab({ stats, loading, onOpenQueue }: OverviewTabProps) {
   if (loading && !stats) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
-        {[1, 2, 3, 4].map((i) => (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 animate-pulse">
+        {[1, 2, 3, 4, 5].map((i) => (
           <div key={i} className="h-32 rounded-2xl bg-white border border-slate-200" />
         ))}
       </div>
@@ -62,7 +62,7 @@ export function OverviewTab({ stats, loading, onOpenQueue }: OverviewTabProps) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -72,12 +72,12 @@ export function OverviewTab({ stats, loading, onOpenQueue }: OverviewTabProps) {
               className={`bg-white rounded-2xl border border-slate-200 p-5 shadow-xs ${
                 kpi.onClick ? 'cursor-pointer hover:border-slate-300 transition' : ''
               }`}>
-              <div className="flex items-start justify-between">
-                <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-500">{kpi.label}</p>
-                  <p className="text-2xl font-bold text-slate-900 mt-1">{kpi.value}</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1 break-words">{kpi.value}</p>
                 </div>
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${kpi.iconBg}`}>
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${kpi.iconBg}`}>
                   <Icon className="w-5 h-5" />
                 </div>
               </div>
@@ -88,7 +88,7 @@ export function OverviewTab({ stats, loading, onOpenQueue }: OverviewTabProps) {
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">Recent Payment Activity</h2>
             <p className="text-xs text-slate-500">Latest manual payment verifications submitted by shopkeepers</p>
@@ -96,7 +96,7 @@ export function OverviewTab({ stats, loading, onOpenQueue }: OverviewTabProps) {
           <button
             type="button"
             onClick={() => onOpenQueue('pending')}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer">
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 shrink-0 cursor-pointer">
             Review Queue <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -106,45 +106,79 @@ export function OverviewTab({ stats, loading, onOpenQueue }: OverviewTabProps) {
             No payment submissions recorded yet.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                <tr>
-                  <th className="px-6 py-3 font-semibold">User</th>
-                  <th className="px-6 py-3 font-semibold">Method</th>
-                  <th className="px-6 py-3 font-semibold">Amount</th>
-                  <th className="px-6 py-3 font-semibold">Reference / Proof</th>
-                  <th className="px-6 py-3 font-semibold">Status</th>
-                  <th className="px-6 py-3 font-semibold">Submitted</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {stats.recentPayments.map((p: PaymentSubmission) => (
-                  <tr key={p.id} className="hover:bg-slate-50/70">
-                    <td className="px-6 py-3.5">
-                      <div className="font-semibold text-slate-900">{p.fullName}</div>
-                      <div className="text-xs text-slate-500">
+          <>
+            {/* Mobile card list */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {stats.recentPayments.map((p: PaymentSubmission) => (
+                <div key={p.id} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">{p.fullName}</div>
+                      <div className="text-xs text-slate-500 truncate">
                         {p.userPhone || p.userEmail || p.shopName || p.userId}
                       </div>
-                    </td>
-                    <td className="px-6 py-3.5 font-medium text-slate-700">{p.paymentMethod}</td>
-                    <td className="px-6 py-3.5 font-bold text-slate-900">
+                    </div>
+                    <StatusPill status={p.status} />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span className="font-medium text-slate-700">{p.paymentMethod}</span>
+                    <span className="font-bold text-sm text-slate-900">
                       {p.amountPaid.toLocaleString()} {currency}
-                    </td>
-                    <td className="px-6 py-3.5 text-slate-600">
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <span className="truncate">
                       {p.transactionNumber || (p.receiptImageUrl ? 'Receipt Screenshot' : '-')}
-                    </td>
-                    <td className="px-6 py-3.5">
-                      <StatusPill status={p.status} />
-                    </td>
-                    <td className="px-6 py-3.5 text-slate-500 text-xs">
-                      {new Date(p.createdAt).toLocaleString()}
-                    </td>
+                    </span>
+                    <span className="shrink-0">{new Date(p.createdAt).toLocaleDateString()}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th className="px-6 py-3 font-semibold">User</th>
+                    <th className="px-6 py-3 font-semibold">Method</th>
+                    <th className="px-6 py-3 font-semibold">Amount</th>
+                    <th className="px-6 py-3 font-semibold">Reference / Proof</th>
+                    <th className="px-6 py-3 font-semibold">Status</th>
+                    <th className="px-6 py-3 font-semibold">Submitted</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {stats.recentPayments.map((p: PaymentSubmission) => (
+                    <tr key={p.id} className="hover:bg-slate-50/70">
+                      <td className="px-6 py-3.5">
+                        <div className="font-semibold text-slate-900">{p.fullName}</div>
+                        <div className="text-xs text-slate-500">
+                          {p.userPhone || p.userEmail || p.shopName || p.userId}
+                        </div>
+                      </td>
+                      <td className="px-6 py-3.5 font-medium text-slate-700 whitespace-nowrap">
+                        {p.paymentMethod}
+                      </td>
+                      <td className="px-6 py-3.5 font-bold text-slate-900 whitespace-nowrap">
+                        {p.amountPaid.toLocaleString()} {currency}
+                      </td>
+                      <td className="px-6 py-3.5 text-slate-600">
+                        {p.transactionNumber || (p.receiptImageUrl ? 'Receipt Screenshot' : '-')}
+                      </td>
+                      <td className="px-6 py-3.5 whitespace-nowrap">
+                        <StatusPill status={p.status} />
+                      </td>
+                      <td className="px-6 py-3.5 text-slate-500 text-xs whitespace-nowrap">
+                        {new Date(p.createdAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>
