@@ -280,7 +280,7 @@ export default function SettingsScreen() {
           title="Pay & Verify (Telebirr / CBE / E-Birr)"
           onPress={() => {
             setLicenseModal(false);
-            router.push('/(tabs)/pay' as never);
+            router.push('/pay' as never);
           }}
         />
         <Pressable

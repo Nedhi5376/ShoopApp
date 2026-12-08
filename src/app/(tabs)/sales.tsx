@@ -499,7 +499,7 @@ export default function SalesScreen() {
                 title={t('settings.upgradeToPremium')}
                 variant="secondary"
                 compact
-                onPress={() => router.push('/(tabs)/pay' as never)}
+                onPress={() => router.push('/pay' as never)}
               />
             ) : null}
             <View style={styles.checkoutRow}>

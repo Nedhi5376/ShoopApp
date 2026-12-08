@@ -133,7 +133,7 @@
     "general_merchandise": "General Merchandise"
   },
   "dashboard": {
-    "greeting": "Assalamu Alaikum, {{name}}",
+    "greeting": "Welcome, {{name}}",
     "todaySales": "Today's Sales",
     "todayPurchases": "Today's Purchases",
     "customerDebts": "Customer Debts",

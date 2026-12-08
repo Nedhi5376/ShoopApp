@@ -42,6 +42,7 @@ export default function RootLayout() {
           <Stack.Screen name="backup/index" />
           <Stack.Screen name="settings/index" />
           <Stack.Screen name="upgrade/index" />
+          <Stack.Screen name="pay/index" />
           <Stack.Screen name="sync/index" />
         </Stack>
       </I18nextProvider>

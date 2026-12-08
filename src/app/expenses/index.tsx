@@ -222,7 +222,7 @@ export default function ExpensesScreen() {
               compact
               onPress={() => {
                 setModalOpen(false);
-                router.push('/(tabs)/pay' as never);
+                router.push('/pay' as never);
               }}
             />
           </View>

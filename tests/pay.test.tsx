@@ -3,7 +3,7 @@ import React from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import PayTabScreen from '@/app/(tabs)/pay';
+import PayTabScreen from '@/app/pay';
 import i18n from '@/i18n';
 import { cloudAuthService, resetCloudSessionMemoryForTests } from '@/services/cloudAuthService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';

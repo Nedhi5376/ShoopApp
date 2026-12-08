@@ -133,7 +133,7 @@
     "general_merchandise": "Daldala Waliigalaa"
   },
   "dashboard": {
-    "greeting": "Assalaamu Aleykum, {{name}}",
+    "greeting": "Baga nagaan dhuftan, {{name}}",
     "todaySales": "Gurgurtaa Har'aa",
     "todayPurchases": "Bittaa Har'aa",
     "customerDebts": "Liqii Maamiltootaa",

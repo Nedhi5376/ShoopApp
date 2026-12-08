@@ -244,7 +244,7 @@ export default function PurchasesScreen() {
             <AppButton
               title={t('settings.upgradeToPremium')}
               variant="secondary"
-              onPress={() => router.push('/(tabs)/pay' as never)}
+              onPress={() => router.push('/pay' as never)}
             />
           ) : null}
           {savedMsg ? <Text style={styles.successTxt}>{savedMsg}</Text> : null}

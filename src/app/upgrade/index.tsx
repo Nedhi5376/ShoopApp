@@ -190,7 +190,7 @@ export default function UpgradeScreen() {
           {license.status !== 'active' ? (
             <AppButton
               title="Pay & Verify (Telebirr / CBE / E-Birr)"
-              onPress={() => router.push('/(tabs)/pay' as never)}
+              onPress={() => router.push('/pay' as never)}
             />
           ) : null}
         </AppCard>
@@ -251,7 +251,7 @@ export default function UpgradeScreen() {
           {license.status !== 'active' ? (
             <AppButton
               title="Pay & Verify (Telebirr / CBE / E-Birr)"
-              onPress={() => router.push('/(tabs)/pay' as never)}
+              onPress={() => router.push('/pay' as never)}
             />
           ) : null}
 

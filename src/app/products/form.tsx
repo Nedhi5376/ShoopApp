@@ -337,7 +337,7 @@ export default function ProductFormScreen() {
               title={t('settings.upgradeToPremium')}
               variant="secondary"
               compact
-              onPress={() => router.push('/(tabs)/pay' as never)}
+              onPress={() => router.push('/pay' as never)}
             />
           </View>
         ) : null}

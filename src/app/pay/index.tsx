@@ -464,6 +464,7 @@ export default function PayTabScreen() {
       <ScreenHeader
         title="Pay & Verify"
         subtitle="One-time payment for Lifetime Offline Premium"
+        showBack
         rightSlot={<Badge label={planBadge.label} tone={planBadge.tone} />}
       />
 
