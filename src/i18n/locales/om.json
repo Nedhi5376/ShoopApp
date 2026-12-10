@@ -65,7 +65,8 @@
     "benefit3Title": "Liqii Maamiltootaa fi Dhiyeessitootaa",
     "benefit3Desc": "Eenyutu isin irraa qaba, isin immoo eenyuuf akka kaffaltan yeroo hundaa beekaa.",
     "benefit4Title": "Intarneetii Malee 100% Hojjeta",
-    "benefit4Desc": "Daldala guyyaa guyyaa intarneetii malee galmeessaa, kuusaa keessanis tikfadhaa."
+    "benefit4Desc": "Daldala guyyaa guyyaa intarneetii malee galmeessaa, kuusaa keessanis tikfadhaa.",
+    "offlineBadge": "100% Intarneetii Malee • {{appName}}"
   },
   "language": {
     "title": "Afaan Keessan Filadhaa",
@@ -73,6 +74,7 @@
     "continue": "Itti Fufi"
   },
   "auth": {
+    "setupStep1": "Tarkaanfii 1 keessaa 2 • PIN Nageenyaa",
     "createPinTitle": "Lakkoofsa Iccitii (PIN) Uumi",
     "createPinSubtitle": "Galmee suuqii keessanii eeguuf lakkoofsa iccitii dijiitii 4 qopheessaa.",
     "confirmPinTitle": "PIN Keessan Mirkaneessaa",
@@ -116,7 +118,20 @@
     "addressPlaceholder": "Fkn. Magaalaa Ciroo / Daandii Gabaa Harar",
     "businessCategory": "Gosa Daldalaa",
     "defaultLanguage": "Afaan Bu'uuraa",
-    "finishSetup": "Galmee Suuqii Koo Bani"
+    "finishSetup": "Galmee Suuqii Koo Bani",
+    "setupStep2": "Tarkaanfii 2 keessaa 2 • Odeeffannoo Suuqii",
+    "features": {
+      "enableBarcode": "Deeggarsa Baarkoodii",
+      "enableExpiry": "Hordoffii Guyyaa Dhuma",
+      "enableVariants": "Gosa Meeshaa (Hangaa / Halluu)",
+      "enableMultipleImages": "Suuraawwan Meeshaa Hedduu",
+      "enableSerialImei": "Hordoffii Lakkoofsa Serial / IMEI",
+      "enableWarranty": "Hordoffii Wabiilee",
+      "enableWholesalePricing": "Gatii Jumlaa fi Baay'inaa",
+      "enableCustomerPricing": "Gatii Maamila Addaa",
+      "enableUnitConversions": "Jijjiirraa Safartuu (Kaartoonii / Darsanii / Tokko)",
+      "enableWeightLength": "Safartuu Ulfaatinaa fi Dheerinaa"
+    }
   },
   "businessCategories": {
     "general_grocery": "Suuqii Waliigalaa / Mi'a Nyaataa",
@@ -156,7 +171,14 @@
     "serialStock": "Kuusaa IMEI / Serial: {{count}} kuusaa keessa jira",
     "wholesaleBulk": "Gurgurtaa Jumlaa: meeshaa jumlaa {{wholesaleCount}}, jijjiirraa safartuu {{unitCount}}",
     "weightLengthEnabled": "Ulfaatinni fi Dheerinni kuusaa meeshaalee ijaarsaaf banameera",
-    "stockMinRatio": "{{current}} {{unit}} / xiqqaataan {{min}} {{unit}}"
+    "stockMinRatio": "{{current}} {{unit}} / xiqqaataan {{min}} {{unit}}",
+    "gettingStartedTitle": "Jalqabuuf",
+    "gettingStartedSubtitle": "Galmee suuqii kee fayyadamuu jalqabuuf tarkaanfiiwwan kana xumuri",
+    "gettingStartedProgress": "{{total}} keessaa {{done}} xumurameera",
+    "stepAddProduct": "Meeshaa kee isa jalqabaa galchi",
+    "stepRecordSale": "Gurgurtaa kee isa jalqabaa galmeessi",
+    "stepAddCustomer": "Maamila dabali (filannoo)",
+    "noProductsYet": "Ammatti meeshaan hin dabalame. Meeshaa jalqabaa dabaluuf as tuqi."
   },
   "products": {
     "title": "Meeshaalee",

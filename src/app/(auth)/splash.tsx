@@ -26,8 +26,10 @@ export default function SplashScreenView() {
           (snapshot.hasPinConfigured || snapshot.hasCompletedShopSetup)
         ) {
           router.replace('/(auth)/login');
-        } else {
+        } else if (snapshot.hasCompletedOnboarding) {
           router.replace('/(auth)/onboarding');
+        } else {
+          router.replace('/(auth)/language');
         }
       } catch {
         await minDelay;
@@ -38,7 +40,7 @@ export default function SplashScreenView() {
         } else if (state.hasCompletedOnboarding) {
           router.replace('/(auth)/login');
         } else {
-          router.replace('/(auth)/onboarding');
+          router.replace('/(auth)/language');
         }
       }
     };

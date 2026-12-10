@@ -80,7 +80,9 @@ export default function OnboardingScreen() {
           </View>
           <View style={styles.trustPill}>
             <Ionicons name="shield-checkmark" size={14} color={Colors.primaryDark} />
-            <Text style={styles.trustPillText}>100% Offline • {APP_CONFIG.appName}</Text>
+            <Text style={styles.trustPillText}>
+              {t('onboarding.offlineBadge', { appName: APP_CONFIG.appName })}
+            </Text>
           </View>
           <Text style={styles.title}>{t('onboarding.title')}</Text>
           <Text style={styles.subtitle}>{t('onboarding.subtitle')}</Text>

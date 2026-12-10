@@ -65,7 +65,8 @@
     "benefit3Title": "የደንበኛ እና የአቅራቢ እዳ ይከታተሉ",
     "benefit3Desc": "ማን እንደሚከፍልዎት እና ለአቅራቢዎች ምን ያህል እንዳለብዎት በአንድ እይታ ይወቁ።",
     "benefit4Title": "100% ያለ ኢንተርኔት ይሰራል",
-    "benefit4Desc": "እያንዳንዱን ግብይት ያለ ኢንተርኔት ይመዝግቡ እና የሱቅ መረጃዎን በጥንቃቄ ያስቀምጡ።"
+    "benefit4Desc": "እያንዳንዱን ግብይት ያለ ኢንተርኔት ይመዝግቡ እና የሱቅ መረጃዎን በጥንቃቄ ያስቀምጡ።",
+    "offlineBadge": "100% ከመስመር ውጭ • {{appName}}"
   },
   "language": {
     "title": "ቋንቋዎን ይምረጡ",
@@ -73,6 +74,7 @@
     "continue": "ቀጥል"
   },
   "auth": {
+    "setupStep1": "ደረጃ 1 ከ 2 • የደህንነት ፒን",
     "createPinTitle": "የሱቅ PIN ይፍጠሩ",
     "createPinSubtitle": "በዚህ ስልክ ላይ የሱቅ መዝገብዎን ለመጠበቅ ባለ 4 አሃዝ PIN ያዘጋጁ።",
     "confirmPinTitle": "PINዎን ያረጋግጡ",
@@ -116,7 +118,20 @@
     "addressPlaceholder": "ለምሳሌ፡ ጭሮ / ሐረር ገበያ መንገድ",
     "businessCategory": "የንግድ ዘርፍ",
     "defaultLanguage": "መደበኛ ቋንቋ",
-    "finishSetup": "የሱቅ መዝገቤን ክፈት"
+    "finishSetup": "የሱቅ መዝገቤን ክፈት",
+    "setupStep2": "ደረጃ 2 ከ 2 • የሱቅ መረጃ",
+    "features": {
+      "enableBarcode": "የባርኮድ ድጋፍ",
+      "enableExpiry": "የሚያበቃበት ቀን ክትትል",
+      "enableVariants": "የዕቃ ልዩነቶች (መጠን / ቀለም)",
+      "enableMultipleImages": "ብዙ የዕቃ ፎቶዎች",
+      "enableSerialImei": "የሲሪያል / IMEI ቁጥር ክትትል",
+      "enableWarranty": "የዋስትና ክትትል",
+      "enableWholesalePricing": "የጅምላ እና በብዛት ዋጋ",
+      "enableCustomerPricing": "ለደንበኛ የተለየ ዋጋ",
+      "enableUnitConversions": "የመለኪያ ልወጣ (ካርቶን / ደርዘን / ፍሬ)",
+      "enableWeightLength": "የክብደት እና የርዝመት መለኪያዎች"
+    }
   },
   "businessCategories": {
     "general_grocery": "ጠቅላላ ሱቅ / ግሮሰሪ",
@@ -156,7 +171,14 @@
     "serialStock": "IMEI / ሲሪያል ክምችት: {{count}} በክምችት ውስጥ",
     "wholesaleBulk": "የጅምላ እና በብዛት: {{wholesaleCount}} የጅምላ ዕቃ(ዎች), {{unitCount}} የመለኪያ ልወጣ(ዎች)",
     "weightLengthEnabled": "የክብደት እና የርዝመት መለኪያዎች ለሃርድዌር ክምችት ነቅተዋል",
-    "stockMinRatio": "{{current}} {{unit}} / ዝቅተኛ {{min}} {{unit}}"
+    "stockMinRatio": "{{current}} {{unit}} / ዝቅተኛ {{min}} {{unit}}",
+    "gettingStartedTitle": "መጀመሪያ ደረጃዎች",
+    "gettingStartedSubtitle": "የሱቅ መዝገብዎን መጠቀም ለመጀመር እነዚህን ደረጃዎች ያጠናቅቁ",
+    "gettingStartedProgress": "{{done}} ከ {{total}} ተጠናቋል",
+    "stepAddProduct": "የመጀመሪያ ዕቃዎን ያስገቡ",
+    "stepRecordSale": "የመጀመሪያ ሽያጭዎን ይመዝግቡ",
+    "stepAddCustomer": "ደንበኛ ያስገቡ (አማራጭ)",
+    "noProductsYet": "እስካሁን ምንም ዕቃ አልተጨመረም። የመጀመሪያ ዕቃዎን ለመጨመር እዚህ ይጫኑ።"
   },
   "products": {
     "title": "ዕቃዎች",

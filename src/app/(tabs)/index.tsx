@@ -156,6 +156,58 @@ export default function DashboardScreen() {
             </Pressable>
           ) : null}
 
+          {products.length === 0 || sales.length === 0 ? (
+            <AppCard style={styles.gettingStartedCard}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionTitle}>{t('dashboard.gettingStartedTitle')}</Text>
+                <Badge
+                  label={t('dashboard.gettingStartedProgress', {
+                    done: (products.length > 0 ? 1 : 0) + (sales.length > 0 ? 1 : 0),
+                    total: 2,
+                  })}
+                  tone="primary"
+                />
+              </View>
+              <Text style={styles.emptyNote}>{t('dashboard.gettingStartedSubtitle')}</Text>
+              <View style={styles.checklist}>
+                {[
+                  {
+                    done: products.length > 0,
+                    label: t('dashboard.stepAddProduct'),
+                    route: '/products/form',
+                  },
+                  {
+                    done: sales.length > 0,
+                    label: t('dashboard.stepRecordSale'),
+                    route: '/(tabs)/sales',
+                  },
+                  {
+                    done: customers.length > 0,
+                    label: t('dashboard.stepAddCustomer'),
+                    route: '/(tabs)/customers',
+                  },
+                ].map((step) => (
+                  <Pressable
+                    key={step.label}
+                    accessibilityRole="button"
+                    accessibilityState={{ checked: step.done }}
+                    onPress={() => router.push(step.route as never)}
+                    style={({ pressed }) => [styles.checkRow, pressed && styles.quickPressed]}>
+                    <Ionicons
+                      name={step.done ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={22}
+                      color={step.done ? Colors.success : Colors.primary}
+                    />
+                    <Text style={[styles.checkLabel, step.done && styles.checkLabelDone]}>
+                      {step.label}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                  </Pressable>
+                ))}
+              </View>
+            </AppCard>
+          ) : null}
+
           <View style={styles.kpiGrid}>
             <SummaryCard
               title={t('dashboard.todaySales')}
@@ -262,7 +314,11 @@ export default function DashboardScreen() {
                 <Text style={styles.linkText}>{t('common.viewAll')}</Text>
               </Pressable>
             </View>
-            {lowStockProducts.length === 0 ? (
+            {products.length === 0 ? (
+              <AppCard onPress={() => router.push('/products/form')}>
+                <Text style={styles.emptyNote}>{t('dashboard.noProductsYet')}</Text>
+              </AppCard>
+            ) : lowStockProducts.length === 0 ? (
               <AppCard>
                 <Text style={styles.emptyNote}>{t('dashboard.allStockHealthy')}</Text>
               </AppCard>
@@ -509,6 +565,36 @@ const styles = StyleSheet.create({
   alertMeta: {
     ...Typography.caption,
     fontSize: 12,
+  },
+  gettingStartedCard: {
+    gap: Spacing.sm,
+    borderColor: Colors.primaryBorder,
+    backgroundColor: Colors.primarySoft,
+  },
+  checklist: {
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  checkLabel: {
+    flex: 1,
+    ...Typography.bodyMedium,
+    fontSize: 14,
+  },
+  checkLabelDone: {
+    textDecorationLine: 'line-through',
+    color: Colors.textMuted,
   },
   emptyNote: {
     ...Typography.caption,

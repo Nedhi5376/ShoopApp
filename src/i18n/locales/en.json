@@ -65,7 +65,8 @@
     "benefit3Title": "Track Customer & Supplier Debts",
     "benefit3Desc": "Know who owes you and what you owe suppliers at a glance.",
     "benefit4Title": "Works 100% Offline",
-    "benefit4Desc": "Record every transaction without internet and back up your shop safely."
+    "benefit4Desc": "Record every transaction without internet and back up your shop safely.",
+    "offlineBadge": "100% Offline • {{appName}}"
   },
   "language": {
     "title": "Choose Your Language",
@@ -73,6 +74,7 @@
     "continue": "Continue"
   },
   "auth": {
+    "setupStep1": "Step 1 of 2 • Security PIN",
     "createPinTitle": "Create Shop PIN",
     "createPinSubtitle": "Set a 4-digit PIN to protect your shop ledger on this phone.",
     "confirmPinTitle": "Confirm Your PIN",
@@ -116,7 +118,20 @@
     "addressPlaceholder": "e.g. Chiro / Harar Market Road",
     "businessCategory": "Business Category",
     "defaultLanguage": "Default Language",
-    "finishSetup": "Open My Shop Book"
+    "finishSetup": "Open My Shop Book",
+    "setupStep2": "Step 2 of 2 • Shop Profile",
+    "features": {
+      "enableBarcode": "Barcode Support",
+      "enableExpiry": "Expiry Date Tracking",
+      "enableVariants": "Product Variants (Size / Color)",
+      "enableMultipleImages": "Multiple Product Images",
+      "enableSerialImei": "Serial Number / IMEI Tracking",
+      "enableWarranty": "Warranty Tracking",
+      "enableWholesalePricing": "Wholesale & Bulk Pricing",
+      "enableCustomerPricing": "Customer-Specific Pricing",
+      "enableUnitConversions": "Unit Conversions (Carton / Dozen / Pcs)",
+      "enableWeightLength": "Weight & Length Measurements"
+    }
   },
   "businessCategories": {
     "general_grocery": "General Store / Grocery",
@@ -156,7 +171,14 @@
     "serialStock": "IMEI / Serial Stock: {{count}} in stock",
     "wholesaleBulk": "Wholesale & Bulk: {{wholesaleCount}} wholesale item(s), {{unitCount}} unit conversion(s)",
     "weightLengthEnabled": "Weight & Length Specs enabled for hardware inventory",
-    "stockMinRatio": "{{current}} {{unit}} / min {{min}} {{unit}}"
+    "stockMinRatio": "{{current}} {{unit}} / min {{min}} {{unit}}",
+    "gettingStartedTitle": "Getting Started",
+    "gettingStartedSubtitle": "Complete these steps to start using your shop book",
+    "gettingStartedProgress": "{{done}} of {{total}} completed",
+    "stepAddProduct": "Add your first product",
+    "stepRecordSale": "Record your first sale",
+    "stepAddCustomer": "Add a customer (optional)",
+    "noProductsYet": "No products added yet. Tap here to add your first product."
   },
   "products": {
     "title": "Products",

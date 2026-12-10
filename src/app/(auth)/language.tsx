@@ -17,10 +17,15 @@ export default function LanguageSelectionScreen() {
   const { t } = useTranslation();
   const language = usePrototypeStore((s) => s.language);
   const setLanguage = usePrototypeStore((s) => s.setLanguage);
+  const hasCompletedOnboarding = usePrototypeStore((s) => s.hasCompletedOnboarding);
 
   const handleContinue = () => {
     if (fromSettings === '1') {
       router.back();
+      return;
+    }
+    if (!hasCompletedOnboarding) {
+      router.push('/(auth)/onboarding');
       return;
     }
     router.push('/(auth)/login');

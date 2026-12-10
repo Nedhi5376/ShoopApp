@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
+import { Badge } from '@/components/ui/Badge';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import {
@@ -150,6 +151,9 @@ export default function ShopSetupScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled">
+        {fromSettings !== '1' && !isCreatingNew && !hasCompletedShopSetup ? (
+          <Badge label={t('shopSetup.setupStep2')} tone="primary" />
+        ) : null}
         <Controller
           control={control}
           name="name"

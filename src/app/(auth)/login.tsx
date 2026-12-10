@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PinPad } from '@/components/forms/PinPad';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
+import { Badge } from '@/components/ui/Badge';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { authService } from '@/services/authService';
@@ -161,6 +162,9 @@ export default function PinAuthScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
+          {step !== 'login' ? (
+            <Badge label={t('auth.setupStep1')} tone="primary" />
+          ) : null}
           <View style={styles.lockBadge}>
             <Ionicons name="lock-closed" size={28} color={Colors.primaryDark} />
           </View>
