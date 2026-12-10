@@ -122,7 +122,8 @@ export default function DashboardScreen() {
             <Pressable
               onPress={() => router.push('/settings')}
               style={styles.settingsBtn}
-              accessibilityRole="button">
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.title')}>
               <Ionicons name="settings-outline" size={20} color={Colors.textOnPrimary} />
             </Pressable>
           </View>
@@ -207,27 +208,30 @@ export default function DashboardScreen() {
             </View>
             {featureConfig.enableExpiry ? (
               <Text style={styles.emptyNote}>
-                Expiry Tracking: {expiringCount} product(s) with expiry dates
+                {t('dashboard.expiryTracking', { count: expiringCount })}
               </Text>
             ) : null}
             {featureConfig.enableVariants ? (
               <Text style={styles.emptyNote}>
-                Variants Active: {productVariants.length} variant(s) tracked
+                {t('dashboard.variantsActive', { count: productVariants.length })}
               </Text>
             ) : null}
             {featureConfig.enableSerialImei ? (
               <Text style={styles.emptyNote}>
-                IMEI / Serial Stock: {inStockSerialsCount} in stock
+                {t('dashboard.serialStock', { count: inStockSerialsCount })}
               </Text>
             ) : null}
             {featureConfig.enableWholesalePricing ? (
               <Text style={styles.emptyNote}>
-                Wholesale & Bulk: {wholesaleReadyCount} wholesale item(s), {productUnits.length} unit conversion(s)
+                {t('dashboard.wholesaleBulk', {
+                  wholesaleCount: wholesaleReadyCount,
+                  unitCount: productUnits.length,
+                })}
               </Text>
             ) : null}
             {featureConfig.enableWeightLength ? (
               <Text style={styles.emptyNote}>
-                Weight & Length Specs enabled for hardware inventory
+                {t('dashboard.weightLengthEnabled')}
               </Text>
             ) : null}
           </AppCard>
@@ -275,7 +279,11 @@ export default function DashboardScreen() {
                         <View style={styles.alertInfo}>
                           <Text style={styles.alertName}>{p.name}</Text>
                           <Text style={styles.alertMeta}>
-                            {p.currentStock} {p.unit} / min {p.minimumStock} {p.unit}
+                            {t('dashboard.stockMinRatio', {
+                              current: p.currentStock,
+                              min: p.minimumStock,
+                              unit: p.unit,
+                            })}
                           </Text>
                         </View>
                         <Badge

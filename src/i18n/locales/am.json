@@ -150,7 +150,13 @@
     "lowStockAlerts": "አነስተኛ ክምችት ማስጠንቀቂያ",
     "recentTransactions": "የቅርብ ጊዜ ግብይቶች",
     "allStockHealthy": "የሁሉም ዕቃዎች ክምችት በጥሩ ሁኔታ ላይ ነው።",
-    "noTransactions": "ዛሬ የተመዘገበ ግብይት የለም።"
+    "noTransactions": "ዛሬ የተመዘገበ ግብይት የለም።",
+    "expiryTracking": "የሚያበቃበት ቀን ክትትል: {{count}} ዕቃ(ዎች) የሚያበቃበት ቀን አላቸው",
+    "variantsActive": "ልዩነቶች ንቁ ናቸው: {{count}} ልዩነት(ቶች) ይከታተላሉ",
+    "serialStock": "IMEI / ሲሪያል ክምችት: {{count}} በክምችት ውስጥ",
+    "wholesaleBulk": "የጅምላ እና በብዛት: {{wholesaleCount}} የጅምላ ዕቃ(ዎች), {{unitCount}} የመለኪያ ልወጣ(ዎች)",
+    "weightLengthEnabled": "የክብደት እና የርዝመት መለኪያዎች ለሃርድዌር ክምችት ነቅተዋል",
+    "stockMinRatio": "{{current}} {{unit}} / ዝቅተኛ {{min}} {{unit}}"
   },
   "products": {
     "title": "ዕቃዎች",
@@ -421,7 +427,11 @@
     "about": "ስለ Digital Shop Book",
     "privacy": "የግላዊነት ፖሊሲ",
     "support": "ግንኙነት እና ድጋፍ",
-    "lockApp": "የሱቅ መዝገቡን ቆልፍ (PIN)"
+    "lockApp": "የሱቅ መዝገቡን ቆልፍ (PIN)",
+    "switchAddBusiness": "ንግድ ቀይር / ጨምር",
+    "businessCountOne": "{{count}} ንግድ",
+    "businessCountMany": "{{count}} ንግዶች",
+    "freeUsesRemaining": "{{remaining}} / {{limit}} ነፃ አጠቃቀሞች ቀርተዋል"
   },
   "upgrade": {
     "title": "ዕቅድ እና ማሻሻያ",

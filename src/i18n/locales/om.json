@@ -150,7 +150,13 @@
     "lowStockAlerts": "Meeshaalee Dhumaa Jiran",
     "recentTransactions": "Daldala Dhihoo",
     "allStockHealthy": "Kuusaan meeshaalee hundaa gaarii dha.",
-    "noTransactions": "Har'a daldalli galmaa'e hin jiru."
+    "noTransactions": "Har'a daldalli galmaa'e hin jiru.",
+    "expiryTracking": "Hordoffii Guyyaa Dhuma: meeshaalee {{count}} guyyaa dhuma qabu",
+    "variantsActive": "Gosa Addaa: gosti {{count}} hordofama",
+    "serialStock": "Kuusaa IMEI / Serial: {{count}} kuusaa keessa jira",
+    "wholesaleBulk": "Gurgurtaa Jumlaa: meeshaa jumlaa {{wholesaleCount}}, jijjiirraa safartuu {{unitCount}}",
+    "weightLengthEnabled": "Ulfaatinni fi Dheerinni kuusaa meeshaalee ijaarsaaf banameera",
+    "stockMinRatio": "{{current}} {{unit}} / xiqqaataan {{min}} {{unit}}"
   },
   "products": {
     "title": "Meeshaalee",
@@ -421,7 +427,11 @@
     "about": "Waa'ee Digital Shop Book",
     "privacy": "Imaammata Mateenyaa",
     "support": "Quunnamtii fi Deeggarsa",
-    "lockApp": "Galmee Suuqii Cufi (PIN)"
+    "lockApp": "Galmee Suuqii Cufi (PIN)",
+    "switchAddBusiness": "Daldala Jijjiiri / Dabali",
+    "businessCountOne": "daldala {{count}}",
+    "businessCountMany": "daldala {{count}}",
+    "freeUsesRemaining": "itti fayyadama bilisaa {{remaining}} / {{limit}} hafeera"
   },
   "upgrade": {
     "title": "Karoora fi Ol-guddisa",

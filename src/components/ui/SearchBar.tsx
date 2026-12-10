@@ -19,11 +19,16 @@ export function SearchBar({ value, onChangeText, placeholder }: SearchBarProps) 
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={Colors.textMuted}
+        accessibilityLabel={placeholder}
         style={styles.input}
       />
       {value.length > 0 ? (
-        <Pressable onPress={() => onChangeText('')} hitSlop={8}>
-          <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+        <Pressable
+          onPress={() => onChangeText('')}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search">
+          <Ionicons name="close-circle" size={20} color={Colors.textMuted} />
         </Pressable>
       ) : null}
     </View>
@@ -40,7 +45,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.borderStrong,
     borderRadius: Radius.md,
     paddingHorizontal: Spacing.md,
-    minHeight: 46,
+    minHeight: 48,
   },
   input: {
     flex: 1,

@@ -30,6 +30,8 @@ export function ChipSelector<T extends string>({
     return (
       <View key={opt.value} style={[styles.chip, active && styles.chipActive]}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: active }}
           onPress={() => onSelect(opt.value)}
           onLongPress={onLongPress ? () => onLongPress(opt.value) : undefined}
           style={styles.chipMain}>
@@ -83,6 +85,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.borderStrong,
   },
   chipMain: {
+    minHeight: 40,
+    justifyContent: 'center',
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
   },

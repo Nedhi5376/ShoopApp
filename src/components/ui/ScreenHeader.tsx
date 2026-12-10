@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -22,6 +23,7 @@ export function ScreenHeader({
   rightSlot,
 }: ScreenHeaderProps) {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const handleBack = () => {
     if (onBack) {
@@ -42,17 +44,19 @@ export function ScreenHeader({
           {showBack ? (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t('common.back', { defaultValue: 'Back' })}
+              hitSlop={6}
               onPress={handleBack}
               style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}>
               <Ionicons name="arrow-back" size={22} color={Colors.text} />
             </Pressable>
           ) : null}
           <View style={styles.titleWrap}>
-            <Text style={styles.title} numberOfLines={1}>
+            <Text style={styles.title} numberOfLines={2}>
               {title}
             </Text>
             {subtitle ? (
-              <Text style={styles.subtitle} numberOfLines={1}>
+              <Text style={styles.subtitle} numberOfLines={2}>
                 {subtitle}
               </Text>
             ) : null}
@@ -86,8 +90,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',

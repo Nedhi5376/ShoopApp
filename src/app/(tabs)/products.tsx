@@ -50,6 +50,8 @@ export default function ProductsTabScreen() {
             onPress={() => router.push('/products/form')}
             style={styles.addBtn}
             accessibilityRole="button"
+            accessibilityLabel={t('products.addProduct')}
+            hitSlop={6}
             testID="add-product-btn">
             <Ionicons name="add" size={22} color={Colors.textOnPrimary} />
           </Pressable>

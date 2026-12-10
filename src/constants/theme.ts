@@ -1,5 +1,5 @@
 export const Colors = {
-  primary: '#059669',
+  primary: '#047857',
   primaryDark: '#065F46',
   primaryLight: '#10B981',
   primarySoft: '#ECFDF5',
@@ -16,13 +16,13 @@ export const Colors = {
   textMuted: '#64748B',
   textOnPrimary: '#FFFFFF',
 
-  success: '#16A34A',
+  success: '#15803D',
   successSoft: '#DCFCE7',
-  warning: '#D97706',
+  warning: '#B45309',
   warningSoft: '#FEF3C7',
   error: '#DC2626',
   errorSoft: '#FEE2E2',
-  info: '#0284C7',
+  info: '#0369A1',
   infoSoft: '#E0F2FE',
 } as const;
 
@@ -52,7 +52,7 @@ export const Typography = {
   bodyMedium: { fontSize: 15, fontWeight: '600' as const, lineHeight: 22, color: Colors.text },
   caption: { fontSize: 13, fontWeight: '400' as const, lineHeight: 19, color: Colors.textSecondary },
   captionMedium: { fontSize: 13, fontWeight: '600' as const, lineHeight: 19, color: Colors.textSecondary },
-  small: { fontSize: 11, fontWeight: '600' as const, lineHeight: 16, color: Colors.textMuted },
+  small: { fontSize: 12, fontWeight: '600' as const, lineHeight: 17, color: Colors.textSecondary },
 } as const;
 
 export const Shadows = {

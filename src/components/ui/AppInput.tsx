@@ -7,6 +7,7 @@ import {
   TextInput,
   View,
   type KeyboardTypeOptions,
+  type ReturnKeyTypeOptions,
   type ViewStyle,
 } from 'react-native';
 
@@ -25,6 +26,8 @@ interface AppInputProps {
   secureTextEntry?: boolean;
   allowPasswordToggle?: boolean;
   editable?: boolean;
+  returnKeyType?: ReturnKeyTypeOptions;
+  onSubmitEditing?: () => void;
   containerStyle?: ViewStyle;
   testID?: string;
 }
@@ -42,6 +45,8 @@ export function AppInput({
   secureTextEntry = false,
   allowPasswordToggle = false,
   editable = true,
+  returnKeyType,
+  onSubmitEditing,
   containerStyle,
   testID,
 }: AppInputProps) {
@@ -68,6 +73,10 @@ export function AppInput({
           secureTextEntry={isSecure}
           multiline={multiline}
           editable={editable}
+          returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          accessibilityLabel={label ? `${label}${required ? ' (required)' : ''}` : placeholder}
+          accessibilityState={{ disabled: !editable }}
           style={[
             styles.input,
             showToggle && styles.inputWithToggle,
@@ -92,7 +101,7 @@ export function AppInput({
         ) : null}
       </View>
       {error ? (
-        <Text style={styles.errorText}>{error}</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>
       ) : helperText ? (
         <Text style={styles.helperText}>{helperText}</Text>
       ) : null}

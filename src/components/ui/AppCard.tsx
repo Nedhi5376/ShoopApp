@@ -9,6 +9,7 @@ interface AppCardProps {
   style?: StyleProp<ViewStyle>;
   padded?: boolean;
   testID?: string;
+  accessibilityLabel?: string;
 }
 
 export function AppCard({
@@ -17,6 +18,7 @@ export function AppCard({
   style,
   padded = true,
   testID,
+  accessibilityLabel,
 }: AppCardProps) {
   const cardStyle = [styles.card, padded && styles.padded, Shadows.card, style];
 
@@ -24,6 +26,8 @@ export function AppCard({
     return (
       <Pressable
         testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
         onPress={onPress}
         style={({ pressed }) => [cardStyle, pressed && styles.pressed]}>
         {children}

@@ -150,7 +150,13 @@
     "lowStockAlerts": "Low Stock Alerts",
     "recentTransactions": "Recent Transactions",
     "allStockHealthy": "All products have healthy stock levels.",
-    "noTransactions": "No transactions recorded today."
+    "noTransactions": "No transactions recorded today.",
+    "expiryTracking": "Expiry Tracking: {{count}} product(s) with expiry dates",
+    "variantsActive": "Variants Active: {{count}} variant(s) tracked",
+    "serialStock": "IMEI / Serial Stock: {{count}} in stock",
+    "wholesaleBulk": "Wholesale & Bulk: {{wholesaleCount}} wholesale item(s), {{unitCount}} unit conversion(s)",
+    "weightLengthEnabled": "Weight & Length Specs enabled for hardware inventory",
+    "stockMinRatio": "{{current}} {{unit}} / min {{min}} {{unit}}"
   },
   "products": {
     "title": "Products",
@@ -421,7 +427,11 @@
     "about": "About Digital Shop Book",
     "privacy": "Privacy Policy",
     "support": "Contact & Support",
-    "lockApp": "Lock Shop Book (PIN)"
+    "lockApp": "Lock Shop Book (PIN)",
+    "switchAddBusiness": "Switch / Add Business",
+    "businessCountOne": "{{count}} business",
+    "businessCountMany": "{{count}} businesses",
+    "freeUsesRemaining": "{{remaining}} / {{limit}} free uses left"
   },
   "upgrade": {
     "title": "Plan & Upgrade",

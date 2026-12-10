@@ -104,8 +104,12 @@ export default function SettingsScreen() {
           <View style={styles.divider} />
           <SettingRow
             icon="business-outline"
-            title="Switch / Add Business"
-            value={`${shops.length} ${shops.length === 1 ? 'business' : 'businesses'}`}
+            title={t('settings.switchAddBusiness')}
+            value={
+              shops.length === 1
+                ? t('settings.businessCountOne', { count: shops.length })
+                : t('settings.businessCountMany', { count: shops.length })
+            }
             onPress={() => setBusinessModal(true)}
           />
           <View style={styles.divider} />
@@ -157,7 +161,10 @@ export default function SettingsScreen() {
           </View>
           {license.status !== 'active' ? (
             <Text style={styles.metaText}>
-              {remainingFreeUses} / {freeUseLimit} free uses left
+              {t('settings.freeUsesRemaining', {
+                remaining: remainingFreeUses,
+                limit: freeUseLimit,
+              })}
             </Text>
           ) : null}
           <Text style={styles.metaText}>

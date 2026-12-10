@@ -27,7 +27,10 @@ export function PinPad({ value, maxLength = 4, onChange, error }: PinPadProps) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.dotsRow}>
+      <View
+        style={styles.dotsRow}
+        accessible
+        accessibilityLabel={`${value.length} of ${maxLength} digits entered`}>
         {Array.from({ length: maxLength }).map((_, idx) => {
           const filled = idx < value.length;
           return (
@@ -43,7 +46,11 @@ export function PinPad({ value, maxLength = 4, onChange, error }: PinPadProps) {
         })}
       </View>
 
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityLiveRegion="polite" style={styles.errorText}>
+          {error}
+        </Text>
+      ) : null}
 
       <View style={styles.grid}>
         {KEYS.map((key, idx) => {
@@ -54,6 +61,7 @@ export function PinPad({ value, maxLength = 4, onChange, error }: PinPadProps) {
             <Pressable
               key={key}
               accessibilityRole="button"
+              accessibilityLabel={key === 'back' ? 'Delete' : key}
               onPress={() => handleKey(key)}
               style={({ pressed }) => [styles.keyBtn, pressed && styles.keyPressed]}>
               {key === 'back' ? (

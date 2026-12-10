@@ -21,6 +21,8 @@ interface AppButtonProps {
   style?: ViewStyle;
   compact?: boolean;
   testID?: string;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
 }
 
 export function AppButton({
@@ -33,6 +35,8 @@ export function AppButton({
   style,
   compact = false,
   testID,
+  accessibilityLabel,
+  accessibilityHint,
 }: AppButtonProps) {
   const isDisabled = disabled || loading;
 
@@ -57,6 +61,9 @@ export function AppButton({
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       onPress={onPress}
       disabled={isDisabled}
       style={({ pressed }) => [containerStyle, pressed && !isDisabled && styles.pressed]}>
@@ -86,7 +93,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   compact: {
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
   },

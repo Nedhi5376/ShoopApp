@@ -268,6 +268,8 @@ export default function SalesScreen() {
       <View style={styles.segmentBar}>
         <View style={styles.segmentWrap}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: tab === 'new' }}
             onPress={() => setTab('new')}
             style={[styles.segBtn, tab === 'new' && styles.segBtnActive]}>
             <Text style={[styles.segText, tab === 'new' && styles.segTextActive]} numberOfLines={1}>
@@ -275,6 +277,8 @@ export default function SalesScreen() {
             </Text>
           </Pressable>
           <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: tab === 'history' }}
             onPress={() => setTab('history')}
             style={[styles.segBtn, tab === 'history' && styles.segBtnActive]}>
             <Text style={[styles.segText, tab === 'history' && styles.segTextActive]} numberOfLines={1}>
@@ -342,6 +346,8 @@ export default function SalesScreen() {
             {activeProducts.map((p) => (
               <Pressable
                 key={p.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${p.name}, ${formatCurrency(p.sellingPrice, currency)}, ${p.currentStock} ${p.unit}`}
                 onPress={() => addToCart(p)}
                 style={({ pressed }) => [
                   styles.prodChipCard,
@@ -377,9 +383,11 @@ export default function SalesScreen() {
                     </View>
                     <View style={styles.qtyControls}>
                       <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Decrease ${line.product.name} quantity`}
                         onPress={() => updateQty(line.product.id, -1)}
                         style={styles.qtyBtn}>
-                        <Ionicons name="remove" size={16} color={Colors.text} />
+                        <Ionicons name="remove" size={18} color={Colors.text} />
                       </Pressable>
                       <TextInput
                         value={qtyDrafts[line.product.id] ?? String(line.quantity)}
@@ -391,9 +399,11 @@ export default function SalesScreen() {
                         accessibilityLabel={`${line.product.name} quantity`}
                       />
                       <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Increase ${line.product.name} quantity`}
                         onPress={() => updateQty(line.product.id, 1)}
                         style={styles.qtyBtn}>
-                        <Ionicons name="add" size={16} color={Colors.text} />
+                        <Ionicons name="add" size={18} color={Colors.text} />
                       </Pressable>
                     </View>
                     <Text style={styles.lineTotal}>
@@ -493,7 +503,11 @@ export default function SalesScreen() {
           </ScrollView>
 
           <View style={styles.checkoutBar}>
-            {errorMsg ? <Text style={styles.errorBanner}>{errorMsg}</Text> : null}
+            {errorMsg ? (
+              <Text accessibilityLiveRegion="polite" style={styles.errorBanner}>
+                {errorMsg}
+              </Text>
+            ) : null}
             {limitReached ? (
               <AppButton
                 title={t('settings.upgradeToPremium')}
@@ -717,8 +731,8 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   qtyBtn: {
-    width: 30,
-    height: 30,
+    width: 44,
+    height: 44,
     borderRadius: Radius.sm,
     backgroundColor: Colors.surfaceMuted,
     alignItems: 'center',
@@ -730,8 +744,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   qtyInput: {
-    minWidth: 36,
-    height: 30,
+    minWidth: 44,
+    height: 44,
     paddingHorizontal: 6,
     borderRadius: Radius.sm,
     borderWidth: 1,
@@ -739,7 +753,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     textAlign: 'center',
     fontWeight: '700',
-    fontSize: 13,
+    fontSize: 15,
     color: Colors.text,
   },
   checkoutBar: {
