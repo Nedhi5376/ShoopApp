@@ -28,11 +28,12 @@ export const foundationPersistence = {
     });
   },
 
-  saveLastBackupAt(isoDate: string): Promise<void> {
+  saveLastBackupAt(isoDate: string | null, shopId?: string): Promise<void> {
     if (!isDatabaseInitialized()) return Promise.resolve();
     return enqueueDatabaseTask(async () => {
       const db = await getDatabase();
-      await new SqliteSettingsRepository(db).set('last_backup_at', isoDate);
+      const key = shopId ? `last_backup_at_${shopId}` : 'last_backup_at';
+      await new SqliteSettingsRepository(db).set(key, isoDate ?? '');
     });
   },
 

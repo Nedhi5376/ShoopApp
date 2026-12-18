@@ -94,7 +94,12 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       authService.getSessionState(),
     ]);
     const activeShop = shop ?? INITIAL_SHOP;
-    const shopFreeUsesRaw = await settingsRepo.get(`free_uses_used_${activeShop.id}`);
+    const [shopFreeUsesRaw, shopLastBackupRaw] = await Promise.all([
+      settingsRepo.get(`free_uses_used_${activeShop.id}`),
+      settingsRepo.get(`last_backup_at_${activeShop.id}`),
+    ]);
+    const effectiveLastBackupAt =
+      shopLastBackupRaw !== null ? shopLastBackupRaw : lastBackupAt;
     const freeUsesUsed = Math.max(
       0,
       Number.parseInt(shopFreeUsesRaw ?? freeUsesRaw ?? '0', 10) || 0
@@ -191,7 +196,8 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       expenses,
       stockMovements,
       pendingSyncCount,
-      lastBackupAt: lastBackupAt ?? undefined,
+      lastBackupAt:
+        effectiveLastBackupAt && effectiveLastBackupAt.trim() ? effectiveLastBackupAt : undefined,
       lastSyncAt: syncMeta.lastSyncAt ?? undefined,
       freeUsesUsed,
       freeUsesByShop,

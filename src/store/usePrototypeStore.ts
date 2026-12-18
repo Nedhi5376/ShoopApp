@@ -221,6 +221,7 @@ interface PrototypeState {
   exportBackupJson: () => { json: string; recordCount: number };
   importBackupJson: (json: string) => { ok: boolean; error?: string };
   importBackupJsonAsync: (json: string) => Promise<{ ok: boolean; error?: string }>;
+  setLastBackupAt: (isoDate: string | null) => void;
   activateLicense: (code: string, phone?: string) => boolean;
   setLicensePreviewStatus: (status: LicenseStatus) => void;
   syncRemoteLicenseStatus: (status: LicenseStatus, feeAmount?: number, currency?: string) => void;
@@ -275,7 +276,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
   freeUsesUsed: 0,
   freeUsesByShop: { [INITIAL_SHOP.id]: 0 },
-  lastBackupAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+  lastBackupAt: null,
   lastSyncAt: null,
   syncStatus: 'idle',
   pendingSyncCount: 3,
@@ -328,7 +329,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       expenses: snapshot.expenses ?? state.expenses,
       stockMovements: snapshot.stockMovements ?? state.stockMovements,
       pendingSyncCount: snapshot.pendingSyncCount ?? state.pendingSyncCount,
-      lastBackupAt: snapshot.lastBackupAt ?? state.lastBackupAt,
+      lastBackupAt: snapshot.lastBackupAt ?? null,
       lastSyncAt: snapshot.lastSyncAt ?? state.lastSyncAt,
       };
     }),
@@ -1277,10 +1278,16 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       expenses: s.expenses,
       stockMovements: s.stockMovements,
     });
-    void foundationPersistence.saveLastBackupAt(snapshot.exportedAt).catch(() => undefined);
+    void foundationPersistence.saveLastBackupAt(snapshot.exportedAt, s.shop.id).catch(() => undefined);
     set({ lastBackupAt: snapshot.exportedAt });
     return { json: snapshot.json, recordCount: snapshot.recordCount };
   },
+
+  setLastBackupAt: (isoDate) =>
+    set((state) => {
+      void foundationPersistence.saveLastBackupAt(isoDate, state.shop.id).catch(() => undefined);
+      return { lastBackupAt: isoDate };
+    }),
 
   importBackupJson: (raw) => {
     const validation = validateBackupJson(raw);
@@ -1290,7 +1297,9 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const restoredSnapshot = validation.data.data;
     const restoredAt = new Date().toISOString();
     void businessPersistence.restoreBackup(restoredSnapshot).catch(() => undefined);
-    void foundationPersistence.saveLastBackupAt(restoredAt).catch(() => undefined);
+    void foundationPersistence
+      .saveLastBackupAt(restoredAt, restoredSnapshot.shop.id)
+      .catch(() => undefined);
     set({
       ...restoredSnapshot,
       lastBackupAt: restoredAt,
@@ -1307,7 +1316,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const restoredAt = new Date().toISOString();
     try {
       await businessPersistence.restoreBackup(restoredSnapshot);
-      await foundationPersistence.saveLastBackupAt(restoredAt);
+      await foundationPersistence.saveLastBackupAt(restoredAt, restoredSnapshot.shop.id);
     } catch (error) {
       return {
         ok: false,

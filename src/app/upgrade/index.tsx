@@ -39,27 +39,14 @@ export default function UpgradeScreen() {
   const [showCodeBox, setShowCodeBox] = useState(false);
 
   const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
+  const liveFee = usePrototypeStore((s) => s.remoteLicenseConfig.subscriptionFee);
+  const liveCurrency = usePrototypeStore((s) => s.remoteLicenseConfig.currency);
   const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
   const usedDisplay = Math.min(freeUseLimit, Math.max(0, freeUsesUsed));
   const progressPct = freeUseLimit > 0 ? Math.min(100, Math.round((usedDisplay / freeUseLimit) * 100)) : 100;
 
-  const [liveFee, setLiveFee] = useState(license.feeAmount);
-  const [liveCurrency, setLiveCurrency] = useState(license.currency);
-
   useEffect(() => {
-    let active = true;
-    void fetchPaymentAccounts().then((res) => {
-      if (!active) return;
-      if (Number.isFinite(res.subscriptionFee) && res.subscriptionFee > 0) {
-        setLiveFee(res.subscriptionFee);
-      }
-      if (res.currency) {
-        setLiveCurrency(res.currency);
-      }
-    });
-    return () => {
-      active = false;
-    };
+    void fetchPaymentAccounts();
   }, []);
 
   const priceLabel = formatCurrency(liveFee, liveCurrency);

@@ -92,10 +92,8 @@ export default function PayTabScreen() {
 
   const [accounts, setAccounts] = useState<PaymentAccountInfo[]>(DEFAULT_PAYMENT_ACCOUNTS);
   const [selectedMethod, setSelectedMethod] = useState<ManualPaymentMethod>('Telebirr');
-  const [subscriptionFee, setSubscriptionFee] = useState<number>(
-    license.feeAmount || APP_CONFIG.license.defaultActivationFee
-  );
-  const [currency, setCurrency] = useState<string>(license.currency || APP_CONFIG.license.currency);
+  const subscriptionFee = usePrototypeStore((s) => s.remoteLicenseConfig.subscriptionFee);
+  const currency = usePrototypeStore((s) => s.remoteLicenseConfig.currency);
 
   const [session, setSession] = useState<CloudSession | null>(null);
   const [latestSubmission, setLatestSubmission] = useState<PaymentSubmission | null>(null);
@@ -137,8 +135,6 @@ export default function PayTabScreen() {
         cloudAuthService.getSession(),
       ]);
       setAccounts(acctData.accounts);
-      setSubscriptionFee(acctData.subscriptionFee);
-      setCurrency(acctData.currency);
 
       if (existingSession) {
         setSession(existingSession);
@@ -148,8 +144,6 @@ export default function PayTabScreen() {
         const statusRes = await fetchMyPaymentStatus(existingSession, undefined, shop.id);
         if (statusRes.ok) {
           setLatestSubmission(statusRes.data.latestSubmission);
-          setSubscriptionFee(statusRes.data.subscriptionFee);
-          setCurrency(statusRes.data.currency);
           syncRemoteLicenseStatus(
             statusRes.data.subscriptionStatus,
             statusRes.data.subscriptionFee,
@@ -172,15 +166,11 @@ export default function PayTabScreen() {
       session ? Promise.resolve(session) : cloudAuthService.getSession(),
     ]);
     setAccounts(acctData.accounts);
-    setSubscriptionFee(acctData.subscriptionFee);
-    setCurrency(acctData.currency);
 
     if (!activeSession) return;
     const statusRes = await fetchMyPaymentStatus(activeSession, undefined, shop.id);
     if (statusRes.ok) {
       setLatestSubmission(statusRes.data.latestSubmission);
-      setSubscriptionFee(statusRes.data.subscriptionFee);
-      setCurrency(statusRes.data.currency);
       syncRemoteLicenseStatus(
         statusRes.data.subscriptionStatus,
         statusRes.data.subscriptionFee,

@@ -18,6 +18,7 @@ import { validateBackupJson, type ValidatedBackupSummary } from '@/services/back
 import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
 import {
   downloadLatestCloudBackup,
+  fetchLatestCloudBackupTimestamp,
   uploadCloudBackup,
 } from '@/services/cloudBackupService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
@@ -29,6 +30,7 @@ export default function BackupScreen() {
   const shop = usePrototypeStore((s) => s.shop);
   const license = usePrototypeStore((s) => s.license);
   const lastBackupAt = usePrototypeStore((s) => s.lastBackupAt);
+  const setLastBackupAt = usePrototypeStore((s) => s.setLastBackupAt);
   const linkAccountPhone = usePrototypeStore((s) => s.linkAccountPhone);
   const exportBackupJson = usePrototypeStore((s) => s.exportBackupJson);
   const importBackupJsonAsync = usePrototypeStore((s) => s.importBackupJsonAsync);
@@ -51,8 +53,24 @@ export default function BackupScreen() {
   const [pendingSummary, setPendingSummary] = useState<ValidatedBackupSummary | null>(null);
 
   useEffect(() => {
-    void cloudAuthService.getSession().then(setSession);
-  }, []);
+    let active = true;
+    void cloudAuthService.getSession().then(async (existing) => {
+      if (!active) return;
+      setSession(existing);
+      if (existing) {
+        const res = await fetchLatestCloudBackupTimestamp(existing);
+        if (!active) return;
+        if (res.ok) {
+          setLastBackupAt(res.data.backedUpAt);
+        } else if (res.error.code === 'UNAUTHORIZED') {
+          setSession(null);
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [setLastBackupAt]);
 
   const handleConnect = async (mode: 'login' | 'register') => {
     if (!phone.trim() || password.length < 6) {
@@ -82,6 +100,10 @@ export default function BackupScreen() {
     linkAccountPhone(phone.trim());
     setSession(res.data);
     setPassword('');
+    const tsRes = await fetchLatestCloudBackupTimestamp(res.data);
+    if (tsRes.ok) {
+      setLastBackupAt(tsRes.data.backedUpAt);
+    }
     setStatusMsg({
       tone: 'success',
       text: `Cloud account connected (${res.data.phone ?? phone.trim()}).`,
@@ -91,6 +113,7 @@ export default function BackupScreen() {
   const handleLogout = async () => {
     await cloudAuthService.clearSession();
     setSession(null);
+    setLastBackupAt(null);
     setStatusMsg(null);
   };
 
@@ -110,6 +133,7 @@ export default function BackupScreen() {
       return;
     }
 
+    setLastBackupAt(res.data.backedUpAt);
     setStatusMsg({
       tone: 'success',
       text: `Cloud backup saved (${snap.recordCount} records).`,

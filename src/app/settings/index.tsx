@@ -43,23 +43,11 @@ export default function SettingsScreen() {
   const [activationError, setActivationError] = useState<string | undefined>();
   const [redeeming, setRedeeming] = useState(false);
   const [showCodeInput, setShowCodeInput] = useState(false);
-  const [liveFee, setLiveFee] = useState(license.feeAmount);
-  const [liveCurrency, setLiveCurrency] = useState(license.currency);
+  const liveFee = usePrototypeStore((s) => s.remoteLicenseConfig.subscriptionFee);
+  const liveCurrency = usePrototypeStore((s) => s.remoteLicenseConfig.currency);
 
   useEffect(() => {
-    let active = true;
-    void fetchPaymentAccounts().then((res) => {
-      if (!active) return;
-      if (Number.isFinite(res.subscriptionFee) && res.subscriptionFee > 0) {
-        setLiveFee(res.subscriptionFee);
-      }
-      if (res.currency) {
-        setLiveCurrency(res.currency);
-      }
-    });
-    return () => {
-      active = false;
-    };
+    void fetchPaymentAccounts();
   }, []);
 
   const currentLangLabel =

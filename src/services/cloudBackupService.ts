@@ -143,3 +143,20 @@ export async function downloadLatestCloudBackup(
     return err('UNKNOWN_ERROR', 'Unable to reach cloud server. Check your internet connection.', error);
   }
 }
+
+/**
+ * Fetches the timestamp of the user's latest cloud backup snapshot (if any), without restoring.
+ */
+export async function fetchLatestCloudBackupTimestamp(
+  session: CloudSession,
+  options?: { baseUrl?: string; fetchFn?: FetchLike }
+): Promise<Result<{ backedUpAt: string | null }>> {
+  const res = await downloadLatestCloudBackup(session, options);
+  if (res.ok) {
+    return ok({ backedUpAt: res.data.backedUpAt });
+  }
+  if (res.error.code === 'NOT_FOUND') {
+    return ok({ backedUpAt: null });
+  }
+  return res;
+}
