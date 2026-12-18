@@ -305,7 +305,14 @@
     "savePurchase": "Save Purchase",
     "purchaseSaved": "Purchase recorded and stock updated!",
     "supplierRequired": "Please select a supplier.",
-    "itemsRequired": "Add at least one product to the purchase."
+    "itemsRequired": "Add at least one product to the purchase.",
+    "paymentMode": "Payment Option",
+    "paidInFull": "Paid in Full",
+    "creditOrPartial": "Credit / Partial",
+    "paidExceedsTotal": "Amount paid cannot exceed the purchase total.",
+    "invalidLineNumber": "Enter valid quantities and unit costs for all items.",
+    "discountExceedsSubtotal": "Discount cannot exceed subtotal.",
+    "payBalance": "Pay Purchase Balance"
   },
   "customers": {
     "title": "Customers",
@@ -342,6 +349,9 @@
     "recordPayment": "Pay Supplier",
     "paymentAmount": "Payment Amount",
     "paymentSaved": "Supplier payment recorded!",
+    "openingDebt": "Previous / Opening Debt (Optional)",
+    "recordDebt": "Record Debt",
+    "debtAmount": "Debt Amount",
     "emptyTitle": "No suppliers yet",
     "emptyDesc": "Register wholesale suppliers to track purchases and payables."
   },
@@ -457,10 +467,10 @@
   },
   "upgrade": {
     "title": "Plan & Upgrade",
-    "subtitle": "Enjoy 15 free uses with no day limit, then pay once for Unlimited Lifetime Offline use.",
+    "subtitle": "Enjoy {{limit}} free uses with no day limit, then pay once for Unlimited Lifetime Offline use.",
     "currentPlan": "Current Plan",
     "trialDaysLeft": "{{remaining}} of {{limit}} free uses left (no day limit)",
-    "freeBasicDesc": "All 15 free uses have been used. Pay once to unlock Unlimited Lifetime Offline Premium.",
+    "freeBasicDesc": "All {{limit}} free uses have been used. Pay once to unlock Unlimited Lifetime Offline Premium.",
     "premiumActiveDesc": "Lifetime Offline Premium unlocked! Use unlimited records 100% offline forever.",
     "previewState": "Prototype Plan Preview",
     "tierTrial": "Free Starter",
@@ -468,10 +478,10 @@
     "tierPremium": "Lifetime Premium",
     "freeTierTitle": "Free Starter (15 Uses)",
     "freeTierPrice": "0 ETB",
-    "freeFeature1": "15 free uses (sales, products, customers, purchases, expenses)",
+    "freeFeature1": "{{limit}} free uses (sales, products, customers, purchases, expenses)",
     "freeFeature2": "No day limit — use offline anytime",
     "freeFeature3": "4-digit PIN lock & offline backup",
-    "freeFeature4": "Always view past records even after 15 uses",
+    "freeFeature4": "Always view past records even after {{limit}} uses",
     "premiumTierTitle": "Lifetime Offline Premium",
     "premiumTierPrice": "{{price}}",
     "premiumFeature1": "Pay once ({{price}}) — no monthly or yearly fees",
@@ -492,7 +502,7 @@
     "invalidCode": "Enter at least 6 characters for activation code.",
     "activatedToast": "Lifetime Offline Premium unlocked! Thank you for supporting Digital Shop Book.",
     "dashboardTrialBanner": "Free Starter ({{remaining}}/{{limit}} uses left) • Unlock Lifetime",
-    "dashboardFreeBanner": "15 free uses finished • Unlock Unlimited Lifetime",
+    "dashboardFreeBanner": "{{limit}} free uses finished • Unlock Unlimited Lifetime",
     "freeProductLimit": "Free Starter allows 15 free uses. Pay once to unlock Unlimited Lifetime Offline Premium.",
     "freeCustomerLimit": "Free Starter allows 15 free uses. Pay once to unlock Unlimited Lifetime Offline Premium."
   },
@@ -501,7 +511,8 @@
     "nonNegative": "Value cannot be negative",
     "positive": "Value must be greater than zero",
     "minChars": "Enter at least {{count}} characters",
-    "pinFourDigits": "PIN must be exactly 4 digits"
+    "pinFourDigits": "PIN must be exactly 4 digits",
+    "exceedsBalance": "Amount cannot exceed remaining balance ({{max}})"
   },
   "sync": {
     "title": "Cloud Sync & Account",

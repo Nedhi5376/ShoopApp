@@ -445,7 +445,7 @@ export default function PayTabScreen() {
     await submitWithSession(res.data);
   };
 
-  const freeUseLimit = APP_CONFIG.license.freeUseLimit;
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
 
   const planBadge =

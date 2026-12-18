@@ -26,7 +26,12 @@ import {
 } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { LicenseInfo } from '@/types/domain';
-import { calculateCustomerDebt, calculateSupplierPayable } from '@/utils/format';
+import {
+  calculateCustomerDebt,
+  calculateSupplierPayable,
+  getCustomerSaleUnpaidBalances,
+  getPurchaseUnpaidBalances,
+} from '@/utils/format';
 
 interface NodeSqliteStatement {
   run(...params: Array<string | number | null>): {
@@ -225,5 +230,83 @@ describe('Phase 3: Core Business Modules (SQLite Transactions, Ledger & Option C
     expect(canPerformFreeAction({ ...base, status: 'trial' }, 15).ok).toBe(false);
     expect(canPerformFreeAction({ ...base, status: 'active' }, 500).ok).toBe(true);
     expect(getRemainingFreeUses({ ...base, status: 'active' }, 500)).toBe(Infinity);
+  });
+
+  it('allocates supplier & customer payments across purchases/sales and persists supplier debt + purchaseId payments', async () => {
+    const db = await setDatabaseForTests(createInMemorySqliteAdapter());
+    await ensureInitialFoundationData(db);
+    await bootstrapApp();
+    const store = usePrototypeStore.getState();
+    const shopId = store.shop.id;
+
+    const sup = store.addSupplier({ name: 'Credit Supplier' });
+    const prod = store.upsertProduct({
+      categoryId: store.categories[0].id,
+      name: 'Sugar Pack',
+      buyingPrice: 100,
+      sellingPrice: 130,
+      unit: 'kg',
+      currentStock: 0,
+      minimumStock: 5,
+    });
+
+    // Purchase 1 on full credit with conversionFactor = 2 (5 packs * 2 kg = 10 kg, unitCost 200 -> 100/kg)
+    const pur1 = store.recordPurchase({
+      supplierId: sup.id,
+      items: [{ product: prod, quantity: 5, unitCost: 200, conversionFactor: 2 }],
+      discount: 0,
+      paidAmount: 0,
+    });
+    // Standalone supplier opening/extra debt
+    const purDebt = store.recordSupplierDebt({ supplierId: sup.id, amount: 500 });
+
+    // Pay off purDebt explicitly by purchaseId, and pay 400 unlinked (allocated FIFO to pur1)
+    store.recordPayment({
+      counterpartyType: 'supplier',
+      counterpartyId: sup.id,
+      purchaseId: purDebt.id,
+      amount: 500,
+      paymentMethod: 'cash',
+    });
+    store.recordPayment({
+      counterpartyType: 'supplier',
+      counterpartyId: sup.id,
+      amount: 400,
+      paymentMethod: 'mobile_money',
+    });
+
+    await flushDatabaseQueue();
+
+    const prodRepo = new SqliteProductRepository(db);
+    const purRepo = new SqlitePurchaseRepository(db);
+    const payRepo = new SqlitePaymentRepository(db);
+
+    const dbProd = await prodRepo.getById(prod.id);
+    expect(dbProd?.currentStock).toBe(10); // 5 * conversionFactor(2)
+    expect(dbProd?.buyingPrice).toBe(100); // 200 / conversionFactor(2)
+
+    const dbPurchases = await purRepo.listByShop(shopId);
+    const dbPayments = await payRepo.listByShop(shopId);
+
+    const unpaidMap = getPurchaseUnpaidBalances(dbPurchases, dbPayments);
+    expect(unpaidMap.get(purDebt.id)).toBe(0);
+    expect(unpaidMap.get(pur1.id)).toBe(600); // 1000 - 400
+    expect(calculateSupplierPayable(sup.id, dbPurchases, dbPayments)).toBe(600);
+
+    // Customer sale balance allocation
+    const cust = store.addCustomer({ name: 'Credit Buyer' });
+    const sale1 = store.recordCustomerDebt({ customerId: cust.id, amount: 300 });
+    const sale2 = store.recordCustomerDebt({ customerId: cust.id, amount: 200 });
+    store.recordPayment({
+      counterpartyType: 'customer',
+      counterpartyId: cust.id,
+      amount: 350,
+      paymentMethod: 'cash',
+    });
+
+    const latestState = usePrototypeStore.getState();
+    const saleUnpaid = getCustomerSaleUnpaidBalances(latestState.sales, latestState.payments);
+    expect(saleUnpaid.get(sale1.id)).toBe(0); // 300 covered FIFO
+    expect(saleUnpaid.get(sale2.id)).toBe(150); // 50 remaining applied to sale2
   });
 });

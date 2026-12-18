@@ -54,7 +54,7 @@ export const APP_CONFIG = {
     'maintenance',
     'other',
   ] as const,
-} as const;
+};
 
 export function getUnitsForBusinessType(businessType: string): readonly string[] {
   const resolved = resolveCategoryDef(businessType);

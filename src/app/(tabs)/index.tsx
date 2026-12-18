@@ -49,8 +49,7 @@ export default function DashboardScreen() {
   const pendingSyncCount = usePrototypeStore((s) => s.pendingSyncCount);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
-
-  const freeUseLimit = APP_CONFIG.license.freeUseLimit;
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
 
   const todaySalesList = sales.filter((s) => isSameLocalDay(s.createdAt));
@@ -150,7 +149,7 @@ export default function DashboardScreen() {
                       remaining: remainingFreeUses,
                       limit: freeUseLimit,
                     })
-                  : t('upgrade.dashboardFreeBanner')}
+                  : t('upgrade.dashboardFreeBanner', { limit: freeUseLimit })}
               </Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.primaryDark} />
             </Pressable>

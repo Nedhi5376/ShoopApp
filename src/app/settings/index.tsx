@@ -64,7 +64,7 @@ export default function SettingsScreen() {
 
   const currentLangLabel =
     APP_CONFIG.languages.find((l) => l.code === language)?.label ?? language;
-  const freeUseLimit = APP_CONFIG.license.freeUseLimit;
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
   const isLimitReached = license.status !== 'active' && remainingFreeUses <= 0;
 

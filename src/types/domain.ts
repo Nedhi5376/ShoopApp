@@ -245,3 +245,12 @@ export interface LicenseInfo {
   feeAmount: number;
   currency: string;
 }
+
+export interface RemoteLicenseConfig {
+  subscriptionFee: number;
+  currency: string;
+  trialDays: number;
+  freeUseLimit: number;
+  maxFreeProducts: number;
+  maxFreeCustomers: number;
+}

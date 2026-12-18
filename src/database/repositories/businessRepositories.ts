@@ -724,10 +724,15 @@ export class SqlitePurchaseRepository {
             item.total
           );
 
+          const factor =
+            item.conversionFactor && item.conversionFactor > 0 ? item.conversionFactor : 1;
+          const baseQty = roundMoney(item.quantity * factor);
+          const baseUnitCost = roundMoney(item.unitCost / factor);
+
           await this.db.runAsync(
             'UPDATE products SET current_stock = current_stock + ?, buying_price = ?, updated_at = ? WHERE id = ?',
-            item.quantity,
-            item.unitCost,
+            baseQty,
+            baseUnitCost,
             purchase.createdAt,
             item.productId
           );

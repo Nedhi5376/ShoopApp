@@ -28,6 +28,7 @@ const supplierSchema = z.object({
   phone: z.string().optional(),
   address: z.string().optional(),
   notes: z.string().optional(),
+  openingDebt: z.string().optional(),
 });
 
 type SupplierForm = z.infer<typeof supplierSchema>;
@@ -41,6 +42,7 @@ export default function SuppliersScreen() {
   const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const addSupplier = usePrototypeStore((s) => s.addSupplier);
+  const recordSupplierDebt = usePrototypeStore((s) => s.recordSupplierDebt);
 
   const [query, setQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -52,7 +54,7 @@ export default function SuppliersScreen() {
     formState: { errors },
   } = useForm<SupplierForm>({
     resolver: zodResolver(supplierSchema),
-    defaultValues: { name: '', phone: '', address: '', notes: '' },
+    defaultValues: { name: '', phone: '', address: '', notes: '', openingDebt: '' },
   });
 
   const totalPayables = useMemo(
@@ -71,7 +73,12 @@ export default function SuppliersScreen() {
   }, [suppliers, query]);
 
   const onSave = (values: SupplierForm) => {
-    addSupplier(values);
+    const { openingDebt, ...supplierData } = values;
+    const created = addSupplier(supplierData);
+    const debtAmount = Number(openingDebt);
+    if (Number.isFinite(debtAmount) && debtAmount > 0) {
+      recordSupplierDebt({ supplierId: created.id, amount: debtAmount });
+    }
     reset();
     setModalOpen(false);
   };
@@ -164,6 +171,19 @@ export default function SuppliersScreen() {
           name="address"
           render={({ field: { value, onChange } }) => (
             <AppInput label={t('common.address')} value={value ?? ''} onChangeText={onChange} />
+          )}
+        />
+        <Controller
+          control={control}
+          name="openingDebt"
+          render={({ field: { value, onChange } }) => (
+            <AppInput
+              label={t('suppliers.openingDebt')}
+              value={value ?? ''}
+              onChangeText={onChange}
+              keyboardType="numeric"
+              placeholder="0"
+            />
           )}
         />
         <AppButton title={t('common.save')} onPress={handleSubmit(onSave)} />

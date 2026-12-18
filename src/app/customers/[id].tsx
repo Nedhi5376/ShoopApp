@@ -18,6 +18,8 @@ import {
   calculateCustomerDebt,
   formatCurrency,
   formatDateTime,
+  getCustomerSaleUnpaidBalances,
+  roundMoney,
 } from '@/utils/format';
 
 type DirectMethod = Exclude<PaymentMethod, 'credit'>;
@@ -57,6 +59,10 @@ export default function CustomerDetailScreen() {
     () => (id ? calculateCustomerDebt(id, sales, payments) : 0),
     [id, sales, payments]
   );
+  const unpaidSaleMap = useMemo(
+    () => getCustomerSaleUnpaidBalances(customerSales, customerPayments),
+    [customerSales, customerPayments]
+  );
 
   if (!customer) {
     return (
@@ -73,10 +79,14 @@ export default function CustomerDetailScreen() {
       setError(t('validation.positive'));
       return;
     }
+    if (roundMoney(amount) > debt) {
+      setError(t('validation.exceedsBalance', { max: formatCurrency(debt, currency) }));
+      return;
+    }
     recordPayment({
       counterpartyType: 'customer',
       counterpartyId: customer.id,
-      amount,
+      amount: roundMoney(amount),
       paymentMethod: method,
       notes: notes.trim() || undefined,
     });
@@ -112,8 +122,10 @@ export default function CustomerDetailScreen() {
             <View style={styles.actionCol}>
               <AppButton
                 title={t('customers.recordPayment')}
+                disabled={debt <= 0}
                 onPress={() => {
                   setAmountText(debt > 0 ? String(debt) : '');
+                  setError(undefined);
                   setPayOpen(true);
                 }}
               />
@@ -139,7 +151,7 @@ export default function CustomerDetailScreen() {
           </AppCard>
         ) : (
           customerSales.map((s) => {
-            const unpaid = s.totalAmount - s.paidAmount;
+            const unpaid = unpaidSaleMap.get(s.id) ?? 0;
             return (
               <TransactionRow
                 key={s.id}
@@ -183,11 +195,17 @@ export default function CustomerDetailScreen() {
       <ModalSheet
         visible={payOpen}
         title={t('customers.recordPayment')}
-        onClose={() => setPayOpen(false)}>
+        onClose={() => {
+          setPayOpen(false);
+          setError(undefined);
+        }}>
         <AppInput
           label={t('customers.paymentAmount')}
           value={amountText}
-          onChangeText={setAmountText}
+          onChangeText={(v) => {
+            setAmountText(v);
+            if (error) setError(undefined);
+          }}
           keyboardType="numeric"
           required
           error={error}

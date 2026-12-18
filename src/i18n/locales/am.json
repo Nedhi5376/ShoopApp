@@ -305,7 +305,14 @@
     "savePurchase": "ግዢውን አስቀምጥ",
     "purchaseSaved": "ግዢው ተመዝግቦ ክምችቱ ጨምሯል!",
     "supplierRequired": "እባክዎ አቅራቢ ይምረጡ።",
-    "itemsRequired": "ቢያንስ አንድ ዕቃ ይጨምሩ።"
+    "itemsRequired": "ቢያንስ አንድ ዕቃ ይጨምሩ።",
+    "paymentMode": "የክፍያ አማራጭ",
+    "paidInFull": "ሙሉ በሙሉ የተከፈለ",
+    "creditOrPartial": "ዱቤ / በከፊል",
+    "paidExceedsTotal": "የተከፈለው መጠን ከጠቅላላው ግዢ መብለጥ አይችልም።",
+    "invalidLineNumber": "ለሁሉም እቃዎች ትክክለኛ ብዛት እና ዋጋ ያስገቡ።",
+    "discountExceedsSubtotal": "ቅናሹ ከንዑስ ድምር መብለጥ አይችልም።",
+    "payBalance": "የግዢ ቀሪ እዳ ክፈል"
   },
   "customers": {
     "title": "ደንበኞች",
@@ -342,6 +349,9 @@
     "recordPayment": "ለአቅራቢ ክፈል",
     "paymentAmount": "የክፍያ መጠን",
     "paymentSaved": "የአቅራቢ ክፍያ ተመዝግቧል!",
+    "openingDebt": "የቀድሞ ዕዳ (አማራጭ)",
+    "recordDebt": "ዕዳ መዝግብ",
+    "debtAmount": "የዕዳ መጠን",
     "emptyTitle": "እስካሁን አቅራቢ የለም",
     "emptyDesc": "ግዢዎችን እና የሚከፈሉ እዳዎችን ለመከታተል አቅራቢዎችን ይመዝግቡ።"
   },
@@ -457,10 +467,10 @@
   },
   "upgrade": {
     "title": "ዕቅድ እና ማሻሻያ",
-    "subtitle": "ያለ ቀን ገደብ 15 ነጻ አጠቃቀሞችን ይሞክሩ፣ ከዚያ አንድ ጊዜ ከፍለው ለዕድሜ ልክ ያለ ኢንተርኔት ይጠቀሙ።",
+    "subtitle": "ያለ ቀን ገደብ {{limit}} ነጻ አጠቃቀሞችን ይሞክሩ፣ ከዚያ አንድ ጊዜ ከፍለው ለዕድሜ ልክ ያለ ኢንተርኔት ይጠቀሙ።",
     "currentPlan": "የአሁኑ ዕቅድ",
     "trialDaysLeft": "ከ{{limit}} ነጻ አጠቃቀሞች {{remaining}} ቀርተዋል (ያለ ቀን ገደብ)",
-    "freeBasicDesc": "ሁሉም 15 ነጻ አጠቃቀሞች አልቀዋል። ያልተገደበ የዕድሜ ልክ Offline Premium ለመክፈት አንድ ጊዜ ይክፈሉ።",
+    "freeBasicDesc": "ሁሉም {{limit}} ነጻ አጠቃቀሞች አልቀዋል። ያልተገደበ የዕድሜ ልክ Offline Premium ለመክፈት አንድ ጊዜ ይክፈሉ።",
     "premiumActiveDesc": "የዕድሜ ልክ Offline Premium ተከፍቷል! ያለ ገደብ 100% ያለ ኢንተርኔት ለዘላለም ይጠቀሙ።",
     "previewState": "የዕቅድ ሙከራ ቅድመ እይታ",
     "tierTrial": "ነጻ ጅምር",
@@ -468,10 +478,10 @@
     "tierPremium": "የዕድሜ ልክ Premium",
     "freeTierTitle": "ነጻ ጅምር (15 አጠቃቀሞች)",
     "freeTierPrice": "0 ETB",
-    "freeFeature1": "15 ነጻ አጠቃቀሞች (ሽያጭ፣ ዕቃዎች፣ ደንበኞች፣ ግዢ፣ ወጪ)",
+    "freeFeature1": "{{limit}} ነጻ አጠቃቀሞች (ሽያጭ፣ ዕቃዎች፣ ደንበኞች፣ ግዢ፣ ወጪ)",
     "freeFeature2": "የቀን ገደብ የለም — በማንኛውም ጊዜ ያለ ኢንተርኔት ይጠቀሙ",
     "freeFeature3": "ባለ 4 አሃዝ PIN መቆለፊያ እና የምትኬ አገልግሎት",
-    "freeFeature4": "ከ15 አጠቃቀም በኋላም የቀድሞ መዝገቦችን ሁልጊዜ ማየት ይችላሉ",
+    "freeFeature4": "ከ{{limit}} አጠቃቀም በኋላም የቀድሞ መዝገቦችን ሁልጊዜ ማየት ይችላሉ",
     "premiumTierTitle": "የዕድሜ ልክ Offline Premium",
     "premiumTierPrice": "{{price}}",
     "premiumFeature1": "አንድ ጊዜ ብቻ ይክፈሉ ({{price}}) — ወርሃዊ ወይም ዓመታዊ ክፍያ የለም",
@@ -492,7 +502,7 @@
     "invalidCode": "ለማስጀመሪያ ኮድ ቢያንስ 6 ፊደላትን ያስገቡ።",
     "activatedToast": "የዕድሜ ልክ Offline Premium ተከፍቷል! Digital Shop Bookን ስለተጠቀሙ እናመሰግናለን።",
     "dashboardTrialBanner": "ነጻ ({{remaining}}/{{limit}} ቀረ) • የዕድሜ ልክ ክፈት",
-    "dashboardFreeBanner": "15 ነጻ አጠቃቀም አልቋል • ያልተገደበ ክፈት",
+    "dashboardFreeBanner": "{{limit}} ነጻ አጠቃቀም አልቋል • ያልተገደበ ክፈት",
     "freeProductLimit": "ነጻ ጅምር 15 ነጻ አጠቃቀሞችን ይፈቅዳል። ያልተገደበ የዕድሜ ልክ Offline Premium ለመክፈት አንድ ጊዜ ይክፈሉ።",
     "freeCustomerLimit": "ነጻ ጅምር 15 ነጻ አጠቃቀሞችን ይፈቅዳል። ያልተገደበ የዕድሜ ልክ Offline Premium ለመክፈት አንድ ጊዜ ይክፈሉ።"
   },
@@ -501,7 +511,8 @@
     "nonNegative": "ዋጋው ከዜሮ በታች መሆን አይችልም",
     "positive": "ዋጋው ከዜሮ በላይ መሆን አለበት",
     "minChars": "ቢያንስ {{count}} ፊደላትን ያስገቡ",
-    "pinFourDigits": "PIN በትክክል 4 አሃዞች መሆን አለበት"
+    "pinFourDigits": "PIN በትክክል 4 አሃዞች መሆን አለበት",
+    "exceedsBalance": "መጠኑ ከቀሪው እዳ ({{max}}) መብለጥ አይችልም"
   },
   "sync": {
     "title": "የደመና ማመሳሰል እና መለያ",

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -8,18 +8,21 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
 import { ChipSelector } from '@/components/ui/ChipSelector';
+import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { canPerformFreeAction } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
-import type { Product } from '@/types/domain';
-import { formatCurrency, formatDateTime, roundMoney } from '@/utils/format';
+import type { PaymentMethod, Product, Purchase } from '@/types/domain';
+import { formatCurrency, formatDateTime, getPurchaseUnpaidBalances, roundMoney } from '@/utils/format';
+
+type DirectMethod = Exclude<PaymentMethod, 'credit'>;
 
 interface PurchaseDraftLine {
   product: Product;
-  quantity: number;
-  unitCost: number;
+  quantityText: string;
+  unitCostText: string;
 }
 
 export default function PurchasesScreen() {
@@ -28,30 +31,81 @@ export default function PurchasesScreen() {
   const suppliers = usePrototypeStore((s) => s.suppliers);
   const products = usePrototypeStore((s) => s.products);
   const purchases = usePrototypeStore((s) => s.purchases);
+  const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const recordPurchase = usePrototypeStore((s) => s.recordPurchase);
+  const recordPayment = usePrototypeStore((s) => s.recordPayment);
+  const addSupplier = usePrototypeStore((s) => s.addSupplier);
+  const recordSupplierDebt = usePrototypeStore((s) => s.recordSupplierDebt);
 
   const [tab, setTab] = useState<'new' | 'history'>('new');
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? '');
   const [lines, setLines] = useState<PurchaseDraftLine[]>([]);
+  const [discountText, setDiscountText] = useState('');
+  const [payMode, setPayMode] = useState<'full' | 'credit'>('full');
   const [paidText, setPaidText] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [limitReached, setLimitReached] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | undefined>();
+
+  // Inline Add Supplier modal state
+  const [addSupOpen, setAddSupOpen] = useState(false);
+  const [newSupName, setNewSupName] = useState('');
+  const [newSupPhone, setNewSupPhone] = useState('');
+  const [newSupAddress, setNewSupAddress] = useState('');
+  const [newSupDebt, setNewSupDebt] = useState('');
+  const [newSupError, setNewSupError] = useState<string | undefined>();
+
+  // History quick-pay modal state
+  const [payingPurchase, setPayingPurchase] = useState<Purchase | null>(null);
+  const [payAmountText, setPayAmountText] = useState('');
+  const [payMethod, setPayMethod] = useState<DirectMethod>('cash');
+  const [payNotes, setPayNotes] = useState('');
+  const [payError, setPayError] = useState<string | undefined>();
+
+  useEffect(() => {
+    if (suppliers.length > 0 && !suppliers.some((s) => s.id === supplierId)) {
+      setSupplierId(suppliers[0].id);
+    }
+  }, [suppliers, supplierId]);
 
   const supplierMap = useMemo(
     () => new Map(suppliers.map((s) => [s.id, s.name])),
     [suppliers]
   );
 
-  const totalAmount = useMemo(
-    () => roundMoney(lines.reduce((sum, l) => sum + l.quantity * l.unitCost, 0)),
+  const unpaidMap = useMemo(
+    () => getPurchaseUnpaidBalances(purchases, payments),
+    [purchases, payments]
+  );
+
+  const subtotal = useMemo(
+    () =>
+      roundMoney(
+        lines.reduce((sum, l) => {
+          const q = Number(l.quantityText);
+          const c = Number(l.unitCostText);
+          if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(c) || c < 0) return sum;
+          return sum + q * c;
+        }, 0)
+      ),
     [lines]
   );
-  const paidAmount =
-    paidText.trim() === '' ? totalAmount : Math.min(totalAmount, Math.max(0, Number(paidText) || 0));
+
+  const parsedDiscount = discountText.trim() === '' ? 0 : Number(discountText);
+  const safeDiscount = Number.isFinite(parsedDiscount) && parsedDiscount > 0 ? Math.min(subtotal, roundMoney(parsedDiscount)) : 0;
+  const totalAmount = Math.max(0, roundMoney(subtotal - safeDiscount));
+
+  const paidAmount = useMemo(() => {
+    if (payMode === 'full') return totalAmount;
+    if (paidText.trim() === '') return 0;
+    const n = Number(paidText);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.min(totalAmount, roundMoney(n));
+  }, [payMode, paidText, totalAmount]);
+
   const unpaidBalance = Math.max(0, roundMoney(totalAmount - paidAmount));
 
   const addProductLine = (product: Product) => {
@@ -59,18 +113,22 @@ export default function PurchasesScreen() {
     setError(undefined);
     setLines((prev) => {
       if (prev.some((l) => l.product.id === product.id)) {
-        return prev.map((l) =>
-          l.product.id === product.id ? { ...l, quantity: l.quantity + 1 } : l
-        );
+        return prev.map((l) => {
+          if (l.product.id !== product.id) return l;
+          const nextQty = (Number(l.quantityText) || 0) + 1;
+          return { ...l, quantityText: String(nextQty) };
+        });
       }
-      return [...prev, { product, quantity: 5, unitCost: product.buyingPrice }];
+      return [
+        ...prev,
+        { product, quantityText: '5', unitCostText: String(product.buyingPrice) },
+      ];
     });
   };
 
-  const updateLine = (productId: string, field: 'quantity' | 'unitCost', raw: string) => {
-    const val = Math.max(0, Number(raw) || 0);
+  const updateLine = (productId: string, field: 'quantityText' | 'unitCostText', raw: string) => {
     setLines((prev) =>
-      prev.map((l) => (l.product.id === productId ? { ...l, [field]: val } : l))
+      prev.map((l) => (l.product.id === productId ? { ...l, [field]: raw } : l))
     );
   };
 
@@ -86,22 +144,134 @@ export default function PurchasesScreen() {
       setError(t('purchases.supplierRequired'));
       return;
     }
-    const validLines = lines.filter((l) => l.quantity > 0);
-    if (validLines.length === 0) {
+    if (lines.length === 0) {
       setError(t('purchases.itemsRequired'));
       return;
     }
 
+    const parsedLines: Array<{ product: Product; quantity: number; unitCost: number }> = [];
+    for (const l of lines) {
+      const q = Number(l.quantityText);
+      const c = Number(l.unitCostText);
+      if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(c) || c < 0) {
+        setError(t('purchases.invalidLineNumber'));
+        return;
+      }
+      parsedLines.push({ product: l.product, quantity: q, unitCost: roundMoney(c) });
+    }
+
+    if (discountText.trim() !== '') {
+      const disc = Number(discountText);
+      if (!Number.isFinite(disc) || disc < 0) {
+        setError(t('validation.nonNegative'));
+        return;
+      }
+      if (disc > subtotal) {
+        setError(t('purchases.discountExceedsSubtotal'));
+        return;
+      }
+    }
+
+    let finalPaid = totalAmount;
+    if (payMode === 'credit') {
+      const rawPaid = paidText.trim() === '' ? 0 : Number(paidText);
+      if (!Number.isFinite(rawPaid) || rawPaid < 0) {
+        setError(t('validation.nonNegative'));
+        return;
+      }
+      if (rawPaid > totalAmount) {
+        setError(t('purchases.paidExceedsTotal'));
+        return;
+      }
+      finalPaid = roundMoney(rawPaid);
+    }
+
     recordPurchase({
       supplierId,
-      items: validLines,
-      discount: 0,
-      paidAmount,
+      items: parsedLines,
+      discount: safeDiscount,
+      paidAmount: finalPaid,
     });
     setLines([]);
+    setDiscountText('');
+    setPayMode('full');
     setPaidText('');
     setError(undefined);
     setSavedMsg(t('purchases.purchaseSaved'));
+  };
+
+  const openPayModal = (purchase: Purchase) => {
+    const unpaid = unpaidMap.get(purchase.id) ?? 0;
+    if (unpaid <= 0) return;
+    setPayingPurchase(purchase);
+    setPayAmountText(String(unpaid));
+    setPayMethod('cash');
+    setPayNotes('');
+    setPayError(undefined);
+  };
+
+  const handlePayPurchase = () => {
+    if (!payingPurchase) return;
+    const maxPayable = unpaidMap.get(payingPurchase.id) ?? 0;
+    const amount = Number(payAmountText);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setPayError(t('validation.positive'));
+      return;
+    }
+    if (roundMoney(amount) > maxPayable) {
+      setPayError(
+        t('validation.exceedsBalance', { max: formatCurrency(maxPayable, currency) })
+      );
+      return;
+    }
+    recordPayment({
+      counterpartyType: 'supplier',
+      counterpartyId: payingPurchase.supplierId,
+      purchaseId: payingPurchase.id,
+      amount: roundMoney(amount),
+      paymentMethod: payMethod,
+      notes: payNotes.trim() || payingPurchase.purchaseNumber,
+    });
+    setPayingPurchase(null);
+    setPayAmountText('');
+    setPayNotes('');
+    setPayError(undefined);
+  };
+
+  const openAddSupplierModal = () => {
+    setNewSupName('');
+    setNewSupPhone('');
+    setNewSupAddress('');
+    setNewSupDebt('');
+    setNewSupError(undefined);
+    setAddSupOpen(true);
+  };
+
+  const handleAddSupplier = () => {
+    const trimmedName = newSupName.trim();
+    if (trimmedName.length < 2) {
+      setNewSupError(t('validation.minChars', { count: 2 }));
+      return;
+    }
+    if (newSupDebt.trim() !== '') {
+      const debt = Number(newSupDebt);
+      if (!Number.isFinite(debt) || debt < 0) {
+        setNewSupError(t('validation.nonNegative'));
+        return;
+      }
+    }
+    const created = addSupplier({
+      name: trimmedName,
+      phone: newSupPhone.trim() || undefined,
+      address: newSupAddress.trim() || undefined,
+    });
+    const debtAmount = Number(newSupDebt);
+    if (Number.isFinite(debtAmount) && debtAmount > 0) {
+      recordSupplierDebt({ supplierId: created.id, amount: roundMoney(debtAmount) });
+    }
+    setSupplierId(created.id);
+    setError(undefined);
+    setAddSupOpen(false);
   };
 
   return (
@@ -133,7 +303,7 @@ export default function PurchasesScreen() {
             <EmptyState icon="bag-handle-outline" title={t('common.noData')} />
           ) : (
             purchases.map((p) => {
-              const unpaid = roundMoney(p.totalAmount - p.paidAmount);
+              const unpaid = unpaidMap.get(p.id) ?? 0;
               return (
                 <TransactionRow
                   key={p.id}
@@ -149,6 +319,7 @@ export default function PurchasesScreen() {
                       : t('common.paid')
                   }
                   badgeTone={unpaid > 0 ? 'warning' : 'success'}
+                  onPress={unpaid > 0 ? () => openPayModal(p) : undefined}
                 />
               );
             })
@@ -162,12 +333,25 @@ export default function PurchasesScreen() {
             contentContainerStyle={styles.scroll}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled">
-          <Text style={styles.label}>{t('purchases.selectSupplier')}</Text>
-          <ChipSelector
-            selected={supplierId}
-            onSelect={setSupplierId}
-            options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
-          />
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.label}>{t('purchases.selectSupplier')}</Text>
+            <Pressable onPress={openAddSupplierModal} style={styles.inlineAddBtn}>
+              <Text style={styles.inlineAddTxt}>+ {t('suppliers.addSupplier')}</Text>
+            </Pressable>
+          </View>
+          {suppliers.length === 0 ? (
+            <AppButton
+              title={t('suppliers.addSupplier')}
+              variant="secondary"
+              onPress={openAddSupplierModal}
+            />
+          ) : (
+            <ChipSelector
+              selected={supplierId}
+              onSelect={setSupplierId}
+              options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+            />
+          )}
 
           <Text style={styles.label}>{t('purchases.addItem')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.prodStrip}>
@@ -202,15 +386,15 @@ export default function PurchasesScreen() {
               <View style={styles.rowInputs}>
                 <AppInput
                   label={t('purchases.quantity')}
-                  value={String(line.quantity)}
-                  onChangeText={(v) => updateLine(line.product.id, 'quantity', v)}
+                  value={line.quantityText}
+                  onChangeText={(v) => updateLine(line.product.id, 'quantityText', v)}
                   keyboardType="numeric"
                   containerStyle={styles.half}
                 />
                 <AppInput
                   label={t('purchases.unitCost')}
-                  value={String(line.unitCost)}
-                  onChangeText={(v) => updateLine(line.product.id, 'unitCost', v)}
+                  value={line.unitCostText}
+                  onChangeText={(v) => updateLine(line.product.id, 'unitCostText', v)}
                   keyboardType="numeric"
                   containerStyle={styles.half}
                 />
@@ -219,12 +403,39 @@ export default function PurchasesScreen() {
           ))}
 
           <AppInput
-            label={t('purchases.amountPaid')}
-            value={paidText}
-            onChangeText={setPaidText}
-            placeholder={String(totalAmount)}
+            label={`${t('common.discount')} (${t('common.optional')})`}
+            value={discountText}
+            onChangeText={setDiscountText}
+            placeholder="0"
             keyboardType="numeric"
           />
+
+          <Text style={styles.label}>{t('purchases.paymentMode')}</Text>
+          <ChipSelector<'full' | 'credit'>
+            selected={payMode}
+            onSelect={(m) => {
+              setPayMode(m);
+              if (m === 'credit' && paidText.trim() === '') {
+                setPaidText('0');
+              } else if (m === 'full') {
+                setPaidText('');
+              }
+            }}
+            options={[
+              { value: 'full', label: t('purchases.paidInFull') },
+              { value: 'credit', label: t('purchases.creditOrPartial') },
+            ]}
+          />
+
+          {payMode === 'credit' ? (
+            <AppInput
+              label={t('purchases.amountPaid')}
+              value={paidText}
+              onChangeText={setPaidText}
+              placeholder="0"
+              keyboardType="numeric"
+            />
+          ) : null}
 
           <AppCard style={styles.summaryCard}>
             <View style={styles.sumRow}>
@@ -253,6 +464,87 @@ export default function PurchasesScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       )}
+
+      <ModalSheet
+        visible={Boolean(payingPurchase)}
+        title={t('purchases.payBalance')}
+        onClose={() => {
+          setPayingPurchase(null);
+          setPayError(undefined);
+        }}>
+        {payingPurchase ? (
+          <Text style={styles.label}>
+            {payingPurchase.purchaseNumber} • {supplierMap.get(payingPurchase.supplierId) ?? ''}
+          </Text>
+        ) : null}
+        <AppInput
+          label={t('suppliers.paymentAmount')}
+          value={payAmountText}
+          onChangeText={(v) => {
+            setPayAmountText(v);
+            if (payError) setPayError(undefined);
+          }}
+          keyboardType="numeric"
+          required
+          error={payError}
+        />
+        <ChipSelector<DirectMethod>
+          selected={payMethod}
+          onSelect={setPayMethod}
+          options={[
+            { value: 'cash', label: t('sales.cash') },
+            { value: 'mobile_money', label: t('sales.mobile_money') },
+            { value: 'bank_transfer', label: t('sales.bank_transfer') },
+          ]}
+        />
+        <AppInput
+          label={`${t('common.notes')} (${t('common.optional')})`}
+          value={payNotes}
+          onChangeText={setPayNotes}
+        />
+        <AppButton title={t('common.save')} onPress={handlePayPurchase} />
+      </ModalSheet>
+
+      <ModalSheet
+        visible={addSupOpen}
+        title={t('suppliers.addSupplier')}
+        onClose={() => {
+          setAddSupOpen(false);
+          setNewSupError(undefined);
+        }}>
+        <AppInput
+          label={t('suppliers.title')}
+          value={newSupName}
+          onChangeText={(v) => {
+            setNewSupName(v);
+            if (newSupError) setNewSupError(undefined);
+          }}
+          required
+          error={newSupError}
+        />
+        <AppInput
+          label={t('common.phone')}
+          value={newSupPhone}
+          onChangeText={setNewSupPhone}
+          keyboardType="phone-pad"
+        />
+        <AppInput
+          label={t('common.address')}
+          value={newSupAddress}
+          onChangeText={setNewSupAddress}
+        />
+        <AppInput
+          label={t('suppliers.openingDebt')}
+          value={newSupDebt}
+          onChangeText={(v) => {
+            setNewSupDebt(v);
+            if (newSupError) setNewSupError(undefined);
+          }}
+          keyboardType="numeric"
+          placeholder="0"
+        />
+        <AppButton title={t('common.save')} onPress={handleAddSupplier} />
+      </ModalSheet>
     </View>
   );
 }
@@ -282,6 +574,23 @@ const styles = StyleSheet.create({
   segTxt: { fontSize: 13, fontWeight: '700', color: Colors.textSecondary, textAlign: 'center' },
   segTxtActive: { color: Colors.textOnPrimary },
   scroll: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  inlineAddBtn: {
+    paddingHorizontal: Spacing.sm + 2,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.primarySoft,
+  },
+  inlineAddTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
   label: { ...Typography.captionMedium, color: Colors.text },
   prodStrip: { gap: Spacing.sm },
   prodChip: {

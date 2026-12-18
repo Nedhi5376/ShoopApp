@@ -101,6 +101,113 @@ export function calculateSupplierPayable(
   return Math.max(0, roundMoney(totalPurchased - paidAtPurchase - additionalPayments));
 }
 
+/**
+ * Computes effective unpaid balance per purchase after accounting for:
+ * 1) amount paid at purchase (`paidAmount`),
+ * 2) payments explicitly linked via `purchaseId`, and
+ * 3) unlinked outbound supplier payments allocated FIFO (oldest purchase first).
+ */
+export function getPurchaseUnpaidBalances(
+  purchases: Purchase[],
+  payments: Payment[]
+): Map<string, number> {
+  const result = new Map<string, number>();
+  const bySupplier = new Map<string, Purchase[]>();
+
+  for (const p of purchases) {
+    const list = bySupplier.get(p.supplierId) ?? [];
+    list.push(p);
+    bySupplier.set(p.supplierId, list);
+  }
+
+  for (const [supplierId, supplierPurchases] of bySupplier.entries()) {
+    const sorted = [...supplierPurchases]
+      .reverse()
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const linkedByPurchase = new Map<string, number>();
+    let unlinkedPool = 0;
+
+    for (const pay of payments) {
+      if (pay.counterpartyType !== 'supplier' || pay.counterpartyId !== supplierId) continue;
+      if (pay.purchaseId) {
+        linkedByPurchase.set(
+          pay.purchaseId,
+          roundMoney((linkedByPurchase.get(pay.purchaseId) ?? 0) + pay.amount)
+        );
+      } else {
+        unlinkedPool = roundMoney(unlinkedPool + pay.amount);
+      }
+    }
+
+    for (const pur of sorted) {
+      const linked = linkedByPurchase.get(pur.id) ?? 0;
+      let unpaid = Math.max(0, roundMoney(pur.totalAmount - pur.paidAmount - linked));
+      if (unlinkedPool > 0 && unpaid > 0) {
+        const applied = Math.min(unpaid, unlinkedPool);
+        unpaid = roundMoney(unpaid - applied);
+        unlinkedPool = roundMoney(unlinkedPool - applied);
+      }
+      result.set(pur.id, unpaid);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Computes effective unpaid balance per sale after accounting for:
+ * 1) amount paid at sale (`paidAmount`),
+ * 2) payments explicitly linked via `saleId`, and
+ * 3) unlinked inbound customer payments allocated FIFO (oldest sale first).
+ */
+export function getCustomerSaleUnpaidBalances(
+  sales: Sale[],
+  payments: Payment[]
+): Map<string, number> {
+  const result = new Map<string, number>();
+  const byCustomer = new Map<string, Sale[]>();
+
+  for (const s of sales) {
+    if (!s.customerId) {
+      result.set(s.id, Math.max(0, roundMoney(s.totalAmount - s.paidAmount)));
+      continue;
+    }
+    const list = byCustomer.get(s.customerId) ?? [];
+    list.push(s);
+    byCustomer.set(s.customerId, list);
+  }
+
+  for (const [customerId, customerSales] of byCustomer.entries()) {
+    const sorted = [...customerSales]
+      .reverse()
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const linkedBySale = new Map<string, number>();
+    let unlinkedPool = 0;
+
+    for (const pay of payments) {
+      if (pay.counterpartyType !== 'customer' || pay.counterpartyId !== customerId) continue;
+      if (pay.saleId) {
+        linkedBySale.set(pay.saleId, roundMoney((linkedBySale.get(pay.saleId) ?? 0) + pay.amount));
+      } else {
+        unlinkedPool = roundMoney(unlinkedPool + pay.amount);
+      }
+    }
+
+    for (const sale of sorted) {
+      const linked = linkedBySale.get(sale.id) ?? 0;
+      let unpaid = Math.max(0, roundMoney(sale.totalAmount - sale.paidAmount - linked));
+      if (unlinkedPool > 0 && unpaid > 0) {
+        const applied = Math.min(unpaid, unlinkedPool);
+        unpaid = roundMoney(unpaid - applied);
+        unlinkedPool = roundMoney(unlinkedPool - applied);
+      }
+      result.set(sale.id, unpaid);
+    }
+  }
+
+  return result;
+}
+
 export function calculateTotalCustomerReceivables(
   customers: Customer[],
   sales: Sale[],

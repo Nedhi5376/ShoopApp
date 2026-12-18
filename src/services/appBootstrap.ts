@@ -25,9 +25,13 @@ import { SqliteSyncRepository } from '@/database/repositories/syncRepositories';
 import { ensureInitialFoundationData } from '@/database/seed';
 import { changeAppLanguage } from '@/i18n';
 import { authService } from '@/services/authService';
-import { syncRemotePaymentStatusInBackground } from '@/services/manualPaymentService';
+import {
+  setRemoteLicenseConfigListener,
+  syncRemoteAppConfigInBackground,
+  syncRemotePaymentStatusInBackground,
+} from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
-import type { LanguageCode, LicenseInfo, ShopProfile } from '@/types/domain';
+import type { LanguageCode, LicenseInfo, RemoteLicenseConfig, ShopProfile } from '@/types/domain';
 import { toAppError } from '@/utils/errors';
 import { generateId } from '@/utils/crypto';
 
@@ -191,9 +195,22 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       lastSyncAt: syncMeta.lastSyncAt ?? undefined,
       freeUsesUsed,
       freeUsesByShop,
+      remoteLicenseConfig: await (async () => {
+        try {
+          const raw = await settingsRepo.get('remote_license_config');
+          return raw ? (JSON.parse(raw) as RemoteLicenseConfig) : undefined;
+        } catch {
+          return undefined;
+        }
+      })(),
     });
 
-    // Non-blocking background sync so admin-approved payments unlock automatically on startup
+    setRemoteLicenseConfigListener((cfg) => {
+      usePrototypeStore.getState().updateRemoteLicenseConfig(cfg);
+    });
+
+    // Non-blocking background sync so admin-configured limits & approved payments update on startup
+    void syncRemoteAppConfigInBackground();
     void syncRemotePaymentStatusInBackground((remote) => {
       usePrototypeStore
         .getState()

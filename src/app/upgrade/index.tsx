@@ -38,10 +38,10 @@ export default function UpgradeScreen() {
   const [redeeming, setRedeeming] = useState(false);
   const [showCodeBox, setShowCodeBox] = useState(false);
 
-  const freeUseLimit = APP_CONFIG.license.freeUseLimit;
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
   const usedDisplay = Math.min(freeUseLimit, Math.max(0, freeUsesUsed));
-  const progressPct = Math.min(100, Math.round((usedDisplay / freeUseLimit) * 100));
+  const progressPct = freeUseLimit > 0 ? Math.min(100, Math.round((usedDisplay / freeUseLimit) * 100)) : 100;
 
   const [liveFee, setLiveFee] = useState(license.feeAmount);
   const [liveCurrency, setLiveCurrency] = useState(license.currency);
@@ -84,14 +84,14 @@ export default function UpgradeScreen() {
     license.status === 'active'
       ? t('upgrade.premiumActiveDesc')
       : isLimitReached || license.status === 'free_basic'
-        ? t('upgrade.freeBasicDesc')
+        ? t('upgrade.freeBasicDesc', { limit: freeUseLimit })
         : t('upgrade.trialDaysLeft', { remaining: remainingFreeUses, limit: freeUseLimit });
 
   const freeFeatures = [
-    t('upgrade.freeFeature1'),
+    t('upgrade.freeFeature1', { limit: freeUseLimit }),
     t('upgrade.freeFeature2'),
     t('upgrade.freeFeature3'),
-    t('upgrade.freeFeature4'),
+    t('upgrade.freeFeature4', { limit: freeUseLimit }),
   ];
 
   const premiumFeatures = [
@@ -151,7 +151,7 @@ export default function UpgradeScreen() {
     <View style={styles.container}>
       <ScreenHeader
         title={t('upgrade.title')}
-        subtitle={t('upgrade.subtitle')}
+        subtitle={t('upgrade.subtitle', { limit: freeUseLimit })}
         showBack
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

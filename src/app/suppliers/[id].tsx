@@ -18,6 +18,8 @@ import {
   calculateSupplierPayable,
   formatCurrency,
   formatDateTime,
+  getPurchaseUnpaidBalances,
+  roundMoney,
 } from '@/utils/format';
 
 type DirectMethod = Exclude<PaymentMethod, 'credit'>;
@@ -31,8 +33,13 @@ export default function SupplierDetailScreen() {
   const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const recordPayment = usePrototypeStore((s) => s.recordPayment);
+  const recordSupplierDebt = usePrototypeStore((s) => s.recordSupplierDebt);
 
   const [payOpen, setPayOpen] = useState(false);
+  const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | undefined>();
+  const [debtOpen, setDebtOpen] = useState(false);
+  const [debtAmountText, setDebtAmountText] = useState('');
+  const [debtError, setDebtError] = useState<string | undefined>();
   const [amountText, setAmountText] = useState('');
   const [method, setMethod] = useState<DirectMethod>('cash');
   const [notes, setNotes] = useState('');
@@ -48,6 +55,10 @@ export default function SupplierDetailScreen() {
         (p) => p.counterpartyType === 'supplier' && p.counterpartyId === id
       ),
     [payments, id]
+  );
+  const unpaidMap = useMemo(
+    () => getPurchaseUnpaidBalances(supplierPurchases, supplierPayments),
+    [supplierPurchases, supplierPayments]
   );
   const payable = useMemo(
     () => (id ? calculateSupplierPayable(id, purchases, payments) : 0),
@@ -69,17 +80,43 @@ export default function SupplierDetailScreen() {
       setError(t('validation.positive'));
       return;
     }
+    const maxPayable = selectedPurchaseId
+      ? Math.min(payable, unpaidMap.get(selectedPurchaseId) ?? payable)
+      : payable;
+    if (roundMoney(amount) > maxPayable) {
+      setError(
+        t('validation.exceedsBalance', { max: formatCurrency(maxPayable, currency) })
+      );
+      return;
+    }
     recordPayment({
       counterpartyType: 'supplier',
       counterpartyId: supplier.id,
-      amount,
+      purchaseId: selectedPurchaseId,
+      amount: roundMoney(amount),
       paymentMethod: method,
       notes: notes.trim() || undefined,
     });
     setAmountText('');
     setNotes('');
+    setSelectedPurchaseId(undefined);
     setError(undefined);
     setPayOpen(false);
+  };
+
+  const handleRecordDebt = () => {
+    const amount = Number(debtAmountText);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setDebtError(t('validation.positive'));
+      return;
+    }
+    recordSupplierDebt({
+      supplierId: supplier.id,
+      amount: roundMoney(amount),
+    });
+    setDebtAmountText('');
+    setDebtError(undefined);
+    setDebtOpen(false);
   };
 
   return (
@@ -89,13 +126,31 @@ export default function SupplierDetailScreen() {
         <AppCard style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>{t('suppliers.payableBalance')}</Text>
           <Text style={styles.balanceVal}>{formatCurrency(payable, currency)}</Text>
-          <AppButton
-            title={t('suppliers.recordPayment')}
-            onPress={() => {
-              setAmountText(payable > 0 ? String(payable) : '');
-              setPayOpen(true);
-            }}
-          />
+          <View style={styles.actionRow}>
+            <View style={styles.actionCol}>
+              <AppButton
+                title={t('suppliers.recordPayment')}
+                disabled={payable <= 0}
+                onPress={() => {
+                  setSelectedPurchaseId(undefined);
+                  setAmountText(payable > 0 ? String(payable) : '');
+                  setError(undefined);
+                  setPayOpen(true);
+                }}
+              />
+            </View>
+            <View style={styles.actionCol}>
+              <AppButton
+                title={t('suppliers.recordDebt')}
+                variant="secondary"
+                onPress={() => {
+                  setDebtAmountText('');
+                  setDebtError(undefined);
+                  setDebtOpen(true);
+                }}
+              />
+            </View>
+          </View>
         </AppCard>
 
         <Text style={styles.sectionTitle}>{t('suppliers.purchaseHistory')}</Text>
@@ -105,7 +160,7 @@ export default function SupplierDetailScreen() {
           </AppCard>
         ) : (
           supplierPurchases.map((p) => {
-            const unpaid = p.totalAmount - p.paidAmount;
+            const unpaid = unpaidMap.get(p.id) ?? 0;
             return (
               <TransactionRow
                 key={p.id}
@@ -121,6 +176,17 @@ export default function SupplierDetailScreen() {
                     : t('common.paid')
                 }
                 badgeTone={unpaid > 0 ? 'warning' : 'success'}
+                onPress={
+                  unpaid > 0
+                    ? () => {
+                        setSelectedPurchaseId(p.id);
+                        setAmountText(String(unpaid));
+                        setNotes(p.purchaseNumber);
+                        setError(undefined);
+                        setPayOpen(true);
+                      }
+                    : undefined
+                }
               />
             );
           })
@@ -151,11 +217,18 @@ export default function SupplierDetailScreen() {
       <ModalSheet
         visible={payOpen}
         title={t('suppliers.recordPayment')}
-        onClose={() => setPayOpen(false)}>
+        onClose={() => {
+          setPayOpen(false);
+          setSelectedPurchaseId(undefined);
+          setError(undefined);
+        }}>
         <AppInput
           label={t('suppliers.paymentAmount')}
           value={amountText}
-          onChangeText={setAmountText}
+          onChangeText={(v) => {
+            setAmountText(v);
+            if (error) setError(undefined);
+          }}
           keyboardType="numeric"
           required
           error={error}
@@ -176,6 +249,27 @@ export default function SupplierDetailScreen() {
         />
         <AppButton title={t('common.save')} onPress={handlePay} />
       </ModalSheet>
+
+      <ModalSheet
+        visible={debtOpen}
+        title={t('suppliers.recordDebt')}
+        onClose={() => {
+          setDebtOpen(false);
+          setDebtError(undefined);
+        }}>
+        <AppInput
+          label={t('suppliers.debtAmount')}
+          value={debtAmountText}
+          onChangeText={(v) => {
+            setDebtAmountText(v);
+            if (debtError) setDebtError(undefined);
+          }}
+          keyboardType="numeric"
+          required
+          error={debtError}
+        />
+        <AppButton title={t('common.save')} onPress={handleRecordDebt} />
+      </ModalSheet>
     </View>
   );
 }
@@ -186,6 +280,8 @@ const styles = StyleSheet.create({
   balanceCard: { gap: Spacing.md },
   balanceLabel: { ...Typography.caption },
   balanceVal: { ...Typography.h1, color: Colors.error },
+  actionRow: { flexDirection: 'row', gap: Spacing.sm },
+  actionCol: { flex: 1 },
   sectionTitle: { ...Typography.h3, marginTop: Spacing.sm },
   muted: { ...Typography.caption, textAlign: 'center' },
 });

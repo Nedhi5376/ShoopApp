@@ -305,7 +305,14 @@
     "savePurchase": "Bittaa Olkaa'i",
     "purchaseSaved": "Bittaan galmaa'ee kuusaan dabalameera!",
     "supplierRequired": "Maaloo dhiyeessaa filadhaa.",
-    "itemsRequired": "Yoo xiqqaate meeshaa tokko dabalaa."
+    "itemsRequired": "Yoo xiqqaate meeshaa tokko dabalaa.",
+    "paymentMode": "Haala Kaffaltii",
+    "paidInFull": "Guutuu Kaffalame",
+    "creditOrPartial": "Liqii / Walakkaa",
+    "paidExceedsTotal": "Hangi kaffalame ida'ama bittaa caaluu hin danda'u.",
+    "invalidLineNumber": "Meeshaalee hundaaf baay'inaa fi gatii sirrii galchaa.",
+    "discountExceedsSubtotal": "Hir'ifni ida'ama duraa caaluu hin danda'u.",
+    "payBalance": "Liqii Bittaa Kaffali"
   },
   "customers": {
     "title": "Maamiltoota",
@@ -342,6 +349,9 @@
     "recordPayment": "Dhiyeessaaf Kaffali",
     "paymentAmount": "Hanga Kaffaltii",
     "paymentSaved": "Kaffaltiin dhiyeessaa galmaa'eera!",
+    "openingDebt": "Liqii Duraanii (Dirqama Miti)",
+    "recordDebt": "Liqii Galmeessi",
+    "debtAmount": "Hanga Liqii",
     "emptyTitle": "Dhiyeessaan hin jiru",
     "emptyDesc": "Bittaa fi liqii dhiyeessitootaa hordofuuf galmeessaa."
   },
@@ -457,10 +467,10 @@
   },
   "upgrade": {
     "title": "Karoora fi Ol-guddisa",
-    "subtitle": "Daangaa guyyaa malee yeroo 15 bilisaan fayyadamaa, sana booda al-tokko kaffaluun umurii guutuu offline fayyadamaa.",
+    "subtitle": "Daangaa guyyaa malee yeroo {{limit}} bilisaan fayyadamaa, sana booda al-tokko kaffaluun umurii guutuu offline fayyadamaa.",
     "currentPlan": "Karoora Ammaa",
     "trialDaysLeft": "Itti fayyadama bilisaa {{limit}} keessaa {{remaining}} hafeera (daangaa guyyaa malee)",
-    "freeBasicDesc": "Itti fayyadamni bilisaa 15 xumurameera. Umurii guutuu daangaa malee argachuuf al-tokko kaffalaa.",
+    "freeBasicDesc": "Itti fayyadamni bilisaa {{limit}} xumurameera. Umurii guutuu daangaa malee argachuuf al-tokko kaffalaa.",
     "premiumActiveDesc": "Premium umurii guutuu banameera! Daangaa malee 100% offline bara baraan fayyadamaa.",
     "previewState": "Ilaalcha Yaalii Karooraa",
     "tierTrial": "Yaalii Bilisaa",
@@ -468,10 +478,10 @@
     "tierPremium": "Premium Umurii Guutuu",
     "freeTierTitle": "Yaalii Bilisaa (Yeroo 15)",
     "freeTierPrice": "0 ETB",
-    "freeFeature1": "Itti fayyadama bilisaa 15 (gurgurtaa, meeshaalee, maamiltoota, bittaa, baasii)",
+    "freeFeature1": "Itti fayyadama bilisaa {{limit}} (gurgurtaa, meeshaalee, maamiltoota, bittaa, baasii)",
     "freeFeature2": "Daangaa guyyaa hin qabu — yeroo barbaaddan offline fayyadamaa",
     "freeFeature3": "Cufinsa PIN dijiitii 4 fi kuusaa eegumsaa",
-    "freeFeature4": "Itti fayyadama 15 boodas galmee duraa ilaaluu ni dandeessu",
+    "freeFeature4": "Itti fayyadama {{limit}} boodas galmee duraa ilaaluu ni dandeessu",
     "premiumTierTitle": "Premium Umurii Guutuu (Offline)",
     "premiumTierPrice": "{{price}}",
     "premiumFeature1": "Al-tokko qofa kaffalaa ({{price}}) — kaffaltiin ji'aa ykn waggaa hin jiru",
@@ -492,7 +502,7 @@
     "invalidCode": "Koodii kakaasuu yoo xiqqaate qubee 6 galchaa.",
     "activatedToast": "Premium umurii guutuu banameera! Digital Shop Book fayyadamuu keessaniif galatoomaa.",
     "dashboardTrialBanner": "Bilisaa ({{remaining}}/{{limit}} hafe) • Umurii Guutuu Bani",
-    "dashboardFreeBanner": "Fayyadama bilisaa 15 xumurame • Premium Bani",
+    "dashboardFreeBanner": "Fayyadama bilisaa {{limit}} xumurame • Premium Bani",
     "freeProductLimit": "Fayyadama bilisaa 15 xumurameera. Daangaa malee umurii guutuu fayyadamuuf al-tokko kaffalaa.",
     "freeCustomerLimit": "Fayyadama bilisaa 15 xumurameera. Daangaa malee umurii guutuu fayyadamuuf al-tokko kaffalaa."
   },
@@ -501,7 +511,8 @@
     "nonNegative": "Lakkoofsi negaatiivii ta'uu hin danda'u",
     "positive": "Zeeroo ol ta'uu qaba",
     "minChars": "Yoo xiqqaate qubee {{count}} galchaa",
-    "pinFourDigits": "PIN dijiitii 4 qofa ta'uu qaba"
+    "pinFourDigits": "PIN dijiitii 4 qofa ta'uu qaba",
+    "exceedsBalance": "Hangichi liqii hafe ({{max}}) caaluu hin danda'u"
   },
   "sync": {
     "title": "Wal-simsiisa Duumessaa fi Herrega",

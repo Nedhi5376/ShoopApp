@@ -5,7 +5,7 @@ import {
   SqliteShopRepository,
 } from '@/database/repositories/sqliteRepositories';
 import { DEFAULT_OWNER_ID } from '@/database/seed';
-import type { LanguageCode, LicenseInfo, ShopProfile } from '@/types/domain';
+import type { LanguageCode, LicenseInfo, RemoteLicenseConfig, ShopProfile } from '@/types/domain';
 import { generateSalt, hashSecret } from '@/utils/crypto';
 
 /**
@@ -66,6 +66,14 @@ export const foundationPersistence = {
         codeHash = await hashSecret(rawCode.trim().toUpperCase(), salt);
       }
       await new SqliteLicenseRepository(db).upsert(shopId, license, codeHash);
+    });
+  },
+
+  saveRemoteLicenseConfig(config: RemoteLicenseConfig): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteSettingsRepository(db).set('remote_license_config', JSON.stringify(config));
     });
   },
 };

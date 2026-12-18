@@ -5,16 +5,39 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { I18nextProvider } from 'react-i18next';
+import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
 import i18n from '@/i18n';
+import {
+  setRemoteLicenseConfigListener,
+  syncRemoteAppConfigInBackground,
+} from '@/services/manualPaymentService';
+import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   useEffect(() => {
     void SplashScreen.hideAsync();
+    setRemoteLicenseConfigListener((cfg) => {
+      usePrototypeStore.getState().updateRemoteLicenseConfig(cfg);
+    });
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void syncRemoteAppConfigInBackground();
+      }
+    });
+    const interval = setInterval(() => {
+      if (AppState.currentState === 'active') {
+        void syncRemoteAppConfigInBackground();
+      }
+    }, 60_000);
+    return () => {
+      sub.remove();
+      clearInterval(interval);
+    };
   }, []);
 
   return (

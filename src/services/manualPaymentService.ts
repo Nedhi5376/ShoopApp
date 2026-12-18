@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 import { APP_CONFIG } from '@/constants/config';
 import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
-import type { LicenseStatus } from '@/types/domain';
+import type { LicenseStatus, RemoteLicenseConfig } from '@/types/domain';
 import { type Result, err, ok } from '@/utils/errors';
 
 export type ManualPaymentMethod = 'Telebirr' | 'CBE' | 'E-Birr' | 'Coopebirr';
@@ -100,6 +100,14 @@ async function refreshSessionToken(
   return cloudAuthService.refreshSession(session, `${origin}/api`);
 }
 
+let remoteConfigListener: ((cfg: RemoteLicenseConfig) => void) | null = null;
+
+export function setRemoteLicenseConfigListener(
+  listener: ((cfg: RemoteLicenseConfig) => void) | null
+): void {
+  remoteConfigListener = listener;
+}
+
 function applyRemoteLicenseConfig(body: Record<string, unknown>): void {
   if (typeof body.subscriptionFee === 'number' && Number.isFinite(body.subscriptionFee)) {
     APP_CONFIG.license.defaultActivationFee = body.subscriptionFee;
@@ -118,6 +126,16 @@ function applyRemoteLicenseConfig(body: Record<string, unknown>): void {
   }
   if (typeof body.maxFreeCustomers === 'number' && Number.isFinite(body.maxFreeCustomers)) {
     APP_CONFIG.license.freeLimits.maxCustomers = body.maxFreeCustomers;
+  }
+  if (remoteConfigListener) {
+    remoteConfigListener({
+      subscriptionFee: APP_CONFIG.license.defaultActivationFee,
+      currency: APP_CONFIG.license.currency,
+      trialDays: APP_CONFIG.license.trialDays,
+      freeUseLimit: APP_CONFIG.license.freeUseLimit,
+      maxFreeProducts: APP_CONFIG.license.freeLimits.maxProducts,
+      maxFreeCustomers: APP_CONFIG.license.freeLimits.maxCustomers,
+    });
   }
 }
 
@@ -432,5 +450,17 @@ export async function syncRemotePaymentStatusInBackground(
     }
   } catch {
     // Offline-first startup ignores background network errors
+  }
+}
+
+/**
+ * Fetches latest public subscription & free-trial limits from backend (works even without cloud login).
+ */
+export async function syncRemoteAppConfigInBackground(baseUrl?: string): Promise<void> {
+  try {
+    if (typeof fetch !== 'function') return;
+    await fetchPaymentAccounts(baseUrl);
+  } catch {
+    // Offline-first: keep cached/default limits when offline
   }
 }

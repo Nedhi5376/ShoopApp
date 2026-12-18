@@ -19,6 +19,7 @@ import { createBackupSnapshot, validateBackupJson } from '@/services/backupServi
 import { businessPersistence } from '@/services/businessPersistence';
 import { foundationPersistence } from '@/services/foundationPersistence';
 import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
+import { APP_CONFIG } from '@/constants/config';
 import type {
   Category,
   Customer,
@@ -35,6 +36,7 @@ import type {
   ProductVariant,
   Purchase,
   PurchaseItem,
+  RemoteLicenseConfig,
   Sale,
   SaleItem,
   ShopProfile,
@@ -71,6 +73,7 @@ interface PrototypeState {
   stockMovements: StockMovement[];
   license: LicenseInfo;
   licensesByShop: Record<string, LicenseInfo>;
+  remoteLicenseConfig: RemoteLicenseConfig;
   freeUsesUsed: number;
   freeUsesByShop: Record<string, number>;
   lastBackupAt: string | null;
@@ -90,6 +93,7 @@ interface PrototypeState {
     categories?: Category[];
     license: LicenseInfo;
     licensesByShop?: Record<string, LicenseInfo>;
+    remoteLicenseConfig?: RemoteLicenseConfig;
     freeUsesUsed?: number;
     freeUsesByShop?: Record<string, number>;
     products?: Product[];
@@ -184,6 +188,7 @@ interface PrototypeState {
     paymentMethod: PaymentMethod;
   }) => Sale;
   recordCustomerDebt: (input: { customerId: string; amount: number }) => Sale;
+  recordSupplierDebt: (input: { supplierId: string; amount: number }) => Purchase;
   recordPurchase: (input: {
     supplierId: string;
     items: Array<{
@@ -205,6 +210,8 @@ interface PrototypeState {
     counterpartyId: string;
     amount: number;
     paymentMethod: Exclude<PaymentMethod, 'credit'>;
+    saleId?: string;
+    purchaseId?: string;
     notes?: string;
   }) => Payment;
   addExpense: (input: Omit<Expense, 'id' | 'shopId'>) => Expense;
@@ -217,6 +224,7 @@ interface PrototypeState {
   activateLicense: (code: string, phone?: string) => boolean;
   setLicensePreviewStatus: (status: LicenseStatus) => void;
   syncRemoteLicenseStatus: (status: LicenseStatus, feeAmount?: number, currency?: string) => void;
+  updateRemoteLicenseConfig: (cfg: Partial<RemoteLicenseConfig>) => void;
   linkAccountPhone: (phone: string) => void;
 }
 
@@ -257,6 +265,14 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   stockMovements: INITIAL_STOCK_MOVEMENTS,
   license: INITIAL_LICENSE,
   licensesByShop: { [INITIAL_SHOP.id]: INITIAL_LICENSE },
+  remoteLicenseConfig: {
+    subscriptionFee: APP_CONFIG.license.defaultActivationFee,
+    currency: APP_CONFIG.license.currency,
+    trialDays: APP_CONFIG.license.trialDays,
+    freeUseLimit: APP_CONFIG.license.freeUseLimit,
+    maxFreeProducts: APP_CONFIG.license.freeLimits.maxProducts,
+    maxFreeCustomers: APP_CONFIG.license.freeLimits.maxCustomers,
+  },
   freeUsesUsed: 0,
   freeUsesByShop: { [INITIAL_SHOP.id]: 0 },
   lastBackupAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
@@ -267,6 +283,13 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   hydrateFoundationState: (snapshot) =>
     set((state) => {
       const nextFreeUses = snapshot.freeUsesUsed ?? state.freeUsesUsed;
+      const nextRemoteConfig = snapshot.remoteLicenseConfig ?? state.remoteLicenseConfig;
+      APP_CONFIG.license.defaultActivationFee = nextRemoteConfig.subscriptionFee;
+      APP_CONFIG.license.currency = nextRemoteConfig.currency;
+      APP_CONFIG.license.trialDays = nextRemoteConfig.trialDays;
+      APP_CONFIG.license.freeUseLimit = nextRemoteConfig.freeUseLimit;
+      APP_CONFIG.license.freeLimits.maxProducts = nextRemoteConfig.maxFreeProducts;
+      APP_CONFIG.license.freeLimits.maxCustomers = nextRemoteConfig.maxFreeCustomers;
       return {
         hasCompletedOnboarding: snapshot.hasCompletedOnboarding,
         hasCompletedShopSetup: snapshot.hasCompletedShopSetup,
@@ -285,6 +308,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           ...(snapshot.licensesByShop ?? {}),
           [snapshot.shop.id]: snapshot.license,
         },
+        remoteLicenseConfig: nextRemoteConfig,
         freeUsesUsed: nextFreeUses,
         freeUsesByShop: {
           ...state.freeUsesByShop,
@@ -1021,6 +1045,41 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     return sale;
   },
 
+  recordSupplierDebt: ({ supplierId, amount }) => {
+    const state = get();
+    const now = new Date().toISOString();
+    const safeAmount = Math.max(0, roundMoney(amount));
+    const purchase: Purchase = {
+      id: makeId('pur'),
+      shopId: state.shop.id,
+      supplierId,
+      purchaseNumber: `DEBT-${301 + state.purchases.length}`,
+      items: [],
+      subtotal: safeAmount,
+      discount: 0,
+      totalAmount: safeAmount,
+      paidAmount: 0,
+      createdAt: now,
+    };
+
+    const nextFreeUses =
+      state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
+    if (state.license.status !== 'active') {
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+    }
+
+    void businessPersistence.recordPurchase(purchase, []).catch(() => undefined);
+
+    set({
+      purchases: [purchase, ...state.purchases],
+      pendingSyncCount: state.pendingSyncCount + 1,
+      freeUsesUsed: nextFreeUses,
+      freeUsesByShop: { ...state.freeUsesByShop, [state.shop.id]: nextFreeUses },
+    });
+
+    return purchase;
+  },
+
   recordPurchase: ({ supplierId, items, discount, paidAmount }) => {
     const state = get();
     const now = new Date().toISOString();
@@ -1149,14 +1208,16 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     return purchase;
   },
 
-  recordPayment: ({ counterpartyType, counterpartyId, amount, paymentMethod, notes }) => {
+  recordPayment: ({ counterpartyType, counterpartyId, amount, paymentMethod, saleId, purchaseId, notes }) => {
     const payment: Payment = {
       id: makeId('pay'),
       shopId: get().shop.id,
       direction: counterpartyType === 'customer' ? 'inbound' : 'outbound',
       counterpartyType,
       counterpartyId,
-      amount: roundMoney(amount),
+      saleId,
+      purchaseId,
+      amount: Math.max(0, roundMoney(amount)),
       paymentMethod,
       paymentDate: new Date().toISOString(),
       notes,
@@ -1333,6 +1394,55 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       };
       void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
       return {
+        license: nextLicense,
+        licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
+      };
+    }),
+
+  updateRemoteLicenseConfig: (cfg) =>
+    set((state) => {
+      const nextConfig: RemoteLicenseConfig = {
+        subscriptionFee:
+          typeof cfg.subscriptionFee === 'number' && Number.isFinite(cfg.subscriptionFee)
+            ? cfg.subscriptionFee
+            : state.remoteLicenseConfig.subscriptionFee,
+        currency:
+          typeof cfg.currency === 'string' && cfg.currency.trim()
+            ? cfg.currency.trim()
+            : state.remoteLicenseConfig.currency,
+        trialDays:
+          typeof cfg.trialDays === 'number' && Number.isFinite(cfg.trialDays)
+            ? cfg.trialDays
+            : state.remoteLicenseConfig.trialDays,
+        freeUseLimit:
+          typeof cfg.freeUseLimit === 'number' && Number.isFinite(cfg.freeUseLimit)
+            ? cfg.freeUseLimit
+            : state.remoteLicenseConfig.freeUseLimit,
+        maxFreeProducts:
+          typeof cfg.maxFreeProducts === 'number' && Number.isFinite(cfg.maxFreeProducts)
+            ? cfg.maxFreeProducts
+            : state.remoteLicenseConfig.maxFreeProducts,
+        maxFreeCustomers:
+          typeof cfg.maxFreeCustomers === 'number' && Number.isFinite(cfg.maxFreeCustomers)
+            ? cfg.maxFreeCustomers
+            : state.remoteLicenseConfig.maxFreeCustomers,
+      };
+      APP_CONFIG.license.defaultActivationFee = nextConfig.subscriptionFee;
+      APP_CONFIG.license.currency = nextConfig.currency;
+      APP_CONFIG.license.trialDays = nextConfig.trialDays;
+      APP_CONFIG.license.freeUseLimit = nextConfig.freeUseLimit;
+      APP_CONFIG.license.freeLimits.maxProducts = nextConfig.maxFreeProducts;
+      APP_CONFIG.license.freeLimits.maxCustomers = nextConfig.maxFreeCustomers;
+
+      const nextLicense: LicenseInfo = {
+        ...state.license,
+        feeAmount: nextConfig.subscriptionFee,
+        currency: nextConfig.currency,
+      };
+
+      void foundationPersistence.saveRemoteLicenseConfig(nextConfig).catch(() => undefined);
+      return {
+        remoteLicenseConfig: nextConfig,
         license: nextLicense,
         licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
       };
