@@ -14,6 +14,7 @@ import { AppInput } from '@/components/ui/AppInput';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
@@ -45,6 +46,7 @@ export default function SuppliersScreen() {
   const recordSupplierDebt = usePrototypeStore((s) => s.recordSupplierDebt);
 
   const [query, setQuery] = useState('');
+  const [filterMode, setFilterMode] = useState<'all' | 'creditors'>('all');
   const [modalOpen, setModalOpen] = useState(false);
 
   const {
@@ -64,13 +66,18 @@ export default function SuppliersScreen() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return suppliers.filter(
-      (s) =>
+    return suppliers.filter((s) => {
+      const matchesQuery =
         q.length === 0 ||
         s.name.toLowerCase().includes(q) ||
-        (s.phone && s.phone.toLowerCase().includes(q))
-    );
-  }, [suppliers, query]);
+        (s.phone && s.phone.toLowerCase().includes(q));
+      if (!matchesQuery) return false;
+      if (filterMode === 'creditors') {
+        return calculateSupplierPayable(s.id, purchases, payments) > 0;
+      }
+      return true;
+    });
+  }, [suppliers, query, filterMode, purchases, payments]);
 
   const onSave = (values: SupplierForm) => {
     const { openingDebt, ...supplierData } = values;
@@ -100,6 +107,14 @@ export default function SuppliersScreen() {
           <Text style={styles.bannerLabel}>{t('debts.totalPayables')}</Text>
           <Text style={styles.bannerVal}>{formatCurrency(totalPayables, currency)}</Text>
         </AppCard>
+        <SegmentedTabs<'all' | 'creditors'>
+          selected={filterMode}
+          onSelect={setFilterMode}
+          options={[
+            { value: 'all', label: t('customers.filterAll') },
+            { value: 'creditors', label: t('customers.filterDebtors') },
+          ]}
+        />
         <SearchBar
           value={query}
           onChangeText={setQuery}
@@ -186,6 +201,18 @@ export default function SuppliersScreen() {
             />
           )}
         />
+        <Controller
+          control={control}
+          name="notes"
+          render={({ field: { value, onChange } }) => (
+            <AppInput
+              label={t('common.notes')}
+              value={value ?? ''}
+              onChangeText={onChange}
+              multiline
+            />
+          )}
+        />
         <AppButton title={t('common.save')} onPress={handleSubmit(onSave)} />
       </ModalSheet>
     </View>
@@ -195,8 +222,8 @@ export default function SuppliersScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   addBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: Radius.full,
     backgroundColor: Colors.primary,
     alignItems: 'center',
@@ -214,6 +241,22 @@ const styles = StyleSheet.create({
   },
   bannerLabel: { ...Typography.captionMedium, color: Colors.error, flex: 1 },
   bannerVal: { ...Typography.h2, color: Colors.error },
+  segRow: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceMuted,
+    padding: 4,
+    borderRadius: Radius.md,
+  },
+  segBtn: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.sm,
+  },
+  segActive: { backgroundColor: Colors.primary },
+  segTxt: { fontSize: 13, fontWeight: '700', color: Colors.textSecondary, textAlign: 'center' },
+  segTxtActive: { color: Colors.textOnPrimary },
   listContent: { padding: Spacing.lg, paddingTop: Spacing.sm },
   sep: { height: Spacing.sm },
 });

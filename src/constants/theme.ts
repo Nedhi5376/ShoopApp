@@ -45,22 +45,41 @@ export const Radius = {
 } as const;
 
 export const Typography = {
-  h1: { fontSize: 24, fontWeight: '700' as const, lineHeight: 32, color: Colors.text },
-  h2: { fontSize: 20, fontWeight: '700' as const, lineHeight: 28, color: Colors.text },
-  h3: { fontSize: 17, fontWeight: '600' as const, lineHeight: 24, color: Colors.text },
+  h1: {
+    fontSize: 24,
+    fontWeight: '700' as const,
+    lineHeight: 31,
+    letterSpacing: -0.3,
+    color: Colors.text,
+  },
+  h2: {
+    fontSize: 20,
+    fontWeight: '700' as const,
+    lineHeight: 27,
+    letterSpacing: -0.2,
+    color: Colors.text,
+  },
+  h3: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    lineHeight: 22,
+    letterSpacing: -0.1,
+    color: Colors.text,
+  },
   body: { fontSize: 15, fontWeight: '400' as const, lineHeight: 22, color: Colors.text },
   bodyMedium: { fontSize: 15, fontWeight: '600' as const, lineHeight: 22, color: Colors.text },
-  caption: { fontSize: 13, fontWeight: '400' as const, lineHeight: 19, color: Colors.textSecondary },
-  captionMedium: { fontSize: 13, fontWeight: '600' as const, lineHeight: 19, color: Colors.textSecondary },
-  small: { fontSize: 12, fontWeight: '600' as const, lineHeight: 17, color: Colors.textSecondary },
+  caption: { fontSize: 13, fontWeight: '400' as const, lineHeight: 18, color: Colors.textSecondary },
+  captionMedium: { fontSize: 13, fontWeight: '600' as const, lineHeight: 18, color: Colors.textSecondary },
+  small: { fontSize: 12, fontWeight: '600' as const, lineHeight: 16, color: Colors.textSecondary },
+  numeric: { fontVariant: ['tabular-nums'] as Array<'tabular-nums'> },
 } as const;
 
 export const Shadows = {
   card: {
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
+    shadowOpacity: 0.035,
+    shadowRadius: 2,
     elevation: 1,
   },
 } as const;

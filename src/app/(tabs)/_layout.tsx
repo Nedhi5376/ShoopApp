@@ -17,7 +17,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs
-      backBehavior="history"
+      backBehavior="initialRoute"
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
@@ -25,7 +25,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textMuted,
         tabBarItemStyle: {
-          paddingHorizontal: 2,
+          paddingHorizontal: 1,
         },
         tabBarStyle: {
           backgroundColor: Colors.surface,
@@ -35,7 +35,7 @@ export default function TabsLayout() {
           paddingTop: 6,
         },
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 10.5,
           fontWeight: '600',
         },
         tabBarButton: ({
@@ -50,8 +50,12 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: t('tabs.home'),
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" size={size} color={color as string} />
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'home' : 'home-outline'}
+              size={size}
+              color={color as string}
+            />
           ),
         }}
       />
@@ -59,8 +63,12 @@ export default function TabsLayout() {
         name="products"
         options={{
           title: t('tabs.products'),
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cube-outline" size={size} color={color as string} />
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'cube' : 'cube-outline'}
+              size={size}
+              color={color as string}
+            />
           ),
         }}
       />
@@ -68,27 +76,51 @@ export default function TabsLayout() {
         name="sales"
         options={{
           title: t('tabs.sales'),
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cart-outline" size={size} color={color as string} />
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'cart' : 'cart-outline'}
+              size={size}
+              color={color as string}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="debts"
+        options={{
+          title: t('tabs.debts'),
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'receipt' : 'receipt-outline'}
+              size={size}
+              color={color as string}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: t('tabs.settings'),
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'settings' : 'settings-outline'}
+              size={size}
+              color={color as string}
+            />
           ),
         }}
       />
       <Tabs.Screen
         name="customers"
         options={{
-          title: t('tabs.customers'),
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="wallet-outline" size={size} color={color as string} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen
         name="more"
         options={{
-          title: t('tabs.more'),
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="grid-outline" size={size} color={color as string} />
-          ),
+          href: null,
         }}
       />
     </Tabs>

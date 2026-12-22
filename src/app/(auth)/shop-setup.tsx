@@ -142,7 +142,7 @@ export default function ShopSetupScreen() {
       <ScreenHeader
         title={t('shopSetup.title')}
         subtitle={t('shopSetup.subtitle')}
-        showBack={fromSettings === '1'}
+        showBack={fromSettings === '1' || isCreatingNew}
       />
       <KeyboardAvoidingView
         style={{ flex: 1 }}

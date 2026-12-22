@@ -45,14 +45,15 @@ export function AppCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   padded: {
-    padding: Spacing.lg,
+    padding: Spacing.md + 2,
   },
   pressed: {
-    backgroundColor: Colors.surfaceMuted,
+    backgroundColor: Colors.background,
+    borderColor: Colors.borderStrong,
   },
 });

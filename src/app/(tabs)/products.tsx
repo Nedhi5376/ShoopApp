@@ -45,6 +45,7 @@ export default function ProductsTabScreen() {
       <ScreenHeader
         title={t('products.title')}
         subtitle={`${products.filter((p) => p.isActive).length} ${t('products.inStock')}`}
+        showMenu
         rightSlot={
           <Pressable
             onPress={() => router.push('/products/form')}
@@ -108,8 +109,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   addBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: Radius.full,
     backgroundColor: Colors.primary,
     alignItems: 'center',

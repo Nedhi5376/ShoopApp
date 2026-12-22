@@ -165,6 +165,16 @@ export default function CustomerDetailScreen() {
                     : t('common.paid')
                 }
                 badgeTone={unpaid > 0 ? 'warning' : 'success'}
+                onPress={
+                  unpaid > 0
+                    ? () => {
+                        setAmountText(String(Math.min(unpaid, debt)));
+                        setNotes(s.invoiceNumber);
+                        setError(undefined);
+                        setPayOpen(true);
+                      }
+                    : undefined
+                }
               />
             );
           })

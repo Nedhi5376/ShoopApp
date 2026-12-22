@@ -62,9 +62,9 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   iconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.md,
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -79,6 +79,7 @@ const styles = StyleSheet.create({
   subtitle: {
     ...Typography.caption,
     fontSize: 12,
+    color: Colors.textMuted,
   },
   right: {
     alignItems: 'flex-end',
@@ -87,6 +88,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   amount: {
+    ...Typography.numeric,
     fontSize: 14,
     fontWeight: '700',
     color: Colors.text,

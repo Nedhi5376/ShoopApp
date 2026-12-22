@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -17,16 +18,42 @@ import { formatCurrency, formatDateTime, getStockStatus, roundMoney } from '@/ut
 
 export default function InventoryScreen() {
   const { t } = useTranslation();
+  const { filter: filterParam, productId } = useLocalSearchParams<{
+    filter?: string;
+    productId?: string;
+  }>();
 
   const products = usePrototypeStore((s) => s.products);
   const stockMovements = usePrototypeStore((s) => s.stockMovements);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const adjustStock = usePrototypeStore((s) => s.adjustStock);
 
-  const [filter, setFilter] = useState<'all' | 'low'>('all');
+  const [filter, setFilter] = useState<'all' | 'low'>(
+    filterParam === 'low' ? 'low' : 'all'
+  );
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [deltaText, setDeltaText] = useState('');
+  const [adjustMode, setAdjustMode] = useState<'add' | 'remove'>('add');
+  const [qtyText, setQtyText] = useState('');
+  const [adjustError, setAdjustError] = useState<string | undefined>();
   const [noteText, setNoteText] = useState('');
+
+  useEffect(() => {
+    if (filterParam === 'low' || filterParam === 'all') {
+      setFilter(filterParam);
+    }
+  }, [filterParam]);
+
+  useEffect(() => {
+    if (!productId) return;
+    const match = products.find((p) => p.id === productId && p.isActive);
+    if (match) {
+      setSelectedProduct(match);
+      setAdjustMode('add');
+      setQtyText('');
+      setAdjustError(undefined);
+      setNoteText('');
+    }
+  }, [productId, products]);
 
   const productMap = useMemo(
     () => new Map(products.map((p) => [p.id, p.name])),
@@ -43,13 +70,23 @@ export default function InventoryScreen() {
     activeProducts.reduce((sum, p) => sum + p.currentStock * p.buyingPrice, 0)
   );
 
+  const parsedQty = Number(qtyText);
+  const validQty = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 0;
+  const computedDelta = adjustMode === 'add' ? validQty : -validQty;
+  const previewStock = selectedProduct
+    ? Math.max(0, selectedProduct.currentStock + computedDelta)
+    : 0;
+
   const handleAdjust = () => {
     if (!selectedProduct) return;
-    const delta = Number(deltaText);
-    if (!Number.isFinite(delta) || delta === 0) return;
-    adjustStock(selectedProduct.id, delta, noteText.trim() || undefined);
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setAdjustError(t('validation.positive'));
+      return;
+    }
+    adjustStock(selectedProduct.id, computedDelta, noteText.trim() || undefined);
     setSelectedProduct(null);
-    setDeltaText('');
+    setQtyText('');
+    setAdjustError(undefined);
     setNoteText('');
   };
 
@@ -100,7 +137,9 @@ export default function InventoryScreen() {
                 compact
                 onPress={() => {
                   setSelectedProduct(p);
-                  setDeltaText('');
+                  setAdjustMode('add');
+                  setQtyText('');
+                  setAdjustError(undefined);
                   setNoteText('');
                 }}
               />
@@ -127,13 +166,37 @@ export default function InventoryScreen() {
       <ModalSheet
         visible={Boolean(selectedProduct)}
         title={`${t('inventory.adjustStock')}: ${selectedProduct?.name ?? ''}`}
-        onClose={() => setSelectedProduct(null)}>
+        onClose={() => {
+          setSelectedProduct(null);
+          setAdjustError(undefined);
+        }}>
+        <ChipSelector<'add' | 'remove'>
+          selected={adjustMode}
+          onSelect={(mode) => {
+            setAdjustMode(mode);
+            if (adjustError) setAdjustError(undefined);
+          }}
+          options={[
+            { value: 'add', label: `+ ${t('common.add')}` },
+            { value: 'remove', label: `- ${t('products.remove')}` },
+          ]}
+        />
         <AppInput
-          label={t('inventory.newStockQty')}
-          value={deltaText}
-          onChangeText={setDeltaText}
-          placeholder="e.g. +10 or -2"
-          keyboardType="numbers-and-punctuation"
+          label={t('purchases.quantity')}
+          value={qtyText}
+          onChangeText={(v) => {
+            setQtyText(v);
+            if (adjustError) setAdjustError(undefined);
+          }}
+          placeholder="0"
+          keyboardType="numeric"
+          required
+          error={adjustError}
+          helperText={
+            selectedProduct
+              ? `${selectedProduct.currentStock} ${selectedProduct.unit} → ${previewStock} ${selectedProduct.unit}`
+              : undefined
+          }
         />
         <AppInput
           label={t('inventory.reason')}

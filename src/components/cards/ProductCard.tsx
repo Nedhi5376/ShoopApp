@@ -124,16 +124,19 @@ const styles = StyleSheet.create({
     ...Typography.small,
   },
   sellingPrice: {
+    ...Typography.numeric,
     fontSize: 15,
     fontWeight: '700',
     color: Colors.primaryDark,
   },
   metricVal: {
+    ...Typography.numeric,
     fontSize: 14,
     fontWeight: '600',
     color: Colors.textSecondary,
   },
   stockVal: {
+    ...Typography.numeric,
     fontSize: 14,
     fontWeight: '700',
     color: Colors.text,

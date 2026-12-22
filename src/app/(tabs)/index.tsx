@@ -7,11 +7,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SummaryCard } from '@/components/cards/SummaryCard';
 import { TransactionRow } from '@/components/cards/TransactionRow';
+import { useDrawer } from '@/components/navigation/AppDrawer';
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge } from '@/components/ui/Badge';
 import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { APP_CONFIG } from '@/constants/config';
 import { getRemainingFreeUses } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import {
@@ -28,6 +28,7 @@ import {
 export default function DashboardScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { openDrawer } = useDrawer();
 
   const shop = usePrototypeStore((s) => s.shop);
   const products = usePrototypeStore((s) => s.products);
@@ -35,22 +36,21 @@ export default function DashboardScreen() {
   const productUnits = usePrototypeStore((s) => s.productUnits);
   const productSerials = usePrototypeStore((s) => s.productSerials);
   const customers = usePrototypeStore((s) => s.customers);
+  const suppliers = usePrototypeStore((s) => s.suppliers);
+  const sales = usePrototypeStore((s) => s.sales);
+  const purchases = usePrototypeStore((s) => s.purchases);
+  const payments = usePrototypeStore((s) => s.payments);
+  const expenses = usePrototypeStore((s) => s.expenses);
+  const license = usePrototypeStore((s) => s.license);
+  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
 
   const categoryDef = resolveCategoryDef(shop.businessType);
   const featureConfig = resolveFeatureConfig(shop.businessType, shop.featureConfig);
   const expiringCount = products.filter((p) => Boolean(p.expiryDate)).length;
   const inStockSerialsCount = productSerials.filter((s) => s.status === 'in_stock').length;
   const wholesaleReadyCount = products.filter((p) => p.wholesalePrice !== undefined).length;
-  const suppliers = usePrototypeStore((s) => s.suppliers);
-  const sales = usePrototypeStore((s) => s.sales);
-  const purchases = usePrototypeStore((s) => s.purchases);
-  const payments = usePrototypeStore((s) => s.payments);
-  const expenses = usePrototypeStore((s) => s.expenses);
-  const pendingSyncCount = usePrototypeStore((s) => s.pendingSyncCount);
-  const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
-  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
+  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
 
   const todaySalesList = sales.filter((s) => isSameLocalDay(s.createdAt));
   const todayPurchasesList = purchases.filter((p) => isSameLocalDay(p.createdAt));
@@ -70,19 +70,58 @@ export default function DashboardScreen() {
   const quickActions: Array<{
     label: string;
     icon: keyof typeof Ionicons.glyphMap;
-    route: string;
+    tintBg: string;
+    tintColor: string;
+    route: string | { pathname: string; params?: Record<string, string> };
   }> = [
-    { label: t('dashboard.recordSale'), icon: 'cart-outline', route: '/(tabs)/sales' },
-    { label: t('dashboard.recordPurchase'), icon: 'bag-add-outline', route: '/purchases' },
-    { label: t('dashboard.addProduct'), icon: 'add-circle-outline', route: '/products/form' },
-    { label: t('dashboard.addCustomer'), icon: 'person-add-outline', route: '/(tabs)/customers' },
-    { label: t('dashboard.addExpense'), icon: 'wallet-outline', route: '/expenses' },
-    { label: t('dashboard.recordPayment'), icon: 'cash-outline', route: '/debts' },
+    {
+      label: t('dashboard.recordSale'),
+      icon: 'cart-outline',
+      tintBg: Colors.primarySoft,
+      tintColor: Colors.primaryDark,
+      route: '/(tabs)/sales',
+    },
+    {
+      label: t('dashboard.recordPurchase'),
+      icon: 'bag-add-outline',
+      tintBg: Colors.infoSoft,
+      tintColor: Colors.info,
+      route: '/purchases',
+    },
+    {
+      label: t('dashboard.addProduct'),
+      icon: 'add-circle-outline',
+      tintBg: Colors.primarySoft,
+      tintColor: Colors.primaryDark,
+      route: '/products/form',
+    },
+    {
+      label: t('dashboard.addCustomer'),
+      icon: 'person-add-outline',
+      tintBg: Colors.surfaceMuted,
+      tintColor: Colors.text,
+      route: { pathname: '/customers', params: { action: 'add' } },
+    },
+    {
+      label: t('dashboard.addExpense'),
+      icon: 'wallet-outline',
+      tintBg: Colors.warningSoft,
+      tintColor: Colors.warning,
+      route: '/expenses',
+    },
+    {
+      label: t('dashboard.recordPayment'),
+      icon: 'cash-outline',
+      tintBg: Colors.successSoft,
+      tintColor: Colors.success,
+      route: '/debts',
+    },
   ];
 
   const recentFeed = [
-    ...sales.slice(0, 3).map((s) => ({
+    ...sales.slice(0, 5).map((s) => ({
       id: s.id,
+      createdAt: s.createdAt,
       icon: 'receipt-outline' as const,
       iconBg: Colors.primarySoft,
       iconColor: Colors.primaryDark,
@@ -91,10 +130,11 @@ export default function DashboardScreen() {
       amount: formatCurrency(s.totalAmount, shop.currency),
       badgeLabel: t(`sales.${s.paymentMethod}`),
       badgeTone: (s.paidAmount < s.totalAmount ? 'warning' : 'success') as 'warning' | 'success',
-      route: '/(tabs)/sales',
+      route: { pathname: '/(tabs)/sales', params: { tab: 'history' } },
     })),
-    ...purchases.slice(0, 2).map((p) => ({
+    ...purchases.slice(0, 5).map((p) => ({
       id: p.id,
+      createdAt: p.createdAt,
       icon: 'cube-outline' as const,
       iconBg: Colors.infoSoft,
       iconColor: Colors.info,
@@ -103,46 +143,164 @@ export default function DashboardScreen() {
       amount: formatCurrency(p.totalAmount, shop.currency),
       badgeLabel: t('purchases.title'),
       badgeTone: 'info' as const,
-      route: '/purchases',
+      route: { pathname: '/purchases', params: { tab: 'history' } },
     })),
-  ];
+  ]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 5);
+
+  const featureTags: string[] = [];
+  if (featureConfig.enableExpiry) {
+    featureTags.push(t('dashboard.expiryTracking', { count: expiringCount }));
+  }
+  if (featureConfig.enableVariants) {
+    featureTags.push(t('dashboard.variantsActive', { count: productVariants.length }));
+  }
+  if (featureConfig.enableSerialImei) {
+    featureTags.push(t('dashboard.serialStock', { count: inStockSerialsCount }));
+  }
+  if (featureConfig.enableWholesalePricing) {
+    featureTags.push(
+      t('dashboard.wholesaleBulk', {
+        wholesaleCount: wholesaleReadyCount,
+        unitCount: productUnits.length,
+      })
+    );
+  }
+  if (featureConfig.enableWeightLength) {
+    featureTags.push(t('dashboard.weightLengthEnabled'));
+  }
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}>
+        {/* Original rich Emerald brand header with top-left hamburger menu */}
         <View style={styles.topBanner}>
-          <View style={styles.bannerTopRow}>
+          <View style={styles.headerTop}>
+            <Pressable
+              onPress={openDrawer}
+              hitSlop={6}
+              testID="header-menu-btn"
+              style={({ pressed }) => [styles.menuBtn, pressed && styles.btnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={t('drawer.openMenu', { defaultValue: 'Open menu' })}>
+              <Ionicons name="menu" size={22} color={Colors.textOnPrimary} />
+            </Pressable>
             <View style={styles.shopTitleWrap}>
-              <Text style={styles.shopName}>{shop.name}</Text>
-              <Text style={styles.greeting}>
+              <Text style={styles.shopName} numberOfLines={1}>
+                {shop.name}
+              </Text>
+              <Text style={styles.greeting} numberOfLines={1}>
                 {t('dashboard.greeting', { name: shop.ownerName })}
               </Text>
             </View>
-            <Pressable
-              onPress={() => router.push('/settings')}
-              style={styles.settingsBtn}
-              accessibilityRole="button"
-              accessibilityLabel={t('settings.title')}>
-              <Ionicons name="settings-outline" size={20} color={Colors.textOnPrimary} />
-            </Pressable>
           </View>
 
           <View style={styles.statusRow}>
-            <View style={styles.statusPill}>
-              <Ionicons name="cloud-offline-outline" size={14} color={Colors.primaryDark} />
-              <Text style={styles.statusPillText}>{t('app.offlineReady')}</Text>
+            <View style={styles.datePill}>
+              <Ionicons name="calendar-outline" size={12} color="#D1FAE5" />
+              <Text style={styles.dateText} numberOfLines={1}>
+                {formatShortDate(new Date().toISOString())}
+              </Text>
             </View>
-            <Text style={styles.dateText}>{formatShortDate(new Date().toISOString())}</Text>
+
+            <Pressable
+              onPress={() => router.push('/sync' as never)}
+              accessibilityRole="button"
+              accessibilityLabel={t('app.offlineReady')}
+              style={({ pressed }) => [styles.statusPill, pressed && styles.btnPressed]}>
+              <Ionicons name="cloud-offline-outline" size={13} color={Colors.primaryDark} />
+              <Text style={styles.statusPillText} numberOfLines={1}>
+                {t('app.offlineReady')}
+              </Text>
+            </Pressable>
           </View>
         </View>
 
         <View style={styles.body}>
+          {/* Tier 1: Elevated Daily Financial Overview overlapping emerald header */}
+          <AppCard padded={false} style={styles.heroCard}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/(tabs)/sales')}
+              style={({ pressed }) => [styles.heroTop, pressed && styles.rowPressed]}>
+              <View style={styles.heroAccent} />
+              <View style={styles.heroMain}>
+                <View style={styles.heroLabelRow}>
+                  <Text style={styles.heroLabel}>{t('dashboard.todaySales')}</Text>
+                  <Badge
+                    label={`${todaySalesList.length} ${t('sales.title')}`}
+                    tone="primary"
+                  />
+                </View>
+                <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>
+                  {formatCurrency(todaySalesTotal, shop.currency)}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+            </Pressable>
+
+            <View style={styles.hairline} />
+
+            <View style={styles.heroSubRow}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/reports')}
+                style={({ pressed }) => [styles.heroSubCell, pressed && styles.rowPressed]}>
+                <View style={styles.heroSubHeader}>
+                  <View style={[styles.heroMiniIcon, { backgroundColor: Colors.primarySoft }]}>
+                    <Ionicons name="stats-chart-outline" size={12} color={Colors.primaryDark} />
+                  </View>
+                  <Text style={styles.heroSubLabel} numberOfLines={1}>
+                    {t('dashboard.estimatedProfit')}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.heroSubValue,
+                    { color: netProfit >= 0 ? Colors.success : Colors.error },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
+                  {formatCurrency(netProfit, shop.currency)}
+                </Text>
+              </Pressable>
+
+              <View style={styles.verticalDivider} />
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/expenses')}
+                style={({ pressed }) => [styles.heroSubCell, pressed && styles.rowPressed]}>
+                <View style={styles.heroSubHeader}>
+                  <View style={[styles.heroMiniIcon, { backgroundColor: Colors.warningSoft }]}>
+                    <Ionicons name="wallet-outline" size={12} color={Colors.warning} />
+                  </View>
+                  <Text style={styles.heroSubLabel} numberOfLines={1}>
+                    {t('dashboard.todayExpenses')}
+                  </Text>
+                </View>
+                <Text
+                  style={[styles.heroSubValue, { color: Colors.text }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
+                  {formatCurrency(todayExpensesTotal, shop.currency)}
+                </Text>
+              </Pressable>
+            </View>
+          </AppCard>
+
           {license.status !== 'active' ? (
             <Pressable
               onPress={() => router.push('/upgrade' as never)}
-              style={styles.planBanner}
+              style={({ pressed }) => [styles.planBanner, pressed && styles.planBannerPressed]}
               accessibilityRole="button">
-              <Ionicons name="sparkles-outline" size={18} color={Colors.primaryDark} />
+              <View style={styles.planIconWrap}>
+                <Ionicons name="sparkles-outline" size={15} color={Colors.primaryDark} />
+              </View>
               <Text style={styles.planBannerText}>
                 {remainingFreeUses > 0 && license.status !== 'free_basic'
                   ? t('upgrade.dashboardTrialBanner', {
@@ -161,13 +319,16 @@ export default function DashboardScreen() {
                 <Text style={styles.sectionTitle}>{t('dashboard.gettingStartedTitle')}</Text>
                 <Badge
                   label={t('dashboard.gettingStartedProgress', {
-                    done: (products.length > 0 ? 1 : 0) + (sales.length > 0 ? 1 : 0),
-                    total: 2,
+                    done:
+                      (products.length > 0 ? 1 : 0) +
+                      (sales.length > 0 ? 1 : 0) +
+                      (customers.length > 0 ? 1 : 0),
+                    total: 3,
                   })}
                   tone="primary"
                 />
               </View>
-              <Text style={styles.emptyNote}>{t('dashboard.gettingStartedSubtitle')}</Text>
+              <Text style={styles.checklistSubtitle}>{t('dashboard.gettingStartedSubtitle')}</Text>
               <View style={styles.checklist}>
                 {[
                   {
@@ -183,7 +344,7 @@ export default function DashboardScreen() {
                   {
                     done: customers.length > 0,
                     label: t('dashboard.stepAddCustomer'),
-                    route: '/(tabs)/customers',
+                    route: { pathname: '/customers', params: { action: 'add' } },
                   },
                 ].map((step) => (
                   <Pressable
@@ -191,10 +352,10 @@ export default function DashboardScreen() {
                     accessibilityRole="button"
                     accessibilityState={{ checked: step.done }}
                     onPress={() => router.push(step.route as never)}
-                    style={({ pressed }) => [styles.checkRow, pressed && styles.quickPressed]}>
+                    style={({ pressed }) => [styles.checkRow, pressed && styles.rowPressed]}>
                     <Ionicons
                       name={step.done ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={22}
+                      size={21}
                       color={step.done ? Colors.success : Colors.primary}
                     />
                     <Text style={[styles.checkLabel, step.done && styles.checkLabelDone]}>
@@ -207,21 +368,9 @@ export default function DashboardScreen() {
             </AppCard>
           ) : null}
 
-          <View style={styles.kpiGrid}>
-            <SummaryCard
-              title={t('dashboard.todaySales')}
-              value={formatCurrency(todaySalesTotal, shop.currency)}
-              icon="trending-up-outline"
-              tone="success"
-              onPress={() => router.push('/(tabs)/sales')}
-            />
-            <SummaryCard
-              title={t('dashboard.todayPurchases')}
-              value={formatCurrency(todayPurchasesTotal, shop.currency)}
-              icon="bag-handle-outline"
-              tone="info"
-              onPress={() => router.push('/purchases')}
-            />
+        {/* Tier 2: Balances & Today's Purchases */}
+        <View style={styles.kpiSection}>
+          <View style={styles.kpiRow}>
             <SummaryCard
               title={t('dashboard.customerDebts')}
               value={formatCurrency(customerDebts, shop.currency)}
@@ -236,153 +385,181 @@ export default function DashboardScreen() {
               tone="error"
               onPress={() => router.push('/suppliers')}
             />
-            <SummaryCard
-              title={t('dashboard.todayExpenses')}
-              value={formatCurrency(todayExpensesTotal, shop.currency)}
-              icon="wallet-outline"
-              tone="warning"
-              onPress={() => router.push('/expenses')}
-            />
-            <SummaryCard
-              title={t('dashboard.estimatedProfit')}
-              value={formatCurrency(netProfit, shop.currency)}
-              icon="stats-chart-outline"
-              tone="primary"
-              onPress={() => router.push('/reports')}
-            />
           </View>
 
-          <AppCard>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{categoryDef.name}</Text>
-              <Badge label={shop.businessSubcategoryKey?.replace(/_/g, ' ') || 'Active'} tone="primary" />
+          <AppCard
+            onPress={() => router.push('/purchases')}
+            style={styles.purchaseStripCard}>
+            <View style={styles.purchaseStripLeft}>
+              <View style={[styles.stripIcon, { backgroundColor: Colors.infoSoft }]}>
+                <Ionicons name="bag-handle-outline" size={18} color={Colors.info} />
+              </View>
+              <View style={styles.purchaseStripMeta}>
+                <Text style={styles.stripTitle}>{t('dashboard.todayPurchases')}</Text>
+                <Text style={styles.stripSub}>
+                  {todayPurchasesList.length} {t('purchases.title')}
+                </Text>
+              </View>
             </View>
-            {featureConfig.enableExpiry ? (
-              <Text style={styles.emptyNote}>
-                {t('dashboard.expiryTracking', { count: expiringCount })}
+            <View style={styles.purchaseStripRight}>
+              <Text style={styles.stripValue} numberOfLines={1}>
+                {formatCurrency(todayPurchasesTotal, shop.currency)}
               </Text>
-            ) : null}
-            {featureConfig.enableVariants ? (
-              <Text style={styles.emptyNote}>
-                {t('dashboard.variantsActive', { count: productVariants.length })}
-              </Text>
-            ) : null}
-            {featureConfig.enableSerialImei ? (
-              <Text style={styles.emptyNote}>
-                {t('dashboard.serialStock', { count: inStockSerialsCount })}
-              </Text>
-            ) : null}
-            {featureConfig.enableWholesalePricing ? (
-              <Text style={styles.emptyNote}>
-                {t('dashboard.wholesaleBulk', {
-                  wholesaleCount: wholesaleReadyCount,
-                  unitCount: productUnits.length,
-                })}
-              </Text>
-            ) : null}
-            {featureConfig.enableWeightLength ? (
-              <Text style={styles.emptyNote}>
-                {t('dashboard.weightLengthEnabled')}
-              </Text>
-            ) : null}
+              <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+            </View>
           </AppCard>
+        </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{t('dashboard.quickActions')}</Text>
-            <View style={styles.quickGrid}>
-              {quickActions.map((act) => (
-                <Pressable
-                  key={act.label}
-                  onPress={() => router.push(act.route as never)}
-                  style={({ pressed }) => [styles.quickBtn, pressed && styles.quickPressed]}>
-                  <View style={styles.quickIconWrap}>
-                    <Ionicons name={act.icon} size={20} color={Colors.primaryDark} />
-                  </View>
-                  <Text style={styles.quickLabel} numberOfLines={2}>
-                    {act.label}
-                  </Text>
-                </Pressable>
+        {/* Quick Actions */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('dashboard.quickActions')}</Text>
+          <View style={styles.quickGrid}>
+            {quickActions.map((act) => (
+              <Pressable
+                key={act.label}
+                accessibilityRole="button"
+                onPress={() => router.push(act.route as never)}
+                style={({ pressed }) => [styles.quickBtn, pressed && styles.rowPressed]}>
+                <View style={[styles.quickIconWrap, { backgroundColor: act.tintBg }]}>
+                  <Ionicons name={act.icon} size={19} color={act.tintColor} />
+                </View>
+                <Text style={styles.quickLabel} numberOfLines={2}>
+                  {act.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        {/* Low Stock Alerts */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionTitleWrap}>
+              <Text style={styles.sectionTitle}>{t('dashboard.lowStockAlerts')}</Text>
+              {lowStockProducts.length > 0 ? (
+                <Badge label={String(lowStockProducts.length)} tone="warning" />
+              ) : null}
+            </View>
+            <Pressable
+              hitSlop={8}
+              onPress={() =>
+                router.push({ pathname: '/inventory', params: { filter: 'low' } } as never)
+              }>
+              <Text style={styles.linkText}>{t('common.viewAll')}</Text>
+            </Pressable>
+          </View>
+          {products.length === 0 ? (
+            <AppCard onPress={() => router.push('/products/form')}>
+              <Text style={styles.emptyNote}>{t('dashboard.noProductsYet')}</Text>
+            </AppCard>
+          ) : lowStockProducts.length === 0 ? (
+            <AppCard style={styles.healthyCard}>
+              <Ionicons name="checkmark-circle-outline" size={18} color={Colors.success} />
+              <Text style={styles.healthyText}>{t('dashboard.allStockHealthy')}</Text>
+            </AppCard>
+          ) : (
+            <View style={styles.listGap}>
+              {lowStockProducts.slice(0, 3).map((p) => {
+                const status = getStockStatus(p);
+                const isOut = status === 'out';
+                return (
+                  <AppCard
+                    key={p.id}
+                    padded={false}
+                    onPress={() => router.push(`/products/${p.id}`)}
+                    style={styles.alertCard}>
+                    <View
+                      style={[
+                        styles.alertBar,
+                        { backgroundColor: isOut ? Colors.error : Colors.warning },
+                      ]}
+                    />
+                    <View style={styles.alertInner}>
+                      <View style={styles.alertInfo}>
+                        <Text style={styles.alertName} numberOfLines={1}>
+                          {p.name}
+                        </Text>
+                        <Text style={styles.alertMeta}>
+                          {t('dashboard.stockMinRatio', {
+                            current: p.currentStock,
+                            min: p.minimumStock,
+                            unit: p.unit,
+                          })}
+                        </Text>
+                      </View>
+                      <Badge
+                        label={isOut ? t('products.outOfStock') : t('products.lowStock')}
+                        tone={isOut ? 'error' : 'warning'}
+                      />
+                    </View>
+                  </AppCard>
+                );
+              })}
+            </View>
+          )}
+        </View>
+
+        {/* Recent Transactions */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>{t('dashboard.recentTransactions')}</Text>
+            <Pressable
+              hitSlop={8}
+              onPress={() =>
+                router.push({ pathname: '/(tabs)/sales', params: { tab: 'history' } } as never)
+              }>
+              <Text style={styles.linkText}>{t('common.viewAll')}</Text>
+            </Pressable>
+          </View>
+          {recentFeed.length === 0 ? (
+            <AppCard>
+              <Text style={styles.emptyNote}>{t('dashboard.noTransactions')}</Text>
+            </AppCard>
+          ) : (
+            <View style={styles.listGap}>
+              {recentFeed.map((item) => (
+                <TransactionRow
+                  key={item.id}
+                  icon={item.icon}
+                  iconBg={item.iconBg}
+                  iconColor={item.iconColor}
+                  title={item.title}
+                  subtitle={item.subtitle}
+                  amount={item.amount}
+                  badgeLabel={item.badgeLabel}
+                  badgeTone={item.badgeTone}
+                  onPress={() => router.push(item.route as never)}
+                />
               ))}
             </View>
-          </View>
+          )}
+        </View>
 
-          <View style={styles.section}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{t('dashboard.lowStockAlerts')}</Text>
-              <Pressable onPress={() => router.push('/inventory')}>
-                <Text style={styles.linkText}>{t('common.viewAll')}</Text>
-              </Pressable>
+        {/* Compact Business Profile & Active Features */}
+        <AppCard style={styles.profileCard}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.profileTitleRow}>
+              <Ionicons name="storefront-outline" size={16} color={Colors.primaryDark} />
+              <Text style={styles.profileTitle} numberOfLines={1}>
+                {categoryDef.name}
+              </Text>
             </View>
-            {products.length === 0 ? (
-              <AppCard onPress={() => router.push('/products/form')}>
-                <Text style={styles.emptyNote}>{t('dashboard.noProductsYet')}</Text>
-              </AppCard>
-            ) : lowStockProducts.length === 0 ? (
-              <AppCard>
-                <Text style={styles.emptyNote}>{t('dashboard.allStockHealthy')}</Text>
-              </AppCard>
-            ) : (
-              <View style={styles.listGap}>
-                {lowStockProducts.slice(0, 3).map((p) => {
-                  const status = getStockStatus(p);
-                  return (
-                    <AppCard
-                      key={p.id}
-                      onPress={() => router.push(`/products/${p.id}`)}
-                      style={styles.alertCard}>
-                      <View style={styles.alertRow}>
-                        <View style={styles.alertInfo}>
-                          <Text style={styles.alertName}>{p.name}</Text>
-                          <Text style={styles.alertMeta}>
-                            {t('dashboard.stockMinRatio', {
-                              current: p.currentStock,
-                              min: p.minimumStock,
-                              unit: p.unit,
-                            })}
-                          </Text>
-                        </View>
-                        <Badge
-                          label={status === 'out' ? t('products.outOfStock') : t('products.lowStock')}
-                          tone={status === 'out' ? 'error' : 'warning'}
-                        />
-                      </View>
-                    </AppCard>
-                  );
-                })}
-              </View>
-            )}
+            <Badge
+              label={shop.businessSubcategoryKey?.replace(/_/g, ' ') || 'Active'}
+              tone="neutral"
+            />
           </View>
-
-          <View style={styles.section}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{t('dashboard.recentTransactions')}</Text>
-              <Pressable onPress={() => router.push('/reports')}>
-                <Text style={styles.linkText}>{t('reports.title')}</Text>
-              </Pressable>
+          {featureTags.length > 0 ? (
+            <View style={styles.featureList}>
+              {featureTags.map((tag) => (
+                <View key={tag} style={styles.featureRow}>
+                  <View style={styles.featureDot} />
+                  <Text style={styles.featureText}>{tag}</Text>
+                </View>
+              ))}
             </View>
-            {recentFeed.length === 0 ? (
-              <AppCard>
-                <Text style={styles.emptyNote}>{t('dashboard.noTransactions')}</Text>
-              </AppCard>
-            ) : (
-              <View style={styles.listGap}>
-                {recentFeed.map((item) => (
-                  <TransactionRow
-                    key={item.id}
-                    icon={item.icon}
-                    iconBg={item.iconBg}
-                    iconColor={item.iconColor}
-                    title={item.title}
-                    subtitle={item.subtitle}
-                    amount={item.amount}
-                    badgeLabel={item.badgeLabel}
-                    badgeTone={item.badgeTone}
-                    onPress={() => router.push(item.route as never)}
-                  />
-                ))}
-              </View>
-            )}
-          </View>
+          ) : null}
+        </AppCard>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -394,24 +571,26 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.primary,
   },
-  scroll: {
+  scrollView: {
+    flex: 1,
     backgroundColor: Colors.background,
+  },
+  scrollContent: {
     paddingBottom: Spacing.xxl,
   },
   topBanner: {
     backgroundColor: Colors.primary,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xl,
-    borderBottomLeftRadius: Radius.xl,
-    borderBottomRightRadius: Radius.xl,
+    paddingBottom: 42,
+    borderBottomLeftRadius: Radius.xl + 4,
+    borderBottomRightRadius: Radius.xl + 4,
     gap: Spacing.md,
   },
-  bannerTopRow: {
+  headerTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.md,
+    gap: Spacing.sm + 2,
   },
   shopTitleWrap: {
     flex: 1,
@@ -420,6 +599,7 @@ const styles = StyleSheet.create({
   shopName: {
     fontSize: 21,
     fontWeight: '800',
+    letterSpacing: -0.3,
     color: Colors.textOnPrimary,
   },
   greeting: {
@@ -427,13 +607,16 @@ const styles = StyleSheet.create({
     color: '#D1FAE5',
     fontWeight: '500',
   },
-  settingsBtn: {
-    width: 40,
-    height: 40,
+  menuBtn: {
+    width: 44,
+    height: 44,
     borderRadius: Radius.full,
     backgroundColor: Colors.primaryDark,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  btnPressed: {
+    opacity: 0.78,
   },
   statusRow: {
     flexDirection: 'row',
@@ -445,7 +628,7 @@ const styles = StyleSheet.create({
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     backgroundColor: Colors.primarySoft,
     paddingHorizontal: Spacing.md,
     paddingVertical: 5,
@@ -453,19 +636,29 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   statusPillText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
     color: Colors.primaryDark,
     flexShrink: 1,
   },
+  datePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: Spacing.sm + 2,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.primaryDark,
+  },
   dateText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
     color: '#ECFDF5',
   },
   body: {
-    padding: Spacing.lg,
-    gap: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    marginTop: -28,
+    gap: Spacing.lg,
   },
   planBanner: {
     flexDirection: 'row',
@@ -478,101 +671,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm + 2,
   },
+  planBannerPressed: {
+    backgroundColor: '#D1FAE5',
+  },
+  planIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   planBannerText: {
     flex: 1,
     fontSize: 13,
     fontWeight: '700',
     color: Colors.primaryDark,
   },
-  kpiGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
-  },
-  section: {
-    gap: Spacing.md,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-    flexWrap: 'wrap',
-  },
-  sectionTitle: {
-    ...Typography.h3,
-    flex: 1,
-  },
-  linkText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.primaryDark,
-  },
-  quickGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-  },
-  quickBtn: {
-    width: '31%',
-    minWidth: 84,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  quickPressed: {
-    backgroundColor: Colors.primarySoft,
-  },
-  quickIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.full,
-    backgroundColor: Colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.text,
-    textAlign: 'center',
-  },
-  listGap: {
-    gap: Spacing.sm,
-  },
-  alertCard: {
-    padding: Spacing.md,
-  },
-  alertRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.md,
-  },
-  alertInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  alertName: {
-    ...Typography.bodyMedium,
-    fontSize: 14,
-  },
-  alertMeta: {
-    ...Typography.caption,
-    fontSize: 12,
-  },
   gettingStartedCard: {
     gap: Spacing.sm,
-    borderColor: Colors.primaryBorder,
-    backgroundColor: Colors.primarySoft,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.primary,
+  },
+  checklistSubtitle: {
+    ...Typography.caption,
+    color: Colors.textMuted,
   },
   checklist: {
     gap: Spacing.xs,
-    marginTop: Spacing.xs,
+    marginTop: 2,
   },
   checkRow: {
     flexDirection: 'row',
@@ -581,10 +710,13 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.surface,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.background,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  rowPressed: {
+    backgroundColor: Colors.surfaceMuted,
   },
   checkLabel: {
     flex: 1,
@@ -595,8 +727,287 @@ const styles = StyleSheet.create({
     textDecorationLine: 'line-through',
     color: Colors.textMuted,
   },
+  heroCard: {
+    overflow: 'hidden',
+    borderColor: Colors.primaryBorder,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.lg,
+    paddingRight: Spacing.md,
+    gap: Spacing.md,
+  },
+  heroAccent: {
+    width: 4,
+    alignSelf: 'stretch',
+    backgroundColor: Colors.primary,
+    borderTopRightRadius: 2,
+    borderBottomRightRadius: 2,
+  },
+  heroMain: {
+    flex: 1,
+    gap: 4,
+  },
+  heroLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    flexWrap: 'wrap',
+  },
+  heroLabel: {
+    ...Typography.captionMedium,
+    color: Colors.textSecondary,
+  },
+  heroValue: {
+    ...Typography.numeric,
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    color: Colors.primaryDark,
+  },
+  hairline: {
+    height: 1,
+    backgroundColor: Colors.border,
+  },
+  heroSubRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    backgroundColor: Colors.background,
+  },
+  heroSubCell: {
+    flex: 1,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    gap: 5,
+  },
+  verticalDivider: {
+    width: 1,
+    backgroundColor: Colors.border,
+  },
+  heroSubHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  heroMiniIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroSubLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    flexShrink: 1,
+  },
+  heroSubValue: {
+    ...Typography.numeric,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  kpiSection: {
+    gap: Spacing.sm,
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  purchaseStripCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+  },
+  purchaseStripLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm + 2,
+    flex: 1,
+  },
+  stripIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  purchaseStripMeta: {
+    flex: 1,
+    gap: 1,
+  },
+  stripTitle: {
+    ...Typography.bodyMedium,
+    fontSize: 14,
+  },
+  stripSub: {
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  purchaseStripRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  stripValue: {
+    ...Typography.numeric,
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  section: {
+    gap: Spacing.sm + 2,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  sectionTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    flex: 1,
+  },
+  sectionTitle: {
+    ...Typography.h3,
+    fontSize: 15,
+    color: Colors.text,
+  },
+  linkText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  quickGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  quickBtn: {
+    width: '31%',
+    minWidth: 84,
+    flexGrow: 1,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xs + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 82,
+  },
+  quickIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.text,
+    textAlign: 'center',
+    lineHeight: 15,
+  },
+  listGap: {
+    gap: Spacing.sm,
+  },
+  healthyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.successSoft,
+    borderColor: '#BBF7D0',
+  },
+  healthyText: {
+    ...Typography.captionMedium,
+    color: Colors.success,
+    flex: 1,
+  },
+  alertCard: {
+    flexDirection: 'row',
+    overflow: 'hidden',
+  },
+  alertBar: {
+    width: 4,
+  },
+  alertInner: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+  },
+  alertInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  alertName: {
+    ...Typography.bodyMedium,
+    fontSize: 14,
+  },
+  alertMeta: {
+    ...Typography.numeric,
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  profileCard: {
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    backgroundColor: Colors.surface,
+  },
+  profileTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  profileTitle: {
+    ...Typography.bodyMedium,
+    fontSize: 14,
+    flexShrink: 1,
+  },
+  featureList: {
+    gap: 4,
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  featureDot: {
+    width: 5,
+    height: 5,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.primary,
+  },
+  featureText: {
+    fontSize: 12.5,
+    color: Colors.textSecondary,
+    flex: 1,
+  },
   emptyNote: {
     ...Typography.caption,
     textAlign: 'center',
+    color: Colors.textMuted,
   },
 });

@@ -52,8 +52,18 @@
     "products": "Meeshaalee",
     "sales": "Gurgurtaa",
     "customers": "Liqii",
+    "debts": "Liqii",
+    "settings": "Qindaa'ina",
     "pay": "Kaffali",
     "more": "Dabalata"
+  },
+  "drawer": {
+    "businessManagement": "Bulchiinsa Daldalaa",
+    "businessInsights": "Xiinxala Daldalaa",
+    "account": "Herrega",
+    "transactionHistory": "Seenaa Daddabarsa",
+    "openMenu": "Menu bani",
+    "closeMenu": "Menu cufi"
   },
   "onboarding": {
     "title": "Baga Nagaan Dhuftan — Digital Shop Book",
@@ -431,7 +441,18 @@
     "restoreConfirmDesc": "Kuusaan {{shop}} mirkanaa'eera (galmeewwan {{records}}). Deebisuun odeeffannoo ammaa ni bakka buusa.",
     "checksumVerified": "Qulqullinni faayilaa (checksum) mirkanaa'eera",
     "validationError": "Faayilli kuusaa sirrii miti ykn manca'eera. Odeeffannoo eeguuf deebisuun dhaabameera.",
-    "restoreSuccess": "Odeeffannoon suuqii milkaa'inaan deebifamee kuufameera!"
+    "restoreSuccess": "Odeeffannoon suuqii milkaa'inaan deebifamee kuufameera!",
+    "cloudTitle": "Kuusaa fi Deebisa Duumessaa",
+    "cloudDesc": "Odeeffannoo suuqii kee toora interneetiirratti nageenyaan ol-kaa'ii lakkoofsa bilbilaa keetiin bilbila kamiyyuu irratti deebisi.",
+    "cloudReady": "Duumessi Qophii dha",
+    "connectedAccount": "Herrega Walqabate",
+    "backupNowBtn": "Amma Duumessatti Ol-kaa'i",
+    "restoreCloudBtn": "Duumessa Irraa Deebisi",
+    "switchAccountBtn": "Herrega Jijjiiri / Ba'i",
+    "loginCloudBtn": "Deebisuuf / Ol-kaa'uuf Seeni",
+    "createCloudBtn": "Herrega Duumessaa Haaraa Uumi",
+    "offlineToggle": "Kuusaa Faayilaa Offline (Intarneetii Malee)",
+    "passwordMinPlaceholder": "Yoo xiqqaate arfii 6"
   },
   "more": {
     "title": "Kutaalee Dabalataa",
@@ -463,7 +484,12 @@
     "switchAddBusiness": "Daldala Jijjiiri / Dabali",
     "businessCountOne": "daldala {{count}}",
     "businessCountMany": "daldala {{count}}",
-    "freeUsesRemaining": "itti fayyadama bilisaa {{remaining}} / {{limit}} hafeera"
+    "freeUsesRemaining": "itti fayyadama bilisaa {{remaining}} / {{limit}} hafeera",
+    "myBusinesses": "Daldaloota Koo",
+    "addNewBusiness": "+ Daldala Haaraa Dabali",
+    "payAndVerifyBtn": "Kaffali fi Mirkaneessi (Telebirr / CBE / E-Birr)",
+    "haveActivationCode": "Koodii kakaasuu qabduu? (Dirqama Miti)",
+    "privacyDesc": "Galmee offline duraa; odeeffannoon maallaqaa to'annaa abbaa suuqii jala tura."
   },
   "upgrade": {
     "title": "Karoora fi Ol-guddisa",
@@ -495,7 +521,7 @@
     "accountSave": "Bilbila Walqabsiisi",
     "accountSaved": "Bilbilli walqabateera: {{phone}}",
     "paymentTitle": "Al-tokko Kaffaluun Umurii Guutuu Bani",
-    "paymentDesc": "Kutaa Kaffalii (Pay) keessatti Telebirr, CBE, E-Birr ykn Coopebirr tiin {{price}} al-tokko kaffalaa.",
+    "paymentDesc": "Fuula Kaffali fi Mirkaneessi irratti Telebirr, CBE, E-Birr ykn Coopebirr tiin {{price}} al-tokko kaffalaa.",
     "codePlaceholder": "Koodii galchi (fkn. DSB-XXXX-XXXX)",
     "activateBtn": "Koodiidhaan Kakaasi",
     "demoActivateBtn": "Kakaasuu Yaalii Fayyadami",
@@ -504,7 +530,8 @@
     "dashboardTrialBanner": "Bilisaa ({{remaining}}/{{limit}} hafe) • Umurii Guutuu Bani",
     "dashboardFreeBanner": "Fayyadama bilisaa {{limit}} xumurame • Premium Bani",
     "freeProductLimit": "Fayyadama bilisaa 15 xumurameera. Daangaa malee umurii guutuu fayyadamuuf al-tokko kaffalaa.",
-    "freeCustomerLimit": "Fayyadama bilisaa 15 xumurameera. Daangaa malee umurii guutuu fayyadamuuf al-tokko kaffalaa."
+    "freeCustomerLimit": "Fayyadama bilisaa 15 xumurameera. Daangaa malee umurii guutuu fayyadamuuf al-tokko kaffalaa.",
+    "usesUsed": "Itti fayyadama bilisaa {{used}} / {{limit}} fayyadamteetta"
   },
   "validation": {
     "required": "Bakki kun guutamuu qaba",
@@ -543,5 +570,28 @@
     "signOutConfirmDesc": "Yeroo barbaaddanitti lakkoofsa bilbilaa keessaniin deebi'uu dandeessu.",
     "signOutPendingWarn": "Jijjiiramoonni {{count}} ol-ergamuuf eegaa jiru. Osoo hin ba'in dura wal-simsiisuu yaalaa.",
     "backupHint": "Faayila kuusaa guutuu ol-kaa'uu ykn deebisuu barbaadduu? Backup & Restore banaa."
+  },
+  "pay": {
+    "title": "Kaffali fi Mirkaneessi",
+    "subtitle": "Kaffaltii al-tokkoo Premium Umurii Guutuu (Offline)",
+    "step1": "TARKAANFII 1",
+    "step1Title": "Mala Kaffaltii Filadhu",
+    "step1Desc": "Odeeffannoo herrega sirrii arguuf mala kaffaltii filattu gadii tuqi:",
+    "step2": "TARKAANFII 2",
+    "step2Title": "Ragaa Kaffaltii Galchi",
+    "step2Desc": "Kaffaltii kee Mala A (Odeeffannoo Daddabarsa) ykn Mala B (Suuraa Nagahee) tiin mirkaneessi:",
+    "methodATab": "Mala A: Odeeffannoo Daddabarsa",
+    "methodBTab": "Mala B: Suuraa Nagahee",
+    "browseDevice": "Bilbila Irraa Filadhu",
+    "browseDeviceSub": "Suuraa / Gaalarii irraa filadhu",
+    "takePhoto": "Suuraa Kaasi",
+    "takePhotoSub": "Nagahee waraqaa kaasi",
+    "submitBtn": "Mirkaneessa Kaffaltii Ergi",
+    "pendingTitle": "Mirkaneessa Eegaa Jira",
+    "pendingSubtitle": "Ragaan kaffaltii kee yeroo ammaa bulchaadhaan ilaalamaa jira.",
+    "refreshStatus": "Haala Mirkaneessaa Haaromsi",
+    "copied": "Gara klipboordiitti garagalchameera!",
+    "copy": "Garagalchi",
+    "copiedShort": "Garagalchameera!"
   }
 }

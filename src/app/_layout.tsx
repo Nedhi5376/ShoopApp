@@ -8,6 +8,7 @@ import { I18nextProvider } from 'react-i18next';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { DrawerProvider } from '@/components/navigation/AppDrawer';
 import { Colors } from '@/constants/theme';
 import i18n from '@/i18n';
 import {
@@ -43,31 +44,34 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <I18nextProvider i18n={i18n}>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: Colors.background },
-          }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="products/form" />
-          <Stack.Screen name="products/[id]" />
-          <Stack.Screen name="purchases/index" />
-          <Stack.Screen name="customers/[id]" />
-          <Stack.Screen name="suppliers/index" />
-          <Stack.Screen name="suppliers/[id]" />
-          <Stack.Screen name="debts/index" />
-          <Stack.Screen name="expenses/index" />
-          <Stack.Screen name="inventory/index" />
-          <Stack.Screen name="reports/index" />
-          <Stack.Screen name="backup/index" />
-          <Stack.Screen name="settings/index" />
-          <Stack.Screen name="upgrade/index" />
-          <Stack.Screen name="pay/index" />
-          <Stack.Screen name="sync/index" />
-        </Stack>
+        <DrawerProvider>
+          <StatusBar style="dark" />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: Colors.background },
+            }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="products/form" />
+            <Stack.Screen name="products/[id]" />
+            <Stack.Screen name="purchases/index" />
+            <Stack.Screen name="customers/index" />
+            <Stack.Screen name="customers/[id]" />
+            <Stack.Screen name="suppliers/index" />
+            <Stack.Screen name="suppliers/[id]" />
+            <Stack.Screen name="debts/index" />
+            <Stack.Screen name="expenses/index" />
+            <Stack.Screen name="inventory/index" />
+            <Stack.Screen name="reports/index" />
+            <Stack.Screen name="backup/index" />
+            <Stack.Screen name="settings/index" />
+            <Stack.Screen name="upgrade/index" />
+            <Stack.Screen name="pay/index" />
+            <Stack.Screen name="sync/index" />
+          </Stack>
+        </DrawerProvider>
       </I18nextProvider>
     </SafeAreaProvider>
   );

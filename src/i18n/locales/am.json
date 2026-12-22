@@ -52,8 +52,18 @@
     "products": "ዕቃዎች",
     "sales": "ሽያጭ",
     "customers": "ዱቤ",
+    "debts": "እዳ",
+    "settings": "ቅንብሮች",
     "pay": "ክፈል",
     "more": "ተጨማሪ"
+  },
+  "drawer": {
+    "businessManagement": "የንግድ አስተዳደር",
+    "businessInsights": "የንግድ ግንዛቤ",
+    "account": "መለያ",
+    "transactionHistory": "የግብይት ታሪክ",
+    "openMenu": "ምናሌ ክፈት",
+    "closeMenu": "ምናሌ ዝጋ"
   },
   "onboarding": {
     "title": "ወደ Digital Shop Book እንኳን በደህና መጡ",
@@ -431,7 +441,18 @@
     "restoreConfirmDesc": "ለ{{shop}} የተዘጋጀ ምትኬ ተረጋግጧል ({{records}} መዝገቦች)። መመለስ የአሁኑን የሱቅ መዝገብ ይተካል።",
     "checksumVerified": "የፋይል ትክክለኛነት (checksum) ተረጋግጧል",
     "validationError": "ልክ ያልሆነ ወይም የተበላሸ የምትኬ ፋይል። መረጃዎን ለመጠበቅ መመለሱ ተሰርዟል።",
-    "restoreSuccess": "የሱቅ መረጃ ተመልሶ በስልኩ ዳታቤዝ ተቀምጧል!"
+    "restoreSuccess": "የሱቅ መረጃ ተመልሶ በስልኩ ዳታቤዝ ተቀምጧል!",
+    "cloudTitle": "የደመና ምትኬ እና መመለሻ",
+    "cloudDesc": "የሱቅዎን መረጃ በመስመር ላይ በደህንነት ያስቀምጡ እና በስልክ ቁጥርዎ በማንኛውም ስልክ ይመልሱ።",
+    "cloudReady": "ደመና ዝግጁ ነው",
+    "connectedAccount": "የተገናኘ መለያ",
+    "backupNowBtn": "አሁን ወደ ደመና ምትኬ አስቀምጥ",
+    "restoreCloudBtn": "ከደመና መልስ",
+    "switchAccountBtn": "መለያ ቀይር / ውጣ",
+    "loginCloudBtn": "ለምትኬ / መመለስ ግባ",
+    "createCloudBtn": "አዲስ የደመና መለያ ፍጠር",
+    "offlineToggle": "ያለ ኢንተርኔት የፋይል ምትኬ",
+    "passwordMinPlaceholder": "ቢያንስ 6 ቁምፊዎች"
   },
   "more": {
     "title": "ተጨማሪ ክፍሎች",
@@ -463,7 +484,12 @@
     "switchAddBusiness": "ንግድ ቀይር / ጨምር",
     "businessCountOne": "{{count}} ንግድ",
     "businessCountMany": "{{count}} ንግዶች",
-    "freeUsesRemaining": "{{remaining}} / {{limit}} ነፃ አጠቃቀሞች ቀርተዋል"
+    "freeUsesRemaining": "{{remaining}} / {{limit}} ነፃ አጠቃቀሞች ቀርተዋል",
+    "myBusinesses": "የእኔ ንግዶች",
+    "addNewBusiness": "+ አዲስ ንግድ ጨምር",
+    "payAndVerifyBtn": "ክፈል እና አረጋግጥ (Telebirr / CBE / E-Birr)",
+    "haveActivationCode": "የማስጀመሪያ ኮድ አለዎት? (አማራጭ)",
+    "privacyDesc": "ከመስመር ውጭ የሚሰራ መዝገብ፤ የፋይናንስ መረጃዎ በባለቤቱ ቁጥጥር ስር ይቆያል።"
   },
   "upgrade": {
     "title": "ዕቅድ እና ማሻሻያ",
@@ -495,7 +521,7 @@
     "accountSave": "ስልክ አገናኝ",
     "accountSaved": "ስልክ ተገናኝቷል፡ {{phone}}",
     "paymentTitle": "አንድ ጊዜ ይክፈሉ እና የዕድሜ ልክ Offline ይክፈቱ",
-    "paymentDesc": "በPay ክፍል ውስጥ በTelebirr፣ CBE፣ E-Birr ወይም Coopebirr {{price}} አንድ ጊዜ ይክፈሉ።",
+    "paymentDesc": "በክፍያ እና ማረጋገጫ ገጽ ላይ በTelebirr፣ CBE፣ E-Birr ወይም Coopebirr {{price}} አንድ ጊዜ ይክፈሉ።",
     "codePlaceholder": "ኮድ ያስገቡ (ምሳሌ: DSB-XXXX-XXXX)",
     "activateBtn": "በኮድ አስጀምር",
     "demoActivateBtn": "የሙከራ ማስጀመሪያ ተጠቀም",
@@ -504,7 +530,8 @@
     "dashboardTrialBanner": "ነጻ ({{remaining}}/{{limit}} ቀረ) • የዕድሜ ልክ ክፈት",
     "dashboardFreeBanner": "{{limit}} ነጻ አጠቃቀም አልቋል • ያልተገደበ ክፈት",
     "freeProductLimit": "ነጻ ጅምር 15 ነጻ አጠቃቀሞችን ይፈቅዳል። ያልተገደበ የዕድሜ ልክ Offline Premium ለመክፈት አንድ ጊዜ ይክፈሉ።",
-    "freeCustomerLimit": "ነጻ ጅምር 15 ነጻ አጠቃቀሞችን ይፈቅዳል። ያልተገደበ የዕድሜ ልክ Offline Premium ለመክፈት አንድ ጊዜ ይክፈሉ።"
+    "freeCustomerLimit": "ነጻ ጅምር 15 ነጻ አጠቃቀሞችን ይፈቅዳል። ያልተገደበ የዕድሜ ልክ Offline Premium ለመክፈት አንድ ጊዜ ይክፈሉ።",
+    "usesUsed": "{{used}} / {{limit}} ነፃ አጠቃቀሞች ጥቅም ላይ ውለዋል"
   },
   "validation": {
     "required": "ይህ ቦታ መሞላት አለበት",
@@ -543,5 +570,28 @@
     "signOutConfirmDesc": "በማንኛውም ጊዜ በስልክ ቁጥርዎ መልሰው መግባት ይችላሉ።",
     "signOutPendingWarn": "ለመላክ የሚጠብቁ {{count}} ለውጦች አሉ። ከመውጣትዎ በፊት ማመሳሰል ይመከራል።",
     "backupHint": "ሙሉ የመረጃ ምትኬ ፋይል ማስቀመጥ ወይም መመለስ ይፈልጋሉ? ምትኬ እና መመለሻን ይክፈቱ።"
+  },
+  "pay": {
+    "title": "ክፈል እና አረጋግጥ",
+    "subtitle": "ለዕድሜ ልክ Offline Premium የአንድ ጊዜ ክፍያ",
+    "step1": "ደረጃ 1",
+    "step1Title": "የክፍያ ዘዴ ይምረጡ",
+    "step1Desc": "የይፋዊ መለያ ዝርዝሮችን ለማየት የክፍያ ዘዴዎን ከታች ይምረጡ፡",
+    "step2": "ደረጃ 2",
+    "step2Title": "የክፍያ ማስረጃ ያስገቡ",
+    "step2Desc": "ክፍያዎን በዘዴ A (የግብይት መረጃ) ወይም በዘዴ B (ደረሰኝ ፎቶ) ያረጋግጡ፡",
+    "methodATab": "ዘዴ A፡ የግብይት መረጃ",
+    "methodBTab": "ዘዴ B፡ የደረሰኝ ፎቶ",
+    "browseDevice": "ከስልክ ይምረጡ",
+    "browseDeviceSub": "ከፎቶዎች / ጋለሪ ይምረጡ",
+    "takePhoto": "ፎቶ አንሳ",
+    "takePhotoSub": "የወረቀት ደረሰኝ ያንሱ",
+    "submitBtn": "የክፍያ ማረጋገጫ ላክ",
+    "pendingTitle": "ማረጋገጫ በመጠባበቅ ላይ",
+    "pendingSubtitle": "የክፍያ ማስረጃዎ በአስተዳዳሪ እየተገመገመ ነው።",
+    "refreshStatus": "የማረጋገጫ ሁኔታን አድስ",
+    "copied": "ወደ ቅንጥብ ሰሌዳ ተቀድቷል!",
+    "copy": "ቅዳ",
+    "copiedShort": "ተቀድቷል!"
   }
 }

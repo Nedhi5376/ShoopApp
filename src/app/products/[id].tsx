@@ -193,7 +193,9 @@ export default function ProductDetailScreen() {
           <AppButton
             title={t('inventory.adjustStock')}
             variant="secondary"
-            onPress={() => router.push('/inventory')}
+            onPress={() =>
+              router.push({ pathname: '/inventory', params: { productId: product.id } } as never)
+            }
           />
           <AppButton
             title={product.isActive ? t('common.archive') : t('common.restore')}

@@ -1,11 +1,12 @@
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PartyCard } from '@/components/cards/PartyCard';
 import { AppCard } from '@/components/ui/AppCard';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
@@ -17,8 +18,9 @@ import {
   formatCurrency,
 } from '@/utils/format';
 
-export default function DebtsCenterScreen() {
+export default function DebtsCenterScreen({ isTab = false }: { isTab?: boolean }) {
   const router = useRouter();
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
   const { t } = useTranslation();
 
   const customers = usePrototypeStore((s) => s.customers);
@@ -28,7 +30,15 @@ export default function DebtsCenterScreen() {
   const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
 
-  const [tab, setTab] = useState<'receivables' | 'payables'>('receivables');
+  const [tab, setTab] = useState<'receivables' | 'payables'>(
+    tabParam === 'payables' ? 'payables' : 'receivables'
+  );
+
+  useEffect(() => {
+    if (tabParam === 'payables' || tabParam === 'receivables') {
+      setTab(tabParam);
+    }
+  }, [tabParam]);
 
   const totalReceivables = calculateTotalCustomerReceivables(customers, sales, payments);
   const totalPayables = calculateTotalSupplierPayables(suppliers, purchases, payments);
@@ -40,25 +50,17 @@ export default function DebtsCenterScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title={t('debts.title')} showBack />
+      <ScreenHeader title={t('debts.title')} showBack={!isTab} showMenu={isTab} />
 
       <View style={styles.top}>
-        <View style={styles.segRow}>
-          <Pressable
-            onPress={() => setTab('receivables')}
-            style={[styles.segBtn, tab === 'receivables' && styles.segActive]}>
-            <Text style={[styles.segTxt, tab === 'receivables' && styles.segTxtActive]}>
-              {t('debts.receivablesTab')}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setTab('payables')}
-            style={[styles.segBtn, tab === 'payables' && styles.segActive]}>
-            <Text style={[styles.segTxt, tab === 'payables' && styles.segTxtActive]}>
-              {t('debts.payablesTab')}
-            </Text>
-          </Pressable>
-        </View>
+        <SegmentedTabs<'receivables' | 'payables'>
+          selected={tab}
+          onSelect={setTab}
+          options={[
+            { value: 'receivables', label: t('debts.receivablesTab') },
+            { value: 'payables', label: t('debts.payablesTab') },
+          ]}
+        />
 
         <AppCard style={styles.banner}>
           <Text style={styles.bannerLabel}>

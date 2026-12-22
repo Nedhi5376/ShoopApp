@@ -13,22 +13,29 @@ export function isPremiumOrTrial(license: LicenseInfo): boolean {
   return license.status === 'active' || license.status === 'trial';
 }
 
-export function getRemainingFreeUses(license: LicenseInfo, freeUsesUsed: number): number {
+export function getRemainingFreeUses(
+  license: LicenseInfo,
+  freeUsesUsed: number,
+  freeUseLimit: number = APP_CONFIG.license.freeUseLimit
+): number {
   if (license.status === 'active') {
     return Infinity;
   }
-  return Math.max(0, APP_CONFIG.license.freeUseLimit - Math.max(0, freeUsesUsed));
+  return Math.max(0, freeUseLimit - Math.max(0, freeUsesUsed));
 }
 
-export function canPerformFreeAction(license: LicenseInfo, freeUsesUsed: number): Result<void> {
+export function canPerformFreeAction(
+  license: LicenseInfo,
+  freeUsesUsed: number,
+  freeUseLimit: number = APP_CONFIG.license.freeUseLimit
+): Result<void> {
   if (license.status === 'active') {
     return ok(undefined);
   }
-  const limit = APP_CONFIG.license.freeUseLimit;
-  if (freeUsesUsed >= limit) {
+  if (freeUsesUsed >= freeUseLimit) {
     return err(
       'LICENSE_LIMIT',
-      `You have used all ${limit} free uses. Pay ${license.feeAmount} ${license.currency} once to unlock Unlimited Lifetime Offline Premium.`
+      `You have used all ${freeUseLimit} free uses. Pay ${license.feeAmount} ${license.currency} once to unlock Unlimited Lifetime Offline Premium.`
     );
   }
   return ok(undefined);
@@ -37,10 +44,11 @@ export function canPerformFreeAction(license: LicenseInfo, freeUsesUsed: number)
 export function canCreateProduct(
   license: LicenseInfo,
   activeProductCount: number,
-  freeUsesUsed?: number
+  freeUsesUsed?: number,
+  freeUseLimit: number = APP_CONFIG.license.freeUseLimit
 ): Result<void> {
   if (typeof freeUsesUsed === 'number') {
-    const usageCheck = canPerformFreeAction(license, freeUsesUsed);
+    const usageCheck = canPerformFreeAction(license, freeUsesUsed, freeUseLimit);
     if (!usageCheck.ok) return usageCheck;
   }
   if (isPremiumOrTrial(license)) {
@@ -59,10 +67,11 @@ export function canCreateProduct(
 export function canCreateCustomer(
   license: LicenseInfo,
   customerCount: number,
-  freeUsesUsed?: number
+  freeUsesUsed?: number,
+  freeUseLimit: number = APP_CONFIG.license.freeUseLimit
 ): Result<void> {
   if (typeof freeUsesUsed === 'number') {
-    const usageCheck = canPerformFreeAction(license, freeUsesUsed);
+    const usageCheck = canPerformFreeAction(license, freeUsesUsed, freeUseLimit);
     if (!usageCheck.ok) return usageCheck;
   }
   if (isPremiumOrTrial(license)) {

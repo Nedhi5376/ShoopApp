@@ -84,15 +84,17 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   avatar: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: Radius.full,
     backgroundColor: Colors.primarySoft,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: Colors.primaryDark,
   },
@@ -111,6 +113,7 @@ const styles = StyleSheet.create({
   metaText: {
     ...Typography.caption,
     fontSize: 12,
+    color: Colors.textMuted,
   },
   rightCol: {
     alignItems: 'flex-end',
@@ -119,6 +122,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   balanceText: {
+    ...Typography.numeric,
     fontSize: 14,
     fontWeight: '700',
   },

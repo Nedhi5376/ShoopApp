@@ -39,6 +39,7 @@ export default function ExpensesScreen() {
   const currency = usePrototypeStore((s) => s.shop.currency);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const addExpense = usePrototypeStore((s) => s.addExpense);
   const addCustomCategory = usePrototypeStore((s) => s.addCustomExpenseCategory);
 
@@ -74,7 +75,7 @@ export default function ExpensesScreen() {
   );
 
   const onSave = (values: ExpenseForm) => {
-    const allowed = canPerformFreeAction(license, freeUsesUsed);
+    const allowed = canPerformFreeAction(license, freeUsesUsed, freeUseLimit);
     if (!allowed.ok) {
       setLimitError(allowed.error.message);
       return;
@@ -237,8 +238,8 @@ export default function ExpensesScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   addBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: Radius.full,
     backgroundColor: Colors.primary,
     alignItems: 'center',

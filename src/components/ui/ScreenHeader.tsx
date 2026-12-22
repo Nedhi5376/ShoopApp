@@ -5,12 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useDrawer } from '@/components/navigation/AppDrawer';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 
 interface ScreenHeaderProps {
   title: string;
   subtitle?: string;
   showBack?: boolean;
+  showMenu?: boolean;
   onBack?: () => void;
   rightSlot?: React.ReactNode;
 }
@@ -19,11 +21,13 @@ export function ScreenHeader({
   title,
   subtitle,
   showBack = false,
+  showMenu = false,
   onBack,
   rightSlot,
 }: ScreenHeaderProps) {
   const router = useRouter();
   const { t } = useTranslation();
+  const { openDrawer } = useDrawer();
 
   const handleBack = () => {
     if (onBack) {
@@ -49,6 +53,16 @@ export function ScreenHeader({
               onPress={handleBack}
               style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}>
               <Ionicons name="arrow-back" size={22} color={Colors.text} />
+            </Pressable>
+          ) : showMenu ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('drawer.openMenu', { defaultValue: 'Open menu' })}
+              hitSlop={6}
+              onPress={openDrawer}
+              testID="header-menu-btn"
+              style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}>
+              <Ionicons name="menu" size={22} color={Colors.text} />
             </Pressable>
           ) : null}
           <View style={styles.titleWrap}>

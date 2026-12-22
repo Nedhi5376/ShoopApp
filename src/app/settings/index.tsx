@@ -18,7 +18,7 @@ import { fetchPaymentAccounts, redeemActivationCodeRemote } from '@/services/man
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency } from '@/utils/format';
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
   const router = useRouter();
   const { t } = useTranslation();
 
@@ -53,7 +53,7 @@ export default function SettingsScreen() {
   const currentLangLabel =
     APP_CONFIG.languages.find((l) => l.code === language)?.label ?? language;
   const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
-  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
+  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
   const isLimitReached = license.status !== 'active' && remainingFreeUses <= 0;
 
   const handleSavePin = () => {
@@ -69,7 +69,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title={t('settings.title')} showBack />
+      <ScreenHeader title={t('settings.title')} showBack={!isTab} showMenu={isTab} />
       <ScrollView contentContainerStyle={styles.content}>
         <AppCard style={styles.sectionCard}>
           <SettingRow
@@ -105,6 +105,9 @@ export default function SettingsScreen() {
             icon="cash-outline"
             title={t('settings.currency')}
             value={shop.currency}
+            onPress={() =>
+              router.push({ pathname: '/(auth)/shop-setup', params: { fromSettings: '1' } })
+            }
           />
           <View style={styles.divider} />
           <SettingRow
@@ -186,7 +189,7 @@ export default function SettingsScreen() {
             {APP_CONFIG.appName} v{APP_CONFIG.version}
           </Text>
           <Text style={styles.metaText}>
-            {t('settings.privacy')}: Offline-first local ledger; financial data stays under shop owner control.
+            {t('settings.privacy')}: {t('settings.privacyDesc')}
           </Text>
           <Text style={styles.metaText}>
             {t('settings.support')}: {APP_CONFIG.license.supportPhone} • {APP_CONFIG.license.supportEmail}
@@ -221,7 +224,7 @@ export default function SettingsScreen() {
       <ModalSheet
         visible={businessModal}
         onClose={() => setBusinessModal(false)}
-        title="My Businesses">
+        title={t('settings.myBusinesses')}>
         {shops.map((b) => {
           const isCurrent = b.id === shop.id;
           return (
@@ -254,7 +257,7 @@ export default function SettingsScreen() {
           );
         })}
         <AppButton
-          title="+ Add New Business"
+          title={t('settings.addNewBusiness')}
           variant="secondary"
           onPress={() => {
             setBusinessModal(false);
@@ -272,7 +275,7 @@ export default function SettingsScreen() {
           setLicenseModal(false);
         }}>
         <AppButton
-          title="Pay & Verify (Telebirr / CBE / E-Birr)"
+          title={t('settings.payAndVerifyBtn')}
           onPress={() => {
             setLicenseModal(false);
             router.push('/pay' as never);
@@ -282,7 +285,7 @@ export default function SettingsScreen() {
           onPress={() => setShowCodeInput((v) => !v)}
           style={styles.codeToggle}
           testID="btn-toggle-settings-code">
-          <Text style={styles.codeToggleText}>Have an activation code? (Optional)</Text>
+          <Text style={styles.codeToggleText}>{t('settings.haveActivationCode')}</Text>
           <Ionicons
             name={showCodeInput ? 'chevron-up' : 'chevron-down'}
             size={16}

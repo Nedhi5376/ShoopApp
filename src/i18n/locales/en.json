@@ -52,8 +52,18 @@
     "products": "Products",
     "sales": "Sales",
     "customers": "Credit",
+    "debts": "Debts",
+    "settings": "Settings",
     "pay": "Pay",
     "more": "More"
+  },
+  "drawer": {
+    "businessManagement": "Business Management",
+    "businessInsights": "Business Insights",
+    "account": "Account",
+    "transactionHistory": "Transaction History",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
   },
   "onboarding": {
     "title": "Welcome to Digital Shop Book",
@@ -431,7 +441,18 @@
     "restoreConfirmDesc": "Backup validated for {{shop}} ({{records}} records). Restoring will replace current shop records.",
     "checksumVerified": "Integrity checksum verified",
     "validationError": "Invalid or corrupted backup file. Restore cancelled to protect your shop data.",
-    "restoreSuccess": "Shop data restored and saved to local database!"
+    "restoreSuccess": "Shop data restored and saved to local database!",
+    "cloudTitle": "Cloud Backup & Restore",
+    "cloudDesc": "Save your shop data safely online and restore it on any phone with your phone number.",
+    "cloudReady": "Cloud Ready",
+    "connectedAccount": "Connected Account",
+    "backupNowBtn": "Back Up to Cloud Now",
+    "restoreCloudBtn": "Restore from Cloud",
+    "switchAccountBtn": "Switch Account / Log Out",
+    "loginCloudBtn": "Log In to Restore / Back Up",
+    "createCloudBtn": "Create New Cloud Account",
+    "offlineToggle": "Offline File Backup (No Internet)",
+    "passwordMinPlaceholder": "At least 6 characters"
   },
   "more": {
     "title": "More Modules",
@@ -463,7 +484,12 @@
     "switchAddBusiness": "Switch / Add Business",
     "businessCountOne": "{{count}} business",
     "businessCountMany": "{{count}} businesses",
-    "freeUsesRemaining": "{{remaining}} / {{limit}} free uses left"
+    "freeUsesRemaining": "{{remaining}} / {{limit}} free uses left",
+    "myBusinesses": "My Businesses",
+    "addNewBusiness": "+ Add New Business",
+    "payAndVerifyBtn": "Pay & Verify (Telebirr / CBE / E-Birr)",
+    "haveActivationCode": "Have an activation code? (Optional)",
+    "privacyDesc": "Offline-first local ledger; financial data stays under shop owner control."
   },
   "upgrade": {
     "title": "Plan & Upgrade",
@@ -495,7 +521,7 @@
     "accountSave": "Link Phone Account",
     "accountSaved": "Phone linked: {{phone}}",
     "paymentTitle": "Pay Once & Unlock Lifetime Offline",
-    "paymentDesc": "Pay {{price}} once via Telebirr, CBE, E-Birr, or Coopebirr in the Pay tab.",
+    "paymentDesc": "Pay {{price}} once via Telebirr, CBE, E-Birr, or Coopebirr on the Pay & Verify screen.",
     "codePlaceholder": "Enter code (e.g. DSB-XXXX-XXXX)",
     "activateBtn": "Activate with Code",
     "demoActivateBtn": "Try Demo Activation",
@@ -504,7 +530,8 @@
     "dashboardTrialBanner": "Free Starter ({{remaining}}/{{limit}} uses left) • Unlock Lifetime",
     "dashboardFreeBanner": "{{limit}} free uses finished • Unlock Unlimited Lifetime",
     "freeProductLimit": "Free Starter allows 15 free uses. Pay once to unlock Unlimited Lifetime Offline Premium.",
-    "freeCustomerLimit": "Free Starter allows 15 free uses. Pay once to unlock Unlimited Lifetime Offline Premium."
+    "freeCustomerLimit": "Free Starter allows 15 free uses. Pay once to unlock Unlimited Lifetime Offline Premium.",
+    "usesUsed": "{{used}} / {{limit}} free uses used"
   },
   "validation": {
     "required": "This field is required",
@@ -543,5 +570,28 @@
     "signOutConfirmDesc": "You can sign back in anytime with your phone number.",
     "signOutPendingWarn": "You have {{count}} changes waiting to upload. Sync first if you want them saved online before signing out.",
     "backupHint": "Want to save or restore a full backup file? Open Backup & Restore."
+  },
+  "pay": {
+    "title": "Pay & Verify",
+    "subtitle": "One-time payment for Lifetime Offline Premium",
+    "step1": "STEP 1",
+    "step1Title": "Choose Payment Method",
+    "step1Desc": "Select your preferred payment method below to view the official account details:",
+    "step2": "STEP 2",
+    "step2Title": "Submit Payment Evidence",
+    "step2Desc": "Verify your payment using Method A (Transaction Info) OR Method B (Receipt Screenshot):",
+    "methodATab": "Method A: Transaction Info",
+    "methodBTab": "Method B: Receipt Screenshot",
+    "browseDevice": "Browse from Device",
+    "browseDeviceSub": "Select from Photos / Gallery",
+    "takePhoto": "Take Photo",
+    "takePhotoSub": "Capture paper receipt",
+    "submitBtn": "Submit Payment Verification",
+    "pendingTitle": "Pending Verification",
+    "pendingSubtitle": "Your payment submission is currently under admin review.",
+    "refreshStatus": "Refresh Verification Status",
+    "copied": "Copied to clipboard!",
+    "copy": "Copy",
+    "copiedShort": "Copied!"
   }
 }

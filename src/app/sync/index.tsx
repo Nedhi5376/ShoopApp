@@ -2,13 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
 import { Badge } from '@/components/ui/Badge';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
 import { syncNow } from '@/services/syncService';
@@ -178,6 +179,9 @@ export default function SyncScreen() {
   return (
     <View style={styles.container}>
       <ScreenHeader title={t('sync.title')} subtitle={t('sync.subtitle')} showBack />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -260,32 +264,14 @@ export default function SyncScreen() {
             </View>
           ) : (
             <View style={styles.formStack}>
-              <View style={styles.modeTabs}>
-                <Pressable
-                  onPress={() => switchAuthMode('login')}
-                  style={[styles.modeTab, authMode === 'login' && styles.modeTabActive]}
-                  testID="tab-sync-login">
-                  <Text
-                    style={[
-                      styles.modeTabText,
-                      authMode === 'login' && styles.modeTabTextActive,
-                    ]}>
-                    {t('sync.loginBtn')}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => switchAuthMode('register')}
-                  style={[styles.modeTab, authMode === 'register' && styles.modeTabActive]}
-                  testID="tab-sync-register">
-                  <Text
-                    style={[
-                      styles.modeTabText,
-                      authMode === 'register' && styles.modeTabTextActive,
-                    ]}>
-                    {t('sync.registerBtn')}
-                  </Text>
-                </Pressable>
-              </View>
+              <SegmentedTabs<AuthMode>
+                selected={authMode}
+                onSelect={switchAuthMode}
+                options={[
+                  { value: 'login', label: t('sync.loginBtn'), testID: 'tab-sync-login' },
+                  { value: 'register', label: t('sync.registerBtn'), testID: 'tab-sync-register' },
+                ]}
+              />
 
               <AppInput
                 label={t('sync.phoneLabel')}
@@ -350,6 +336,7 @@ export default function SyncScreen() {
           <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
         </Pressable>
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +14,7 @@ import { AppInput } from '@/components/ui/AppInput';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
@@ -37,6 +38,7 @@ type CustomerForm = z.infer<typeof customerSchema>;
 
 export default function CustomersScreen() {
   const router = useRouter();
+  const { action } = useLocalSearchParams<{ action?: string }>();
   const { t } = useTranslation();
 
   const customers = usePrototypeStore((s) => s.customers);
@@ -44,14 +46,21 @@ export default function CustomersScreen() {
   const payments = usePrototypeStore((s) => s.payments);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const addCustomer = usePrototypeStore((s) => s.addCustomer);
   const recordCustomerDebt = usePrototypeStore((s) => s.recordCustomerDebt);
 
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'debtors'>('all');
-  const [modalOpen, setModalOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(action === 'add');
   const [limitError, setLimitError] = useState<string | undefined>();
+
+  useEffect(() => {
+    if (action === 'add') {
+      setModalOpen(true);
+    }
+  }, [action]);
 
   const {
     control,
@@ -83,8 +92,16 @@ export default function CustomersScreen() {
     });
   }, [customers, query, filterMode, sales, payments]);
 
+  const closeModal = () => {
+    setLimitError(undefined);
+    setModalOpen(false);
+    if (action === 'add' && typeof router.setParams === 'function') {
+      router.setParams({ action: undefined });
+    }
+  };
+
   const onSave = (values: CustomerForm) => {
-    const allowed = canCreateCustomer(license, customers.length, freeUsesUsed);
+    const allowed = canCreateCustomer(license, customers.length, freeUsesUsed, freeUseLimit);
     if (!allowed.ok) {
       setLimitError(allowed.error.message);
       return;
@@ -92,20 +109,31 @@ export default function CustomersScreen() {
     setLimitError(undefined);
     const { openingDebt, ...customerData } = values;
     const created = addCustomer(customerData);
-    const debtAmount = Number(openingDebt);
+    const debtText = openingDebt?.trim() ?? '';
+    const debtAmount = debtText ? Number(debtText) : 0;
     if (Number.isFinite(debtAmount) && debtAmount > 0) {
       recordCustomerDebt({ customerId: created.id, amount: debtAmount });
     }
     reset();
-    setModalOpen(false);
+    closeModal();
   };
 
   return (
     <View style={styles.container}>
       <ScreenHeader
         title={t('customers.creditTabTitle')}
+        showBack
         rightSlot={
-          <Pressable onPress={() => setModalOpen(true)} style={styles.addBtn}>
+          <Pressable
+            onPress={() => {
+              setLimitError(undefined);
+              setModalOpen(true);
+            }}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={t('customers.addCustomer')}
+            testID="add-customer-btn"
+            style={styles.addBtn}>
             <Ionicons name="person-add-outline" size={20} color={Colors.textOnPrimary} />
           </Pressable>
         }
@@ -118,28 +146,22 @@ export default function CustomersScreen() {
             <Text style={styles.bannerVal}>{formatCurrency(totalReceivables, currency)}</Text>
           </View>
           <Pressable
-            onPress={() => router.push('/debts' as never)}
+            onPress={() =>
+              router.push({ pathname: '/debts', params: { tab: 'payables' } } as never)
+            }
             style={styles.supplierDebtPill}>
             <Text style={styles.supplierDebtPillText}>{t('customers.supplierDebtsLink')}</Text>
             <Ionicons name="chevron-forward" size={14} color={Colors.primaryDark} />
           </Pressable>
         </AppCard>
-        <View style={styles.segRow}>
-          <Pressable
-            onPress={() => setFilterMode('all')}
-            style={[styles.segBtn, filterMode === 'all' && styles.segActive]}>
-            <Text style={[styles.segTxt, filterMode === 'all' && styles.segTxtActive]}>
-              {t('customers.filterAll')}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setFilterMode('debtors')}
-            style={[styles.segBtn, filterMode === 'debtors' && styles.segActive]}>
-            <Text style={[styles.segTxt, filterMode === 'debtors' && styles.segTxtActive]}>
-              {t('customers.filterDebtors')}
-            </Text>
-          </Pressable>
-        </View>
+        <SegmentedTabs<'all' | 'debtors'>
+          selected={filterMode}
+          onSelect={setFilterMode}
+          options={[
+            { value: 'all', label: t('customers.filterAll') },
+            { value: 'debtors', label: t('customers.filterDebtors') },
+          ]}
+        />
         <SearchBar
           value={query}
           onChangeText={setQuery}
@@ -179,10 +201,7 @@ export default function CustomersScreen() {
       <ModalSheet
         visible={modalOpen}
         title={t('customers.addCustomer')}
-        onClose={() => {
-          setLimitError(undefined);
-          setModalOpen(false);
-        }}>
+        onClose={closeModal}>
         {limitError ? (
           <View style={styles.limitBanner}>
             <Text style={styles.limitText}>{limitError}</Text>
@@ -270,8 +289,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   addBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: Radius.full,
     backgroundColor: Colors.primary,
     alignItems: 'center',

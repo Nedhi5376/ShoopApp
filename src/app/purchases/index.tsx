@@ -1,7 +1,8 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TransactionRow } from '@/components/cards/TransactionRow';
 import { AppButton } from '@/components/ui/AppButton';
@@ -10,6 +11,8 @@ import { AppInput } from '@/components/ui/AppInput';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { SearchBar } from '@/components/ui/SearchBar';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { canPerformFreeAction } from '@/services/licensePolicy';
@@ -28,20 +31,34 @@ interface PurchaseDraftLine {
 export default function PurchasesScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
   const suppliers = usePrototypeStore((s) => s.suppliers);
   const products = usePrototypeStore((s) => s.products);
+  const categories = usePrototypeStore((s) => s.categories);
   const purchases = usePrototypeStore((s) => s.purchases);
   const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const recordPurchase = usePrototypeStore((s) => s.recordPurchase);
   const recordPayment = usePrototypeStore((s) => s.recordPayment);
   const addSupplier = usePrototypeStore((s) => s.addSupplier);
   const recordSupplierDebt = usePrototypeStore((s) => s.recordSupplierDebt);
 
-  const [tab, setTab] = useState<'new' | 'history'>('new');
+  const [tab, setTab] = useState<'new' | 'history'>(
+    tabParam === 'history' ? 'history' : 'new'
+  );
+
+  useEffect(() => {
+    if (tabParam === 'history' || tabParam === 'new') {
+      setTab(tabParam);
+    }
+  }, [tabParam]);
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? '');
+  const [productSearch, setProductSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [lines, setLines] = useState<PurchaseDraftLine[]>([]);
   const [discountText, setDiscountText] = useState('');
   const [payMode, setPayMode] = useState<'full' | 'credit'>('full');
@@ -80,6 +97,19 @@ export default function PurchasesScreen() {
     () => getPurchaseUnpaidBalances(purchases, payments),
     [purchases, payments]
   );
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      if (!p.isActive) return false;
+      const matchesCat = selectedCategory === 'all' || p.categoryId === selectedCategory;
+      const matchesQuery =
+        q.length === 0 ||
+        p.name.toLowerCase().includes(q) ||
+        Boolean(p.barcode && p.barcode.toLowerCase().includes(q));
+      return matchesCat && matchesQuery;
+    });
+  }, [products, productSearch, selectedCategory]);
 
   const subtotal = useMemo(
     () =>
@@ -133,7 +163,7 @@ export default function PurchasesScreen() {
   };
 
   const handleSave = () => {
-    const allowed = canPerformFreeAction(license, freeUsesUsed);
+    const allowed = canPerformFreeAction(license, freeUsesUsed, freeUseLimit);
     if (!allowed.ok) {
       setLimitReached(true);
       setError(allowed.error.message);
@@ -279,22 +309,14 @@ export default function PurchasesScreen() {
       <ScreenHeader title={t('purchases.title')} showBack />
 
       <View style={styles.segBar}>
-        <View style={styles.seg}>
-          <Pressable
-            onPress={() => setTab('new')}
-            style={[styles.segBtn, tab === 'new' && styles.segActive]}>
-            <Text style={[styles.segTxt, tab === 'new' && styles.segTxtActive]} numberOfLines={1}>
-              {t('purchases.newPurchase')}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setTab('history')}
-            style={[styles.segBtn, tab === 'history' && styles.segActive]}>
-            <Text style={[styles.segTxt, tab === 'history' && styles.segTxtActive]} numberOfLines={1}>
-              {t('purchases.history')}
-            </Text>
-          </Pressable>
-        </View>
+        <SegmentedTabs<'new' | 'history'>
+          selected={tab}
+          onSelect={setTab}
+          options={[
+            { value: 'new', label: t('purchases.newPurchase') },
+            { value: 'history', label: t('purchases.history') },
+          ]}
+        />
       </View>
 
       {tab === 'history' ? (
@@ -354,22 +376,35 @@ export default function PurchasesScreen() {
           )}
 
           <Text style={styles.label}>{t('purchases.addItem')}</Text>
+          <SearchBar
+            value={productSearch}
+            onChangeText={setProductSearch}
+            placeholder={t('products.searchPlaceholder')}
+          />
+          {categories.length > 0 ? (
+            <ChipSelector
+              selected={selectedCategory}
+              onSelect={setSelectedCategory}
+              options={[
+                { value: 'all', label: t('common.all') },
+                ...categories.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
+          ) : null}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.prodStrip}>
-            {products
-              .filter((p) => p.isActive)
-              .map((p) => (
-                <Pressable
-                  key={p.id}
-                  onPress={() => addProductLine(p)}
-                  style={styles.prodChip}>
-                  <Text style={styles.prodName} numberOfLines={1}>
-                    {p.name}
-                  </Text>
-                  <Text style={styles.prodCost}>
-                    {formatCurrency(p.buyingPrice, currency)} / {p.unit}
-                  </Text>
-                </Pressable>
-              ))}
+            {filteredProducts.map((p) => (
+              <Pressable
+                key={p.id}
+                onPress={() => addProductLine(p)}
+                style={styles.prodChip}>
+                <Text style={styles.prodName} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <Text style={styles.prodCost}>
+                  {formatCurrency(p.buyingPrice, currency)} / {p.unit}
+                </Text>
+              </Pressable>
+            ))}
           </ScrollView>
 
           {lines.map((line) => (
@@ -449,19 +484,33 @@ export default function PurchasesScreen() {
               </Text>
             </View>
           </AppCard>
-
-          {error ? <Text style={styles.errorTxt}>{error}</Text> : null}
-          {limitReached ? (
-            <AppButton
-              title={t('settings.upgradeToPremium')}
-              variant="secondary"
-              onPress={() => router.push('/pay' as never)}
-            />
-          ) : null}
-          {savedMsg ? <Text style={styles.successTxt}>{savedMsg}</Text> : null}
-
-          <AppButton title={t('purchases.savePurchase')} onPress={handleSave} />
           </ScrollView>
+
+          <View style={[styles.saveBar, { paddingBottom: Math.max(insets.bottom, Spacing.sm) }]}>
+            {error ? <Text style={styles.errorTxt}>{error}</Text> : null}
+            {limitReached ? (
+              <AppButton
+                title={t('settings.upgradeToPremium')}
+                variant="secondary"
+                compact
+                onPress={() => router.push('/pay' as never)}
+              />
+            ) : null}
+            {savedMsg ? <Text style={styles.successTxt}>{savedMsg}</Text> : null}
+            <View style={styles.saveRow}>
+              <View style={styles.saveTotalWrap}>
+                <Text style={styles.saveMeta}>
+                  {lines.length} {t('products.title')}
+                </Text>
+                <Text style={styles.saveTotal}>{formatCurrency(totalAmount, currency)}</Text>
+              </View>
+              <AppButton
+                title={t('purchases.savePurchase')}
+                onPress={handleSave}
+                style={styles.saveBtn}
+              />
+            </View>
+          </View>
         </KeyboardAvoidingView>
       )}
 
@@ -628,5 +677,34 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     borderRadius: Radius.md,
     fontWeight: '600',
+  },
+  saveBar: {
+    backgroundColor: Colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  saveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  saveTotalWrap: {
+    flexShrink: 0,
+  },
+  saveMeta: {
+    fontSize: 11,
+    color: Colors.textMuted,
+    fontWeight: '600',
+  },
+  saveTotal: {
+    ...Typography.h2,
+    color: Colors.primaryDark,
+  },
+  saveBtn: {
+    flex: 1,
   },
 });

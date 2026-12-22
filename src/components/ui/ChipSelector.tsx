@@ -52,7 +52,7 @@ export function ChipSelector<T extends string>({
   });
 
   if (wrap) {
-    return <ScrollView contentContainerStyle={styles.wrapRow}>{chips}</ScrollView>;
+    return <View style={styles.wrapRow}>{chips}</View>;
   }
 
   return (

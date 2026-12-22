@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -13,6 +13,7 @@ import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
@@ -30,6 +31,7 @@ interface CartLine {
 export default function SalesScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
 
   const shop = usePrototypeStore((s) => s.shop);
   const currency = shop.currency;
@@ -43,10 +45,19 @@ export default function SalesScreen() {
   const sales = usePrototypeStore((s) => s.sales);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const recordSale = usePrototypeStore((s) => s.recordSale);
   const addCustomer = usePrototypeStore((s) => s.addCustomer);
 
-  const [tab, setTab] = useState<'new' | 'history'>('new');
+  const [tab, setTab] = useState<'new' | 'history'>(
+    tabParam === 'history' ? 'history' : 'new'
+  );
+
+  useEffect(() => {
+    if (tabParam === 'history' || tabParam === 'new') {
+      setTab(tabParam);
+    }
+  }, [tabParam]);
   const [preferWholesale, setPreferWholesale] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -95,7 +106,7 @@ export default function SalesScreen() {
       setQuickCustomerError(t('validation.minChars', { count: 2 }));
       return;
     }
-    const allowed = canCreateCustomer(license, customers.length, freeUsesUsed);
+    const allowed = canCreateCustomer(license, customers.length, freeUsesUsed, freeUseLimit);
     if (!allowed.ok) {
       setQuickCustomerError(allowed.error.message);
       return;
@@ -216,7 +227,7 @@ export default function SalesScreen() {
   };
 
   const handleCompleteSale = () => {
-    const allowed = canPerformFreeAction(license, freeUsesUsed);
+    const allowed = canPerformFreeAction(license, freeUsesUsed, freeUseLimit);
     if (!allowed.ok) {
       setLimitReached(true);
       setErrorMsg(allowed.error.message);
@@ -263,29 +274,17 @@ export default function SalesScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title={t('sales.title')} />
+      <ScreenHeader title={t('sales.title')} showMenu />
 
       <View style={styles.segmentBar}>
-        <View style={styles.segmentWrap}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: tab === 'new' }}
-            onPress={() => setTab('new')}
-            style={[styles.segBtn, tab === 'new' && styles.segBtnActive]}>
-            <Text style={[styles.segText, tab === 'new' && styles.segTextActive]} numberOfLines={1}>
-              {t('sales.newSale')}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: tab === 'history' }}
-            onPress={() => setTab('history')}
-            style={[styles.segBtn, tab === 'history' && styles.segBtnActive]}>
-            <Text style={[styles.segText, tab === 'history' && styles.segTextActive]} numberOfLines={1}>
-              {t('sales.history')}
-            </Text>
-          </Pressable>
-        </View>
+        <SegmentedTabs<'new' | 'history'>
+          selected={tab}
+          onSelect={setTab}
+          options={[
+            { value: 'new', label: t('sales.newSale') },
+            { value: 'history', label: t('sales.history') },
+          ]}
+        />
       </View>
 
       {tab === 'history' ? (
@@ -368,17 +367,40 @@ export default function SalesScreen() {
           </ScrollView>
 
           <AppCard style={styles.cartCard}>
-            {cart.length === 0 ? (
+            {featureConfig.enableWholesalePricing ? (
+              <View style={styles.customerHeaderRow}>
+                <Text style={styles.sectionLabel}>
+                  {t('products.wholesalePrice')}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: preferWholesale }}
+                  onPress={() => setPreferWholesale((prev) => !prev)}
+                  style={[
+                    styles.quickAddBtn,
+                    preferWholesale && { backgroundColor: Colors.primary },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.quickAddText,
+                      preferWholesale && { color: Colors.textOnPrimary },
+                    ]}>
+                    {preferWholesale ? t('common.confirm') : t('products.wholesalePrice')}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {resolvedCartLines.length === 0 ? (
               <Text style={styles.emptyCart}>{t('sales.cartEmpty')}</Text>
             ) : (
               <View style={styles.cartList}>
-                {cart.map((line) => (
+                {resolvedCartLines.map((line) => (
                   <View key={line.product.id} style={styles.cartRow}>
                     <View style={styles.cartInfo}>
                       <Text style={styles.cartName}>{line.product.name}</Text>
                       <Text style={styles.cartUnitPrice}>
-                        {formatCurrency(line.product.sellingPrice, currency)} × {line.quantity}{' '}
-                        {line.product.unit}
+                        {formatCurrency(line.unitPrice, currency)} × {line.quantity}{' '}
+                        {line.unitName}
                       </Text>
                     </View>
                     <View style={styles.qtyControls}>
@@ -407,7 +429,7 @@ export default function SalesScreen() {
                       </Pressable>
                     </View>
                     <Text style={styles.lineTotal}>
-                      {formatCurrency(line.product.sellingPrice * line.quantity, currency)}
+                      {formatCurrency(line.unitPrice * line.quantity, currency)}
                     </Text>
                   </View>
                 ))}
@@ -796,10 +818,12 @@ const styles = StyleSheet.create({
   },
   rowInputs: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: Spacing.md,
   },
   halfInput: {
     flex: 1,
+    minWidth: 130,
   },
   summaryBox: {
     gap: Spacing.xs,

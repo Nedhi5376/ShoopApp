@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -41,7 +41,7 @@ export default function UpgradeScreen() {
   const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const liveFee = usePrototypeStore((s) => s.remoteLicenseConfig.subscriptionFee);
   const liveCurrency = usePrototypeStore((s) => s.remoteLicenseConfig.currency);
-  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
+  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
   const usedDisplay = Math.min(freeUseLimit, Math.max(0, freeUsesUsed));
   const progressPct = freeUseLimit > 0 ? Math.min(100, Math.round((usedDisplay / freeUseLimit) * 100)) : 100;
 
@@ -141,7 +141,13 @@ export default function UpgradeScreen() {
         subtitle={t('upgrade.subtitle', { limit: freeUseLimit })}
         showBack
       />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled">
         <AppCard style={styles.statusCard}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardHeading}>{t('upgrade.currentPlan')}</Text>
@@ -162,7 +168,7 @@ export default function UpgradeScreen() {
                 />
               </View>
               <Text style={styles.metaText}>
-                {usedDisplay} / {freeUseLimit} free uses used
+                {t('upgrade.usesUsed', { used: usedDisplay, limit: freeUseLimit })}
               </Text>
             </View>
           ) : null}
@@ -176,7 +182,7 @@ export default function UpgradeScreen() {
           ) : null}
           {license.status !== 'active' ? (
             <AppButton
-              title="Pay & Verify (Telebirr / CBE / E-Birr)"
+              title={t('settings.payAndVerifyBtn')}
               onPress={() => router.push('/pay' as never)}
             />
           ) : null}
@@ -235,18 +241,12 @@ export default function UpgradeScreen() {
           <Text style={styles.metaText}>
             {t('settings.support')}: {APP_CONFIG.license.supportPhone}
           </Text>
-          {license.status !== 'active' ? (
-            <AppButton
-              title="Pay & Verify (Telebirr / CBE / E-Birr)"
-              onPress={() => router.push('/pay' as never)}
-            />
-          ) : null}
 
           <Pressable
             onPress={() => setShowCodeBox((v) => !v)}
             style={styles.codeToggle}
             testID="btn-toggle-upgrade-code">
-            <Text style={styles.codeToggleText}>Have an activation code? (Optional)</Text>
+            <Text style={styles.codeToggleText}>{t('settings.haveActivationCode')}</Text>
             <Ionicons
               name={showCodeBox ? 'chevron-up' : 'chevron-down'}
               size={16}
@@ -277,6 +277,7 @@ export default function UpgradeScreen() {
           ) : null}
         </AppCard>
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

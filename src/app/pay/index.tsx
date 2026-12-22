@@ -2,10 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   AppState,
   Image,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -84,6 +86,7 @@ const PROVIDER_THEMES: Record<ManualPaymentMethod, ProviderTheme> = {
 const PROVIDER_ORDER: ManualPaymentMethod[] = ['Telebirr', 'CBE', 'E-Birr', 'Coopebirr'];
 
 export default function PayTabScreen() {
+  const { t } = useTranslation();
   const shop = usePrototypeStore((s) => s.shop);
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
@@ -436,7 +439,7 @@ export default function PayTabScreen() {
   };
 
   const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
-  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed);
+  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
 
   const planBadge =
     license.status === 'active'
@@ -452,8 +455,8 @@ export default function PayTabScreen() {
   return (
     <View style={styles.container}>
       <ScreenHeader
-        title="Pay & Verify"
-        subtitle="One-time payment for Lifetime Offline Premium"
+        title={t('pay.title')}
+        subtitle={t('pay.subtitle')}
         showBack
         rightSlot={<Badge label={planBadge.label} tone={planBadge.tone} />}
       />
@@ -461,11 +464,17 @@ export default function PayTabScreen() {
       {copiedField ? (
         <View style={styles.toastBar} testID="copy-toast">
           <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
-          <Text style={styles.toastText}>Copied to clipboard!</Text>
+          <Text style={styles.toastText}>{t('pay.copied')}</Text>
         </View>
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled">
         <AppCard style={styles.planSummaryCard}>
           <View style={styles.planSummaryRow}>
             <Ionicons
@@ -491,13 +500,11 @@ export default function PayTabScreen() {
         {/* STEP 1 */}
         <View style={styles.stepHeaderRow}>
           <View style={styles.step1Pill}>
-            <Text style={styles.stepPillText}>STEP 1</Text>
+            <Text style={styles.stepPillText}>{t('pay.step1')}</Text>
           </View>
-          <Text style={styles.stepTitle}>Choose Payment Method</Text>
+          <Text style={styles.stepTitle}>{t('pay.step1Title')}</Text>
         </View>
-        <Text style={styles.stepSubtitle}>
-          Select your preferred payment method below to view the official account details:
-        </Text>
+        <Text style={styles.stepSubtitle}>{t('pay.step1Desc')}</Text>
 
         {/* 2-Column Payment Method Selector Grid */}
         <View style={styles.methodGrid}>
@@ -603,13 +610,11 @@ export default function PayTabScreen() {
         {/* STEP 2 */}
         <View style={styles.stepHeaderRow}>
           <View style={styles.step2Pill}>
-            <Text style={styles.stepPillText}>STEP 2</Text>
+            <Text style={styles.stepPillText}>{t('pay.step2')}</Text>
           </View>
-          <Text style={styles.stepTitle}>Submit Payment Evidence</Text>
+          <Text style={styles.stepTitle}>{t('pay.step2Title')}</Text>
         </View>
-        <Text style={styles.stepSubtitle}>
-          Verify your payment using Method A (Transaction Info) OR Method B (Receipt Screenshot):
-        </Text>
+        <Text style={styles.stepSubtitle}>{t('pay.step2Desc')}</Text>
 
         {/* Post-submission / Pending / Active / Rejected Status Cards */}
         {isPending && latestSubmission ? (
@@ -619,10 +624,8 @@ export default function PayTabScreen() {
                 <Ionicons name="time-outline" size={24} color="#D97706" />
               </View>
               <View style={styles.statusHeaderText}>
-                <Text style={styles.pendingTitle}>Pending Verification</Text>
-                <Text style={styles.pendingSubtitle}>
-                  Your payment submission is currently under admin review.
-                </Text>
+                <Text style={styles.pendingTitle}>{t('pay.pendingTitle')}</Text>
+                <Text style={styles.pendingSubtitle}>{t('pay.pendingSubtitle')}</Text>
               </View>
               <Badge label="Pending" tone="warning" />
             </View>
@@ -720,8 +723,8 @@ export default function PayTabScreen() {
                       ? styles.segmentBtnTextActive
                       : styles.segmentBtnTextInactive,
                   ]}
-                  numberOfLines={1}>
-                  Method A: Transaction Info
+                  numberOfLines={2}>
+                  {t('pay.methodATab')}
                 </Text>
               </Pressable>
 
@@ -751,8 +754,8 @@ export default function PayTabScreen() {
                       ? styles.segmentBtnTextActive
                       : styles.segmentBtnTextInactive,
                   ]}
-                  numberOfLines={1}>
-                  Method B: Receipt Screenshot
+                  numberOfLines={2}>
+                  {t('pay.methodBTab')}
                 </Text>
               </Pressable>
             </View>
@@ -828,8 +831,8 @@ export default function PayTabScreen() {
                         <View style={styles.uploadIconBlue}>
                           <Ionicons name="images-outline" size={24} color="#2563EB" />
                         </View>
-                        <Text style={styles.uploadBoxTitle}>Browse from Device</Text>
-                        <Text style={styles.uploadBoxSub}>Select from Photos / Gallery</Text>
+                        <Text style={styles.uploadBoxTitle}>{t('pay.browseDevice')}</Text>
+                        <Text style={styles.uploadBoxSub}>{t('pay.browseDeviceSub')}</Text>
                       </Pressable>
 
                       <Pressable
@@ -840,8 +843,8 @@ export default function PayTabScreen() {
                         <View style={styles.uploadIconPurple}>
                           <Ionicons name="camera-outline" size={24} color="#7C3AED" />
                         </View>
-                        <Text style={styles.uploadBoxTitle}>Take Photo</Text>
-                        <Text style={styles.uploadBoxSub}>Capture paper receipt</Text>
+                        <Text style={styles.uploadBoxTitle}>{t('pay.takePhoto')}</Text>
+                        <Text style={styles.uploadBoxSub}>{t('pay.takePhotoSub')}</Text>
                       </Pressable>
                     </View>
                   )}
@@ -881,7 +884,7 @@ export default function PayTabScreen() {
                 ) : (
                   <>
                     <Ionicons name="shield-checkmark-outline" size={20} color="#FFFFFF" />
-                    <Text style={styles.submitBtnText}>Submit Payment Verification</Text>
+                    <Text style={styles.submitBtnText}>{t('pay.submitBtn')}</Text>
                   </>
                 )}
               </Pressable>
@@ -889,6 +892,7 @@ export default function PayTabScreen() {
           </>
         ) : null}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Connect Cloud Account Modal if user hasn't signed in to backend yet */}
       <ModalSheet
@@ -1073,7 +1077,9 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   methodCard: {
-    width: '48%',
+    flexBasis: '47%',
+    flexGrow: 1,
+    minWidth: 136,
     borderRadius: Radius.md,
     padding: Spacing.md,
     backgroundColor: Colors.surface,

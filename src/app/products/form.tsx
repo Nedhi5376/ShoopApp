@@ -83,6 +83,7 @@ export default function ProductFormScreen() {
   );
   const license = usePrototypeStore((s) => s.license);
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const addCategory = usePrototypeStore((s) => s.addCategory);
   const deleteCategory = usePrototypeStore((s) => s.deleteCategory);
   const upsertProduct = usePrototypeStore((s) => s.upsertProduct);
@@ -251,7 +252,7 @@ export default function ProductFormScreen() {
   const onSubmit = (values: ProductFormValues) => {
     if (!existing) {
       const activeCount = products.filter((p) => p.isActive).length;
-      const allowed = canCreateProduct(license, activeCount, freeUsesUsed);
+      const allowed = canCreateProduct(license, activeCount, freeUsesUsed, freeUseLimit);
       if (!allowed.ok) {
         setLimitError(allowed.error.message);
         return;

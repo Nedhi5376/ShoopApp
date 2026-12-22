@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -221,12 +221,18 @@ export default function BackupScreen() {
   return (
     <View style={styles.container}>
       <ScreenHeader title={t('backup.title')} showBack />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled">
         <AppCard style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.label}>{t('backup.statusLabel')}</Text>
             <Badge
-              label={session ? 'Cloud Ready' : t('backup.statusHealthy')}
+              label={session ? t('backup.cloudReady') : t('backup.statusHealthy')}
               tone={session ? 'success' : 'neutral'}
             />
           </View>
@@ -263,37 +269,35 @@ export default function BackupScreen() {
               <Ionicons name="cloud-outline" size={22} color={Colors.primaryDark} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>Cloud Backup & Restore</Text>
-              <Text style={styles.sectionDesc}>
-                Save your shop data safely online and restore it on any phone with your phone number.
-              </Text>
+              <Text style={styles.sectionTitle}>{t('backup.cloudTitle')}</Text>
+              <Text style={styles.sectionDesc}>{t('backup.cloudDesc')}</Text>
             </View>
           </View>
 
           {session ? (
             <View style={{ gap: Spacing.sm }}>
               <View style={styles.accountBox}>
-                <Text style={styles.label}>Connected Account</Text>
+                <Text style={styles.label}>{t('backup.connectedAccount')}</Text>
                 <Text style={styles.accountPhone}>
                   {session.phone || license.linkedAccountPhone || 'Shop Account'}
                 </Text>
               </View>
 
               <AppButton
-                title="Back Up to Cloud Now"
+                title={t('backup.backupNowBtn')}
                 loading={busyCloudBackup}
                 onPress={() => void handleCloudBackup()}
                 testID="btn-cloud-backup"
               />
               <AppButton
-                title="Restore from Cloud"
+                title={t('backup.restoreCloudBtn')}
                 variant="secondary"
                 loading={busyCloudRestore}
                 onPress={() => void handleCloudRestore()}
                 testID="btn-cloud-restore"
               />
               <AppButton
-                title="Switch Account / Log Out"
+                title={t('backup.switchAccountBtn')}
                 variant="ghost"
                 compact
                 onPress={() => void handleLogout()}
@@ -302,7 +306,7 @@ export default function BackupScreen() {
           ) : (
             <View style={{ gap: Spacing.sm }}>
               <AppInput
-                label="Phone Number"
+                label={t('common.phone')}
                 value={phone}
                 onChangeText={setPhone}
                 placeholder="09..."
@@ -310,21 +314,22 @@ export default function BackupScreen() {
                 testID="input-cloud-phone"
               />
               <AppInput
-                label="Password"
+                label={t('sync.passwordLabel')}
                 value={password}
                 onChangeText={setPassword}
-                placeholder="At least 6 characters"
+                placeholder={t('backup.passwordMinPlaceholder')}
                 secureTextEntry
+                allowPasswordToggle
                 testID="input-cloud-password"
               />
               <AppButton
-                title="Log In to Restore / Back Up"
+                title={t('backup.loginCloudBtn')}
                 loading={busyAuth}
                 onPress={() => void handleConnect('login')}
                 testID="btn-cloud-login"
               />
               <AppButton
-                title="Create New Cloud Account"
+                title={t('backup.createCloudBtn')}
                 variant="outline"
                 loading={busyAuth}
                 onPress={() => void handleConnect('register')}
@@ -342,7 +347,7 @@ export default function BackupScreen() {
             testID="btn-toggle-offline-backup">
             <View style={styles.offlineToggleLeft}>
               <Ionicons name="folder-outline" size={18} color={Colors.textSecondary} />
-              <Text style={styles.offlineToggleText}>Offline File Backup (No Internet)</Text>
+              <Text style={styles.offlineToggleText}>{t('backup.offlineToggle')}</Text>
             </View>
             <Ionicons
               name={showOfflineOptions ? 'chevron-up' : 'chevron-down'}
@@ -370,6 +375,7 @@ export default function BackupScreen() {
           ) : null}
         </AppCard>
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <ModalSheet
         visible={pendingSummary !== null}

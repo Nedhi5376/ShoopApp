@@ -36,8 +36,11 @@ export function SummaryCard({
     <AppCard onPress={onPress} style={[styles.card, style]}>
       <View style={styles.topRow}>
         <View style={[styles.iconBox, { backgroundColor: palette.bg }]}>
-          <Ionicons name={icon} size={18} color={palette.fg} />
+          <Ionicons name={icon} size={17} color={palette.fg} />
         </View>
+        {onPress ? (
+          <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} />
+        ) : null}
       </View>
       <Text style={styles.title} numberOfLines={2}>
         {title}
@@ -53,29 +56,31 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     minWidth: '46%',
-    gap: Spacing.xs,
+    gap: Spacing.xs + 2,
     padding: Spacing.md,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 2,
   },
   iconBox: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: Radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
-    ...Typography.caption,
-    fontSize: 12,
+    ...Typography.small,
+    color: Colors.textSecondary,
+    fontWeight: '600',
   },
   value: {
     ...Typography.h3,
+    ...Typography.numeric,
     fontSize: 17,
     fontWeight: '700',
+    color: Colors.text,
   },
 });
