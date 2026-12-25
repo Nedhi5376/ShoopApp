@@ -22,6 +22,7 @@ import {
   formatDateTime,
   formatShortDate,
   getStockStatus,
+  isOpeningDebt,
   isSameLocalDay,
 } from '@/utils/format';
 
@@ -52,8 +53,12 @@ export default function DashboardScreen() {
   const wholesaleReadyCount = products.filter((p) => p.wholesalePrice !== undefined).length;
   const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
 
-  const todaySalesList = sales.filter((s) => isSameLocalDay(s.createdAt));
-  const todayPurchasesList = purchases.filter((p) => isSameLocalDay(p.createdAt));
+  const todaySalesList = sales.filter(
+    (s) => isSameLocalDay(s.createdAt) && !isOpeningDebt(s.invoiceNumber)
+  );
+  const todayPurchasesList = purchases.filter(
+    (p) => isSameLocalDay(p.createdAt) && !isOpeningDebt(p.purchaseNumber)
+  );
   const todayExpensesList = expenses.filter((e) => isSameLocalDay(e.expenseDate));
 
   const todaySalesTotal = todaySalesList.reduce((sum, s) => sum + s.totalAmount, 0);

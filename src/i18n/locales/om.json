@@ -593,5 +593,14 @@
     "copied": "Gara klipboordiitti garagalchameera!",
     "copy": "Garagalchi",
     "copiedShort": "Garagalchameera!"
+  },
+  "fix": {
+    "saveFailed": "Olkaa'uun hin milkoofne. Jijjiiramni dhumaa hin kuufamne ta'uu danda'a. Appii irra deebiin banaa mirkaneessaa.",
+    "chooseVariant": "Gosa filadhu",
+    "serials": "Lakkoofsa siriyaalii (koomaadhaan addaan baasi)",
+    "badSerial": "Lakkoofsi siriyaalii dogoggora",
+    "badDate": "Guyyaa bifa YYYY-MM-DD tiin galchi",
+    "duplicateBarcode": "Baarkoodiin kun oomisha biraa irra jira",
+    "belowCost": "Akeekkachiisa: gatiin gurgurtaa gatii bittaa gadi"
   }
 }

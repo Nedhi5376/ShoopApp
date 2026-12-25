@@ -183,7 +183,7 @@ describe('Phase 3: Core Business Modules (SQLite Transactions, Ledger & Option C
 
     const dbProd = await prodRepo.getById(createdProd.id);
     expect(dbProd?.currentStock).toBe(12); // 10 opening + 5 purchase - 3 sale
-    expect(dbProd?.buyingPrice).toBe(980);
+    expect(dbProd?.buyingPrice).toBe(960); // weighted average cost
 
     expect((await custRepo.getById(cust.id))?.name).toBe('Fatuma Ali');
     expect((await supRepo.getById(sup.id))?.name).toBe('Oromia Grain Mill');

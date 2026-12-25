@@ -229,6 +229,7 @@ export function calculateTotalSupplierPayables(
 }
 
 export function calculateSalesFinancials(sales: Sale[], expenses: Expense[]) {
+  sales = sales.filter((s) => !isOpeningDebt(s.invoiceNumber));
   const revenue = roundMoney(sales.reduce((sum, s) => sum + s.totalAmount, 0));
   const cogs = roundMoney(
     sales.reduce(
@@ -247,4 +248,16 @@ export function getStockStatus(product: Product): 'out' | 'low' | 'ok' {
   if (product.currentStock <= 0) return 'out';
   if (product.currentStock <= product.minimumStock) return 'low';
   return 'ok';
+}
+
+/** Manual opening debts are balances owed, not sales or purchases. */
+export function isOpeningDebt(number: string): boolean {
+  return number.startsWith('DEBT-');
+}
+
+/** Weighted average cost per base unit after receiving new stock. */
+export function averageCost(stock: number, cost: number, inQty: number, inValue: number): number {
+  const have = Math.max(0, stock);
+  if (have + inQty <= 0) return roundMoney(cost);
+  return roundMoney((have * cost + inValue) / (have + inQty));
 }

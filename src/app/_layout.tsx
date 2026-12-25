@@ -5,7 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { AppState } from 'react-native';
+import { AppState, Pressable, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DrawerProvider } from '@/components/navigation/AppDrawer';
@@ -20,6 +20,7 @@ import { usePrototypeStore } from '@/store/usePrototypeStore';
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const saveError = usePrototypeStore((s) => s.saveError);
   useEffect(() => {
     void SplashScreen.hideAsync();
     setRemoteLicenseConfigListener((cfg) => {
@@ -46,6 +47,14 @@ export default function RootLayout() {
       <I18nextProvider i18n={i18n}>
         <DrawerProvider>
           <StatusBar style="dark" />
+          {saveError ? (
+            <Pressable
+              accessibilityRole="alert"
+              onPress={() => usePrototypeStore.setState({ saveError: false })}
+              style={{ backgroundColor: '#B91C1C', padding: 12, paddingTop: 40 }}>
+              <Text style={{ color: '#FFFFFF' }}>{i18n.t('fix.saveFailed')}</Text>
+            </Pressable>
+          ) : null}
           <Stack
             screenOptions={{
               headerShown: false,

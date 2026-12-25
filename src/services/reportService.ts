@@ -13,6 +13,7 @@ import {
   calculateTotalSupplierPayables,
   formatCurrency,
   getStockStatus,
+  isOpeningDebt,
   isSameLocalDay,
   isWithinDays,
   roundMoney,
@@ -77,8 +78,12 @@ export function generateFinancialReport(input: {
 }): FinancialReport {
   const { range, sales, purchases, expenses, payments, products, customers, suppliers } = input;
 
-  const filteredSales = sales.filter((s) => isInRange(s.createdAt, range));
-  const filteredPurchases = purchases.filter((p) => isInRange(p.createdAt, range));
+  const filteredSales = sales.filter(
+    (s) => isInRange(s.createdAt, range) && !isOpeningDebt(s.invoiceNumber)
+  );
+  const filteredPurchases = purchases.filter(
+    (p) => isInRange(p.createdAt, range) && !isOpeningDebt(p.purchaseNumber)
+  );
   const filteredExpenses = expenses.filter((e) => isInRange(e.expenseDate, range));
   const filteredPayments = payments.filter((pay) => isInRange(pay.paymentDate, range));
 

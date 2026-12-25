@@ -11,6 +11,7 @@ import { AppInput } from '@/components/ui/AppInput';
 import { Badge } from '@/components/ui/Badge';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ModalSheet } from '@/components/ui/ModalSheet';
+import { OptionChips } from '@/components/ui/OptionChips';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
@@ -26,7 +27,13 @@ import { formatCurrency, formatDateTime, roundMoney } from '@/utils/format';
 interface CartLine {
   product: Product;
   quantity: number;
+  unitName?: string;
+  variantId?: string;
+  serialText?: string;
 }
+
+const splitSerials = (text?: string) =>
+  (text ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 export default function SalesScreen() {
   const { t } = useTranslation();
@@ -47,6 +54,8 @@ export default function SalesScreen() {
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const recordSale = usePrototypeStore((s) => s.recordSale);
+  const productVariants = usePrototypeStore((s) => s.productVariants);
+  const productSerials = usePrototypeStore((s) => s.productSerials);
   const addCustomer = usePrototypeStore((s) => s.addCustomer);
 
   const [tab, setTab] = useState<'new' | 'history'>(
@@ -129,13 +138,15 @@ export default function SalesScreen() {
         product: line.product,
         quantity: line.quantity,
         productUnits,
+        unitName: line.unitName,
+        variant: productVariants.find((v) => v.id === line.variantId),
         customerId: activeCustomerId,
         customerPrices: featureConfig.enableCustomerPricing ? customerPrices : [],
         preferWholesale: featureConfig.enableWholesalePricing && preferWholesale,
       });
       return { ...line, ...resolved };
     });
-  }, [cart, selectedCustomerId, productUnits, customerPrices, featureConfig.enableCustomerPricing, featureConfig.enableWholesalePricing, preferWholesale]);
+  }, [cart, selectedCustomerId, productVariants, productUnits, customerPrices, featureConfig.enableCustomerPricing, featureConfig.enableWholesalePricing, preferWholesale]);
 
   const subtotal = useMemo(
     () => roundMoney(resolvedCartLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)),
@@ -151,6 +162,25 @@ export default function SalesScreen() {
         : Math.min(totalAmount, Math.max(0, Number(amountPaidText) || 0));
   const remainingDebt = Math.max(0, roundMoney(totalAmount - effectivePaid));
 
+  const variantsOf = (productId: string) =>
+    productVariants.filter((v) => v.productId === productId && v.isActive);
+
+  /** Largest quantity of the chosen unit that the stock can cover. */
+  const maxQty = (line: CartLine) => {
+    const variant = productVariants.find((v) => v.id === line.variantId);
+    const unit = productUnits.find(
+      (u) => u.productId === line.product.id && u.unitName === (line.unitName ?? line.product.unit)
+    );
+    const stock = variant ? variant.currentStock : line.product.currentStock;
+    const factor = unit && unit.conversionFactor > 0 ? unit.conversionFactor : 1;
+    return Math.floor((stock / factor) * 100) / 100;
+  };
+
+  const patchLine = (productId: string, patch: Partial<CartLine>) => {
+    setErrorMsg(undefined);
+    setCart((prev) => prev.map((c) => (c.product.id === productId ? { ...c, ...patch } : c)));
+  };
+
   const addToCart = (product: Product) => {
     setErrorMsg(undefined);
     if (product.currentStock <= 0) {
@@ -160,7 +190,7 @@ export default function SalesScreen() {
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id);
       if (existing) {
-        if (existing.quantity >= product.currentStock) {
+        if (existing.quantity + 1 > maxQty(existing)) {
           setErrorMsg(t('sales.insufficientStock', { name: product.name }));
           return prev;
         }
@@ -185,7 +215,7 @@ export default function SalesScreen() {
         .map((c) => {
           if (c.product.id !== productId) return c;
           const next = c.quantity + delta;
-          if (next > c.product.currentStock) {
+          if (delta > 0 && next > maxQty(c)) {
             setErrorMsg(t('sales.insufficientStock', { name: c.product.name }));
             return c;
           }
@@ -207,9 +237,9 @@ export default function SalesScreen() {
       prev
         .map((c) => {
           if (c.product.id !== productId) return c;
-          if (parsed > c.product.currentStock) {
+          if (parsed > maxQty(c)) {
             setErrorMsg(t('sales.insufficientStock', { name: c.product.name }));
-            return { ...c, quantity: c.product.currentStock };
+            return { ...c, quantity: Math.floor(maxQty(c)) };
           }
           return { ...c, quantity: parsed };
         })
@@ -243,6 +273,31 @@ export default function SalesScreen() {
       return;
     }
 
+    for (const line of resolvedCartLines) {
+      const name = line.product.name;
+      if (variantsOf(line.product.id).length > 0 && !line.variantId) {
+        setErrorMsg(`${t('fix.chooseVariant')}: ${name}`);
+        return;
+      }
+      if (line.quantity > maxQty(line)) {
+        setErrorMsg(t('sales.insufficientStock', { name }));
+        return;
+      }
+      const serials = splitSerials(line.serialText);
+      const known = serials.every((sn) =>
+        productSerials.some(
+          (s) =>
+            s.productId === line.product.id &&
+            s.status === 'in_stock' &&
+            (s.serialNumber === sn || s.imei === sn)
+        )
+      );
+      if (!known || new Set(serials).size !== serials.length || serials.length > line.quantity * line.conversionFactor) {
+        setErrorMsg(`${t('fix.badSerial')}: ${name}`);
+        return;
+      }
+    }
+
     const sale = recordSale({
       customerId: selectedCustomerId === 'walkin' ? undefined : selectedCustomerId,
       items: resolvedCartLines.map((line) => ({
@@ -252,6 +307,9 @@ export default function SalesScreen() {
         unitPrice: line.unitPrice,
         priceTier: line.priceTier,
         conversionFactor: line.conversionFactor,
+        variantId: line.variantId,
+        variantLabel: productVariants.find((v) => v.id === line.variantId)?.variantName,
+        serialNumbers: splitSerials(line.serialText),
       })),
       discount,
       paidAmount: effectivePaid,
@@ -395,7 +453,29 @@ export default function SalesScreen() {
             ) : (
               <View style={styles.cartList}>
                 {resolvedCartLines.map((line) => (
-                  <View key={line.product.id} style={styles.cartRow}>
+                  <View key={line.product.id}>
+                  {productUnits.some((u) => u.productId === line.product.id) ? (
+                    <OptionChips
+                      options={[line.product.unit, ...productUnits.filter((u) => u.productId === line.product.id && u.unitName !== line.product.unit).map((u) => u.unitName)].map((u) => ({ id: u, label: u }))}
+                      selected={line.unitName}
+                      onSelect={(unitName) => patchLine(line.product.id, { unitName, quantity: 1 })}
+                    />
+                  ) : null}
+                  {variantsOf(line.product.id).length > 0 ? (
+                    <OptionChips
+                      options={variantsOf(line.product.id).map((v) => ({ id: v.id, label: `${v.variantName} (${v.currentStock})` }))}
+                      selected={line.variantId}
+                      onSelect={(variantId) => patchLine(line.product.id, { variantId, quantity: 1 })}
+                    />
+                  ) : null}
+                  {line.product.trackSerials ? (
+                    <AppInput
+                      label={t('fix.serials')}
+                      value={line.serialText ?? ''}
+                      onChangeText={(serialText) => patchLine(line.product.id, { serialText })}
+                    />
+                  ) : null}
+                  <View style={styles.cartRow}>
                     <View style={styles.cartInfo}>
                       <Text style={styles.cartName}>{line.product.name}</Text>
                       <Text style={styles.cartUnitPrice}>
@@ -431,6 +511,7 @@ export default function SalesScreen() {
                     <Text style={styles.lineTotal}>
                       {formatCurrency(line.unitPrice * line.quantity, currency)}
                     </Text>
+                  </View>
                   </View>
                 ))}
               </View>

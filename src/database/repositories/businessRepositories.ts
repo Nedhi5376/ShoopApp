@@ -26,7 +26,7 @@ import type {
 } from '@/types/domain';
 import { generateId } from '@/utils/crypto';
 import { AppError } from '@/utils/errors';
-import { roundMoney } from '@/utils/format';
+import { averageCost, roundMoney } from '@/utils/format';
 
 /**
  * Queues a domain mutation into sync_outbox inside the caller's active SQLite transaction.
@@ -503,6 +503,45 @@ interface SaleItemRow {
   unit_price: number;
   unit_cost_snapshot: number;
   total: number;
+  variant_id?: string | null;
+  variant_label?: string | null;
+  price_tier?: string | null;
+  conversion_factor?: number | null;
+  serial_numbers?: string | null;
+}
+
+function parseSerials(raw?: string | null): string[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveSaleItemExtras(db: SQLiteDatabaseLike, i: SaleItem): Promise<void> {
+  await db.runAsync(
+    'UPDATE sale_items SET variant_id = ?, variant_label = ?, price_tier = ?, conversion_factor = ?, serial_numbers = ? WHERE id = ?',
+    i.variantId ?? null,
+    i.variantLabel ?? null,
+    i.priceTier ?? null,
+    i.conversionFactor ?? 1,
+    i.serialNumbers ? JSON.stringify(i.serialNumbers) : null,
+    i.id
+  );
+}
+
+async function savePurchaseItemExtras(db: SQLiteDatabaseLike, i: PurchaseItem): Promise<void> {
+  await db.runAsync(
+    'UPDATE purchase_items SET variant_id = ?, variant_label = ?, conversion_factor = ?, serial_numbers = ?, expiry_date = ? WHERE id = ?',
+    i.variantId ?? null,
+    i.variantLabel ?? null,
+    i.conversionFactor ?? 1,
+    i.serialNumbers ? JSON.stringify(i.serialNumbers) : null,
+    i.expiryDate ?? null,
+    i.id
+  );
 }
 
 export class SqliteSaleRepository {
@@ -532,6 +571,11 @@ export class SqliteSaleRepository {
           unitPrice: r.unit_price,
           unitCostSnapshot: r.unit_cost_snapshot,
           total: r.total,
+          variantId: r.variant_id ?? undefined,
+          variantLabel: r.variant_label ?? undefined,
+          priceTier: (r.price_tier ?? undefined) as SaleItem['priceTier'],
+          conversionFactor: r.conversion_factor ?? undefined,
+          serialNumbers: parseSerials(r.serial_numbers),
         });
         itemsBySale.set(r.sale_id, list);
       }
@@ -595,10 +639,11 @@ export class SqliteSaleRepository {
 
           await this.db.runAsync(
             'UPDATE products SET current_stock = MAX(0, current_stock - ?), updated_at = ? WHERE id = ?',
-            item.quantity,
+            roundMoney(item.quantity * (item.conversionFactor ?? 1)),
             sale.createdAt,
             item.productId
           );
+          await saveSaleItemExtras(this.db, item);
         }
 
         for (const mov of movements) {
@@ -635,6 +680,11 @@ interface PurchaseItemRow {
   quantity: number;
   unit_cost: number;
   total: number;
+  variant_id?: string | null;
+  variant_label?: string | null;
+  conversion_factor?: number | null;
+  serial_numbers?: string | null;
+  expiry_date?: string | null;
 }
 
 export class SqlitePurchaseRepository {
@@ -663,6 +713,11 @@ export class SqlitePurchaseRepository {
           quantity: r.quantity,
           unitCost: r.unit_cost,
           total: r.total,
+          variantId: r.variant_id ?? undefined,
+          variantLabel: r.variant_label ?? undefined,
+          conversionFactor: r.conversion_factor ?? undefined,
+          serialNumbers: parseSerials(r.serial_numbers),
+          expiryDate: r.expiry_date ?? undefined,
         });
         itemsByPurchase.set(r.purchase_id, list);
       }
@@ -729,13 +784,30 @@ export class SqlitePurchaseRepository {
           const baseQty = roundMoney(item.quantity * factor);
           const baseUnitCost = roundMoney(item.unitCost / factor);
 
+          const share = purchase.subtotal > 0 ? purchase.totalAmount / purchase.subtotal : 1;
+          const current = await this.db.getFirstAsync<{ current_stock: number; buying_price: number }>(
+            'SELECT * FROM products WHERE id = ? LIMIT 1',
+            item.productId
+          );
+          const newCost = current
+            ? averageCost(current.current_stock, current.buying_price, baseQty, item.total * share)
+            : baseUnitCost;
+
           await this.db.runAsync(
             'UPDATE products SET current_stock = current_stock + ?, buying_price = ?, updated_at = ? WHERE id = ?',
             baseQty,
-            baseUnitCost,
+            newCost,
             purchase.createdAt,
             item.productId
           );
+          if (item.expiryDate) {
+            await this.db.runAsync(
+              'UPDATE products SET expiry_date = ? WHERE id = ?',
+              item.expiryDate,
+              item.productId
+            );
+          }
+          await savePurchaseItemExtras(this.db, item);
         }
 
         for (const mov of movements) {
@@ -1173,6 +1245,7 @@ export async function replaceShopBusinessDataInTransaction(
           item.unitCost,
           item.total
         );
+        await savePurchaseItemExtras(db, item);
       }
     }
 
@@ -1226,6 +1299,7 @@ export async function replaceShopBusinessDataInTransaction(
           item.unitCostSnapshot,
           item.total
         );
+        await saveSaleItemExtras(db, item);
       }
     }
 

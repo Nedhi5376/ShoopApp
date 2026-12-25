@@ -161,7 +161,7 @@ export default function ProductFormScreen() {
     handleSubmit,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, dirtyFields },
   } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema) as never,
     defaultValues: {
@@ -259,7 +259,27 @@ export default function ProductFormScreen() {
       }
     }
     setLimitError(undefined);
-    const effectiveStock = hasAnyVariants ? totalVariantStock : values.currentStock;
+    const barcode = values.barcode?.trim();
+    if (barcode && products.some((p) => p.id !== existing?.id && p.isActive && p.barcode === barcode)) {
+      setLimitError(t('fix.duplicateBarcode'));
+      return;
+    }
+    const expiry = values.expiryDate?.trim();
+    if (expiry && (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) || Number.isNaN(Date.parse(expiry)))) {
+      setLimitError(t('fix.badDate'));
+      return;
+    }
+    // Existing stock is the truth: never rebuild it from old variant totals.
+    const draftStock = draftVariants.reduce((sum, v) => sum + v.stock, 0);
+    const effectiveStock = existing
+      ? hasAnyVariants
+        ? existing.currentStock + draftStock
+        : dirtyFields.currentStock
+          ? values.currentStock
+          : existing.currentStock
+      : hasAnyVariants
+        ? totalVariantStock
+        : values.currentStock;
     const saved = upsertProduct(
       {
         ...values,
@@ -331,6 +351,9 @@ export default function ProductFormScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled">
+        {Number(watch('sellingPrice')) < Number(watch('buyingPrice')) ? (
+          <Text style={{ color: '#B45309' }}>{t('fix.belowCost')}</Text>
+        ) : null}
         {limitError ? (
           <View style={styles.limitBanner}>
             <Text style={styles.limitText}>{limitError}</Text>
