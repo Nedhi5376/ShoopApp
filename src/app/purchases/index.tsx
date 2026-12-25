@@ -442,21 +442,32 @@ export default function PurchasesScreen() {
                 <Text style={styles.prodCost}>
                   {formatCurrency(p.buyingPrice, currency)} / {p.unit}
                 </Text>
+                <Text style={styles.prodStock}>
+                  {t('products.currentStock')}: {p.currentStock} {p.unit}
+                </Text>
               </Pressable>
             ))}
           </ScrollView>
 
-          {lines.map((line) => (
-            <AppCard key={line.product.id} style={styles.lineCard}>
-              <View style={styles.lineTop}>
-                <Text style={styles.lineTitle}>{line.product.name}</Text>
-                <Pressable
-                  onPress={() =>
-                    setLines((prev) => prev.filter((x) => x.product.id !== line.product.id))
-                  }>
-                  <Text style={styles.removeTxt}>{t('common.delete')}</Text>
-                </Pressable>
-              </View>
+          {lines.map((line) => {
+            const latestProduct =
+              products.find((p) => p.id === line.product.id) ?? line.product;
+            return (
+              <AppCard key={line.product.id} style={styles.lineCard}>
+                <View style={styles.lineTop}>
+                  <View style={styles.lineInfo}>
+                    <Text style={styles.lineTitle}>{latestProduct.name}</Text>
+                    <Text style={styles.lineStock}>
+                      {t('products.currentStock')}: {latestProduct.currentStock} {latestProduct.unit}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() =>
+                      setLines((prev) => prev.filter((x) => x.product.id !== line.product.id))
+                    }>
+                    <Text style={styles.removeTxt}>{t('common.delete')}</Text>
+                  </Pressable>
+                </View>
               {productUnits.some((u) => u.productId === line.product.id) ? (
                 <OptionChips
                   options={[line.product.unit, ...productUnits.filter((u) => u.productId === line.product.id && u.unitName !== line.product.unit).map((u) => u.unitName)].map((u) => ({ id: u, label: u }))}
@@ -504,7 +515,8 @@ export default function PurchasesScreen() {
                 />
               </View>
             </AppCard>
-          ))}
+            );
+          })}
 
           <AppInput
             label={`${t('common.discount')} (${t('common.optional')})`}
@@ -723,9 +735,12 @@ const styles = StyleSheet.create({
   },
   prodName: { ...Typography.bodyMedium, fontSize: 13 },
   prodCost: { ...Typography.caption, fontSize: 12 },
+  prodStock: { fontSize: 11, color: Colors.textMuted },
   lineCard: { gap: Spacing.sm },
-  lineTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm },
-  lineTitle: { ...Typography.bodyMedium, flex: 1 },
+  lineTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.sm },
+  lineInfo: { flex: 1, gap: 2 },
+  lineTitle: { ...Typography.bodyMedium },
+  lineStock: { fontSize: 12, color: Colors.textMuted },
   removeTxt: { color: Colors.error, fontSize: 12, fontWeight: '700' },
   rowInputs: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
   half: { flex: 1, minWidth: 130 },
