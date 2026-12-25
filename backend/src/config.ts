@@ -2,6 +2,16 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// Development defaults are only allowed when NODE_ENV says so.
+if (!['development', 'test'].includes(process.env.NODE_ENV ?? '')) {
+  for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'ADMIN_API_KEY']) {
+    const value = process.env[key];
+    if (!value || value.startsWith('change-me')) {
+      throw new Error(`Set a real ${key} before starting the server.`);
+    }
+  }
+}
+
 export const backendConfig = {
   port: Number(process.env.PORT ?? 4000),
   jwtAccessSecret:

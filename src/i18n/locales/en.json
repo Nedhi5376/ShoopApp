@@ -593,5 +593,14 @@
     "copied": "Copied to clipboard!",
     "copy": "Copy",
     "copiedShort": "Copied!"
+  },
+  "fix": {
+    "saveFailed": "Save failed. Your last change may not be stored. Restart the app and check it.",
+    "chooseVariant": "Choose a variant",
+    "serials": "Serial numbers (separate with commas)",
+    "badSerial": "Serial numbers are wrong",
+    "badDate": "Use date format YYYY-MM-DD",
+    "duplicateBarcode": "Another product has this barcode",
+    "belowCost": "Warning: selling price is below buying price"
   }
 }

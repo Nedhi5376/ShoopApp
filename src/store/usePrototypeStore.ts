@@ -43,7 +43,7 @@ import type {
   StockMovement,
   Supplier,
 } from '@/types/domain';
-import { roundMoney } from '@/utils/format';
+import { averageCost, roundMoney } from '@/utils/format';
 
 interface PrototypeState {
   // Auth & onboarding prototype state
@@ -112,6 +112,7 @@ interface PrototypeState {
     lastBackupAt?: string;
     lastSyncAt?: string;
   }) => void;
+  saveError?: boolean;
   setSyncStatus: (status: 'idle' | 'syncing' | 'synced' | 'error') => void;
   applySyncSnapshot: (snapshot: {
     products: Product[];
@@ -227,6 +228,12 @@ interface PrototypeState {
   syncRemoteLicenseStatus: (status: LicenseStatus, feeAmount?: number, currency?: string) => void;
   updateRemoteLicenseConfig: (cfg: Partial<RemoteLicenseConfig>) => void;
   linkAccountPhone: (phone: string) => void;
+}
+
+/** Shows a visible warning when a local save fails. */
+function reportSaveError(error: unknown): void {
+  console.error('Local save failed', error);
+  usePrototypeStore.setState({ saveError: true });
 }
 
 const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -348,7 +355,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
 
   setLanguage: (lang) => {
     void changeAppLanguage(lang);
-    void foundationPersistence.saveLanguage(lang).catch(() => undefined);
+    void foundationPersistence.saveLanguage(lang).catch(reportSaveError);
     set((state) => ({
       language: lang,
       shop: { ...state.shop, defaultLanguage: lang },
@@ -356,13 +363,13 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
 
   completeOnboarding: () => {
-    void foundationPersistence.saveOnboardingCompleted(true).catch(() => undefined);
+    void foundationPersistence.saveOnboardingCompleted(true).catch(reportSaveError);
     set({ hasCompletedOnboarding: true });
   },
 
   setPinAndUnlock: (pin) => {
     const shopId = get().shop.id;
-    void authService.setPin(pin, 'user-owner-1', shopId).catch(() => undefined);
+    void authService.setPin(pin, 'user-owner-1', shopId).catch(reportSaveError);
     set({
       pinCode: pin,
       hasPinConfigured: true,
@@ -373,7 +380,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   unlockWithPin: (pin) => {
     if (pin === get().pinCode) {
       const shopId = get().shop.id;
-      void authService.setSessionUnlocked('user-owner-1', shopId).catch(() => undefined);
+      void authService.setSessionUnlocked('user-owner-1', shopId).catch(reportSaveError);
       set({ isAuthenticated: true });
       return true;
     }
@@ -381,7 +388,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
 
   lockApp: () => {
-    void authService.lockSession().catch(() => undefined);
+    void authService.lockSession().catch(reportSaveError);
     set({ isAuthenticated: false });
   },
 
@@ -393,14 +400,14 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         ...updates,
         featureConfig: resolveFeatureConfig(businessType, updates.featureConfig ?? state.shop.featureConfig),
       };
-      void foundationPersistence.saveShopProfile(nextShop, true).catch(() => undefined);
+      void foundationPersistence.saveShopProfile(nextShop, true).catch(reportSaveError);
       const businessTypeChanged = Boolean(updates.businessType && updates.businessType !== state.shop.businessType);
       const shouldUpdateCategories = Boolean(updates.businessType) && (state.products.length === 0 || businessTypeChanged);
       const nextCategories = shouldUpdateCategories
         ? buildDefaultCategoriesForBusiness(nextShop.id, businessType)
         : state.categories;
       if (shouldUpdateCategories) {
-        void businessPersistence.saveCategoriesForShop(nextShop.id, nextCategories).catch(() => undefined);
+        void businessPersistence.saveCategoriesForShop(nextShop.id, nextCategories).catch(reportSaveError);
       }
       const existsInShops = state.shops.some((s) => s.id === nextShop.id);
       return {
@@ -421,7 +428,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         ...updates,
         featureConfig: resolveFeatureConfig(businessType, updates.featureConfig ?? state.shop.featureConfig),
       };
-      void foundationPersistence.saveShopProfile(nextShop, false).catch(() => undefined);
+      void foundationPersistence.saveShopProfile(nextShop, false).catch(reportSaveError);
       return {
         shop: nextShop,
         shops: state.shops.map((s) => (s.id === nextShop.id ? nextShop : s)),
@@ -456,11 +463,11 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       currency: newShop.currency ?? state.license.currency ?? INITIAL_LICENSE.currency,
       deviceId: state.license.deviceId ?? INITIAL_LICENSE.deviceId,
     };
-    void foundationPersistence.saveShopProfile(newShop, true).catch(() => undefined);
-    void foundationPersistence.saveLicense(newShop.id, freshLicense).catch(() => undefined);
-    void foundationPersistence.saveFreeUsesUsed(0, newShop.id).catch(() => undefined);
-    void businessPersistence.setActiveShopId(newShop.id).catch(() => undefined);
-    void businessPersistence.saveCategoriesForShop(newShop.id, nextCategories).catch(() => undefined);
+    void foundationPersistence.saveShopProfile(newShop, true).catch(reportSaveError);
+    void foundationPersistence.saveLicense(newShop.id, freshLicense).catch(reportSaveError);
+    void foundationPersistence.saveFreeUsesUsed(0, newShop.id).catch(reportSaveError);
+    void businessPersistence.setActiveShopId(newShop.id).catch(reportSaveError);
+    void businessPersistence.saveCategoriesForShop(newShop.id, nextCategories).catch(reportSaveError);
     set({
       hasCompletedShopSetup: true,
       shop: newShop,
@@ -498,7 +505,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const state = get();
     const target = state.shops.find((s) => s.id === shopId);
     if (!target || target.id === state.shop.id) return;
-    void businessPersistence.setActiveShopId(target.id).catch(() => undefined);
+    void businessPersistence.setActiveShopId(target.id).catch(reportSaveError);
     const targetLicense: LicenseInfo = state.licensesByShop[target.id] ?? {
       status: 'trial',
       trialEndsAt: new Date(Date.now() + 30 * 86400000).toISOString(),
@@ -552,7 +559,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           createdAt: now,
           updatedAt: now,
         };
-    void businessPersistence.saveProductVariant(variant).catch(() => undefined);
+    void businessPersistence.saveProductVariant(variant).catch(reportSaveError);
     set({
       productVariants: existing
         ? state.productVariants.map((v) => (v.id === variant.id ? variant : v))
@@ -575,7 +582,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           createdAt: now,
           updatedAt: now,
         };
-    void businessPersistence.saveProductUnit(unit).catch(() => undefined);
+    void businessPersistence.saveProductUnit(unit).catch(reportSaveError);
     set({
       productUnits: existing
         ? state.productUnits.map((u) => (u.id === unit.id ? unit : u))
@@ -598,7 +605,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           createdAt: now,
           updatedAt: now,
         };
-    void businessPersistence.saveProductSerial(serial).catch(() => undefined);
+    void businessPersistence.saveProductSerial(serial).catch(reportSaveError);
     set({
       productSerials: existing
         ? state.productSerials.map((s) => (s.id === serial.id ? serial : s))
@@ -628,7 +635,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           createdAt: now,
           updatedAt: now,
         };
-    void businessPersistence.saveCustomerPrice(price).catch(() => undefined);
+    void businessPersistence.saveCustomerPrice(price).catch(reportSaveError);
     set({
       customerPrices: existing
         ? state.customerPrices.map((p) => (p.id === price.id ? price : p))
@@ -649,7 +656,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       name: trimmed,
     };
     const nextCategories = [...state.categories, created];
-    void businessPersistence.saveCategoriesForShop(state.shop.id, nextCategories).catch(() => undefined);
+    void businessPersistence.saveCategoriesForShop(state.shop.id, nextCategories).catch(reportSaveError);
     set({
       categories: nextCategories,
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -666,7 +673,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       return { ok: false, reason: 'in_use' };
     }
     const nextCategories = state.categories.filter((c) => c.id !== id);
-    void businessPersistence.saveCategoriesForShop(state.shop.id, nextCategories).catch(() => undefined);
+    void businessPersistence.saveCategoriesForShop(state.shop.id, nextCategories).catch(reportSaveError);
     set({
       categories: nextCategories,
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -675,7 +682,11 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
 
   deleteProductVariant: (id) => {
-    void businessPersistence.deleteProductVariant(id).catch(() => undefined);
+    const removed = get().productVariants.find((v) => v.id === id);
+    if (removed && removed.currentStock > 0) {
+      get().adjustStock(removed.productId, -removed.currentStock, 'Variant deleted');
+    }
+    void businessPersistence.deleteProductVariant(id).catch(reportSaveError);
     set((state) => ({
       productVariants: state.productVariants.filter((v) => v.id !== id),
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -683,7 +694,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
 
   deleteProductUnit: (id) => {
-    void businessPersistence.deleteProductUnit(id).catch(() => undefined);
+    void businessPersistence.deleteProductUnit(id).catch(reportSaveError);
     set((state) => ({
       productUnits: state.productUnits.filter((u) => u.id !== id),
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -691,7 +702,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
 
   deleteProductSerial: (id) => {
-    void businessPersistence.deleteProductSerial(id).catch(() => undefined);
+    void businessPersistence.deleteProductSerial(id).catch(reportSaveError);
     set((state) => ({
       productSerials: state.productSerials.filter((s) => s.id !== id),
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -699,7 +710,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   },
 
   deleteCustomerPrice: (id) => {
-    void businessPersistence.deleteCustomerPrice(id).catch(() => undefined);
+    void businessPersistence.deleteCustomerPrice(id).catch(reportSaveError);
     set((state) => ({
       customerPrices: state.customerPrices.filter((p) => p.id !== id),
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -710,8 +721,24 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const now = new Date().toISOString();
     const state = get();
     if (existingId) {
+      const before = state.products.find((p) => p.id === existingId);
+      const delta = before ? roundMoney((data.currentStock ?? before.currentStock) - before.currentStock) : 0;
+      const movement: StockMovement | undefined = delta
+        ? {
+            id: makeId('sm'),
+            shopId: state.shop.id,
+            productId: existingId,
+            movementType: 'adjustment',
+            quantityDelta: delta,
+            referenceType: 'adjustment',
+            referenceId: makeId('adj'),
+            note: 'Stock edited in product form',
+            createdAt: now,
+          }
+        : undefined;
       let updatedProduct!: Product;
       set({
+        stockMovements: movement ? [movement, ...state.stockMovements] : state.stockMovements,
         products: state.products.map((p) => {
           if (p.id !== existingId) return p;
           updatedProduct = { ...p, ...data, updatedAt: now };
@@ -719,7 +746,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         }),
         pendingSyncCount: state.pendingSyncCount + 1,
       });
-      void businessPersistence.saveProduct(updatedProduct).catch(() => undefined);
+      void businessPersistence.saveProduct(updatedProduct, movement).catch(reportSaveError);
       return updatedProduct;
     }
 
@@ -748,9 +775,9 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(reportSaveError);
     }
-    void businessPersistence.saveProduct(created, openingMovement).catch(() => undefined);
+    void businessPersistence.saveProduct(created, openingMovement).catch(reportSaveError);
     set({
       products: [created, ...state.products],
       stockMovements: openingMovement
@@ -767,7 +794,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     set((state) => {
       const target = state.products.find((p) => p.id === id);
       if (target) {
-        void businessPersistence.setProductArchived(id, !target.isActive).catch(() => undefined);
+        void businessPersistence.setProductArchived(id, !target.isActive).catch(reportSaveError);
       }
       return {
         products: state.products.map((p) => (p.id === id ? { ...p, isActive: !p.isActive } : p)),
@@ -792,7 +819,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         createdAt: now,
       };
       if (existing) {
-        void businessPersistence.adjustStock(productId, movement, nextStock).catch(() => undefined);
+        void businessPersistence.adjustStock(productId, movement, nextStock).catch(reportSaveError);
       }
       return {
         products: state.products.map((p) =>
@@ -811,12 +838,12 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       shopId: get().shop.id,
       createdAt: new Date().toISOString(),
     };
-    void businessPersistence.saveCustomer(customer).catch(() => undefined);
+    void businessPersistence.saveCustomer(customer).catch(reportSaveError);
     set((state) => {
       const nextFreeUses =
         state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
       if (state.license.status !== 'active') {
-        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(reportSaveError);
       }
       return {
         customers: [customer, ...state.customers],
@@ -833,7 +860,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       const nextCustomers = state.customers.map((c) => (c.id === id ? { ...c, ...updates } : c));
       const updated = nextCustomers.find((c) => c.id === id);
       if (updated) {
-        void businessPersistence.saveCustomer(updated).catch(() => undefined);
+        void businessPersistence.saveCustomer(updated).catch(reportSaveError);
       }
       return {
         customers: nextCustomers,
@@ -848,12 +875,12 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       shopId: get().shop.id,
       createdAt: new Date().toISOString(),
     };
-    void businessPersistence.saveSupplier(supplier).catch(() => undefined);
+    void businessPersistence.saveSupplier(supplier).catch(reportSaveError);
     set((state) => {
       const nextFreeUses =
         state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
       if (state.license.status !== 'active') {
-        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(reportSaveError);
       }
       return {
         suppliers: [supplier, ...state.suppliers],
@@ -870,7 +897,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       const nextSuppliers = state.suppliers.map((s) => (s.id === id ? { ...s, ...updates } : s));
       const updated = nextSuppliers.find((s) => s.id === id);
       if (updated) {
-        void businessPersistence.saveSupplier(updated).catch(() => undefined);
+        void businessPersistence.saveSupplier(updated).catch(reportSaveError);
       }
       return {
         suppliers: nextSuppliers,
@@ -949,6 +976,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
 
     const soldSerialSet = new Set(saleItems.flatMap((i) => i.serialNumbers ?? []));
     const nextSerials = state.productSerials.map((s) => {
+      if (!items.some((i) => i.product.id === s.productId)) return s;
       if (!soldSerialSet.has(s.serialNumber) && !soldSerialSet.has(s.imei ?? '')) return s;
       const prod = items.find((i) => i.product.id === s.productId)?.product;
       const warrantyMonths = prod?.warrantyMonths;
@@ -963,7 +991,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         warrantyEndsAt,
         updatedAt: now,
       };
-      void businessPersistence.saveProductSerial(updatedSerial).catch(() => undefined);
+      void businessPersistence.saveProductSerial(updatedSerial).catch(reportSaveError);
       return updatedSerial;
     });
 
@@ -977,17 +1005,17 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         currentStock: Math.max(0, roundMoney(v.currentStock - soldQty)),
         updatedAt: now,
       };
-      void businessPersistence.saveProductVariant(updatedVariant).catch(() => undefined);
+      void businessPersistence.saveProductVariant(updatedVariant).catch(reportSaveError);
       return updatedVariant;
     });
 
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(reportSaveError);
     }
 
-    void businessPersistence.recordSale(sale, movements).catch(() => undefined);
+    void businessPersistence.recordSale(sale, movements).catch(reportSaveError);
 
     set({
       sales: [sale, ...state.sales],
@@ -1031,10 +1059,10 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(reportSaveError);
     }
 
-    void businessPersistence.recordSale(sale, []).catch(() => undefined);
+    void businessPersistence.recordSale(sale, []).catch(reportSaveError);
 
     set({
       sales: [sale, ...state.sales],
@@ -1066,10 +1094,10 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(reportSaveError);
     }
 
-    void businessPersistence.recordPurchase(purchase, []).catch(() => undefined);
+    void businessPersistence.recordPurchase(purchase, []).catch(reportSaveError);
 
     set({
       purchases: [purchase, ...state.purchases],
@@ -1153,7 +1181,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           updatedAt: now,
         };
         newSerials.push(serial);
-        void businessPersistence.saveProductSerial(serial).catch(() => undefined);
+        void businessPersistence.saveProductSerial(serial).catch(reportSaveError);
       }
     }
 
@@ -1167,17 +1195,17 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         currentStock: roundMoney(v.currentStock + boughtQty),
         updatedAt: now,
       };
-      void businessPersistence.saveProductVariant(updatedVariant).catch(() => undefined);
+      void businessPersistence.saveProductVariant(updatedVariant).catch(reportSaveError);
       return updatedVariant;
     });
 
     const nextFreeUses =
       state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
     if (state.license.status !== 'active') {
-      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+      void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(reportSaveError);
     }
 
-    void businessPersistence.recordPurchase(purchase, movements).catch(() => undefined);
+    void businessPersistence.recordPurchase(purchase, movements).catch(reportSaveError);
 
     set({
       purchases: [purchase, ...state.purchases],
@@ -1189,11 +1217,18 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           0
         );
         const lastBought = matching[matching.length - 1];
-        const factor = lastBought.conversionFactor && lastBought.conversionFactor > 0 ? lastBought.conversionFactor : 1;
+        const share = subtotal > 0 ? totalAmount / subtotal : 1;
+        let stock = p.currentStock;
+        let cost = p.buyingPrice;
+        for (const i of matching) {
+          const qty = roundMoney(i.quantity * (i.conversionFactor ?? 1));
+          cost = averageCost(stock, cost, qty, i.total * share);
+          stock = roundMoney(stock + qty);
+        }
         return {
           ...p,
           currentStock: roundMoney(p.currentStock + totalBaseBought),
-          buyingPrice: roundMoney(lastBought.unitCost / factor),
+          buyingPrice: cost,
           expiryDate: lastBought.expiryDate ?? p.expiryDate,
           updatedAt: now,
         };
@@ -1223,7 +1258,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       paymentDate: new Date().toISOString(),
       notes,
     };
-    void businessPersistence.recordPayment(payment).catch(() => undefined);
+    void businessPersistence.recordPayment(payment).catch(reportSaveError);
     set((state) => ({
       payments: [payment, ...state.payments],
       pendingSyncCount: state.pendingSyncCount + 1,
@@ -1237,12 +1272,12 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       id: makeId('exp'),
       shopId: get().shop.id,
     };
-    void businessPersistence.addExpense(expense).catch(() => undefined);
+    void businessPersistence.addExpense(expense).catch(reportSaveError);
     set((state) => {
       const nextFreeUses =
         state.license.status === 'active' ? state.freeUsesUsed : state.freeUsesUsed + 1;
       if (state.license.status !== 'active') {
-        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(() => undefined);
+        void foundationPersistence.saveFreeUsesUsed(nextFreeUses, state.shop.id).catch(reportSaveError);
       }
       return {
         expenses: [expense, ...state.expenses],
@@ -1278,14 +1313,14 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       expenses: s.expenses,
       stockMovements: s.stockMovements,
     });
-    void foundationPersistence.saveLastBackupAt(snapshot.exportedAt, s.shop.id).catch(() => undefined);
+    void foundationPersistence.saveLastBackupAt(snapshot.exportedAt, s.shop.id).catch(reportSaveError);
     set({ lastBackupAt: snapshot.exportedAt });
     return { json: snapshot.json, recordCount: snapshot.recordCount };
   },
 
   setLastBackupAt: (isoDate) =>
     set((state) => {
-      void foundationPersistence.saveLastBackupAt(isoDate, state.shop.id).catch(() => undefined);
+      void foundationPersistence.saveLastBackupAt(isoDate, state.shop.id).catch(reportSaveError);
       return { lastBackupAt: isoDate };
     }),
 
@@ -1296,10 +1331,10 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     }
     const restoredSnapshot = validation.data.data;
     const restoredAt = new Date().toISOString();
-    void businessPersistence.restoreBackup(restoredSnapshot).catch(() => undefined);
+    void businessPersistence.restoreBackup(restoredSnapshot).catch(reportSaveError);
     void foundationPersistence
       .saveLastBackupAt(restoredAt, restoredSnapshot.shop.id)
-      .catch(() => undefined);
+      .catch(reportSaveError);
     set({
       ...restoredSnapshot,
       lastBackupAt: restoredAt,
@@ -1344,7 +1379,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       };
       void foundationPersistence
         .saveLicense(state.shop.id, nextLicense, cleaned)
-        .catch(() => undefined);
+        .catch(reportSaveError);
       return {
         license: nextLicense,
         licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
@@ -1371,7 +1406,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
             ? state.license.activatedAt ?? new Date().toISOString()
             : undefined,
       };
-      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
+      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(reportSaveError);
       return {
         license: nextLicense,
         licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
@@ -1384,7 +1419,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         ...state.license,
         linkedAccountPhone: phone.trim() || undefined,
       };
-      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
+      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(reportSaveError);
       return {
         license: nextLicense,
         licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
@@ -1401,7 +1436,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         feeAmount: feeAmount ?? state.license.feeAmount,
         currency: currency ?? state.license.currency,
       };
-      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(() => undefined);
+      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(reportSaveError);
       return {
         license: nextLicense,
         licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
@@ -1449,7 +1484,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         currency: nextConfig.currency,
       };
 
-      void foundationPersistence.saveRemoteLicenseConfig(nextConfig).catch(() => undefined);
+      void foundationPersistence.saveRemoteLicenseConfig(nextConfig).catch(reportSaveError);
       return {
         remoteLicenseConfig: nextConfig,
         license: nextLicense,

@@ -10,6 +10,7 @@ import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ModalSheet } from '@/components/ui/ModalSheet';
+import { OptionChips } from '@/components/ui/OptionChips';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
@@ -26,6 +27,10 @@ interface PurchaseDraftLine {
   product: Product;
   quantityText: string;
   unitCostText: string;
+  unitName?: string;
+  variantId?: string;
+  serialText?: string;
+  expiryDate?: string;
 }
 
 export default function PurchasesScreen() {
@@ -43,6 +48,8 @@ export default function PurchasesScreen() {
   const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
   const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
   const recordPurchase = usePrototypeStore((s) => s.recordPurchase);
+  const productUnits = usePrototypeStore((s) => s.productUnits);
+  const productVariants = usePrototypeStore((s) => s.productVariants);
   const recordPayment = usePrototypeStore((s) => s.recordPayment);
   const addSupplier = usePrototypeStore((s) => s.addSupplier);
   const recordSupplierDebt = usePrototypeStore((s) => s.recordSupplierDebt);
@@ -151,7 +158,7 @@ export default function PurchasesScreen() {
       }
       return [
         ...prev,
-        { product, quantityText: '5', unitCostText: String(product.buyingPrice) },
+        { product, quantityText: '1', unitCostText: String(product.buyingPrice) },
       ];
     });
   };
@@ -160,6 +167,11 @@ export default function PurchasesScreen() {
     setLines((prev) =>
       prev.map((l) => (l.product.id === productId ? { ...l, [field]: raw } : l))
     );
+  };
+
+  const patchLine = (productId: string, patch: Partial<PurchaseDraftLine>) => {
+    setError(undefined);
+    setLines((prev) => prev.map((l) => (l.product.id === productId ? { ...l, ...patch } : l)));
   };
 
   const handleSave = () => {
@@ -179,7 +191,7 @@ export default function PurchasesScreen() {
       return;
     }
 
-    const parsedLines: Array<{ product: Product; quantity: number; unitCost: number }> = [];
+    const parsedLines: Parameters<typeof recordPurchase>[0]['items'] = [];
     for (const l of lines) {
       const q = Number(l.quantityText);
       const c = Number(l.unitCostText);
@@ -187,7 +199,34 @@ export default function PurchasesScreen() {
         setError(t('purchases.invalidLineNumber'));
         return;
       }
-      parsedLines.push({ product: l.product, quantity: q, unitCost: roundMoney(c) });
+      const variants = productVariants.filter((v) => v.productId === l.product.id && v.isActive);
+      if (variants.length > 0 && !l.variantId) {
+        setError(`${t('fix.chooseVariant')}: ${l.product.name}`);
+        return;
+      }
+      const expiry = l.expiryDate?.trim();
+      if (expiry && (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) || Number.isNaN(Date.parse(expiry)))) {
+        setError(`${t('fix.badDate')}: ${l.product.name}`);
+        return;
+      }
+      const unit = productUnits.find((u) => u.productId === l.product.id && u.unitName === l.unitName);
+      const factor = unit && unit.conversionFactor > 0 ? unit.conversionFactor : 1;
+      const serials = (l.serialText ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      if (new Set(serials).size !== serials.length || serials.length > q * factor) {
+        setError(`${t('fix.badSerial')}: ${l.product.name}`);
+        return;
+      }
+      parsedLines.push({
+        product: l.product,
+        quantity: q,
+        unitCost: roundMoney(c),
+        unit: l.unitName ?? l.product.unit,
+        conversionFactor: factor,
+        variantId: l.variantId,
+        variantLabel: variants.find((v) => v.id === l.variantId)?.variantName,
+        serialNumbers: serials,
+        expiryDate: expiry || undefined,
+      });
     }
 
     if (discountText.trim() !== '') {
@@ -418,6 +457,36 @@ export default function PurchasesScreen() {
                   <Text style={styles.removeTxt}>{t('common.delete')}</Text>
                 </Pressable>
               </View>
+              {productUnits.some((u) => u.productId === line.product.id) ? (
+                <OptionChips
+                  options={[line.product.unit, ...productUnits.filter((u) => u.productId === line.product.id && u.unitName !== line.product.unit).map((u) => u.unitName)].map((u) => ({ id: u, label: u }))}
+                  selected={line.unitName ?? line.product.unit}
+                  onSelect={(unitName) => {
+                    const factor = productUnits.find((u) => u.productId === line.product.id && u.unitName === unitName)?.conversionFactor || 1;
+                    patchLine(line.product.id, { unitName, unitCostText: String(roundMoney(line.product.buyingPrice * factor)) });
+                  }}
+                />
+              ) : null}
+              <OptionChips
+                options={productVariants.filter((v) => v.productId === line.product.id && v.isActive).map((v) => ({ id: v.id, label: v.variantName }))}
+                selected={line.variantId}
+                onSelect={(variantId) => patchLine(line.product.id, { variantId })}
+              />
+              {line.product.trackSerials ? (
+                <AppInput
+                  label={t('fix.serials')}
+                  value={line.serialText ?? ''}
+                  onChangeText={(serialText) => patchLine(line.product.id, { serialText })}
+                />
+              ) : null}
+              {line.product.expiryDate ? (
+                <AppInput
+                  label={t('products.expiryDate')}
+                  placeholder="YYYY-MM-DD"
+                  value={line.expiryDate ?? ''}
+                  onChangeText={(expiryDate) => patchLine(line.product.id, { expiryDate })}
+                />
+              ) : null}
               <View style={styles.rowInputs}>
                 <AppInput
                   label={t('purchases.quantity')}
