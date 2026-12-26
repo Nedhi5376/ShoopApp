@@ -38,6 +38,15 @@ backend/dist/
 backend/uploads/
 admin-web/
 
+# internal docs & audit reports (kept locally only)
+docs/
+doc.md
+deb.md
+report.md
+SECURITY.md
+QUALITY-PERFORMANCE-REPORT.md
+premium-pricing-fix-report.md
+
 # typescript
 *.tsbuildinfo
 

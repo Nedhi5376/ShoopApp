@@ -79,11 +79,3 @@ npm test
 npm --prefix backend run typecheck
 npm --prefix backend test
 ```
-
----
-
-## Documentation
-
-- [doc.md](doc.md) — Complete system overview, PostgreSQL & SQLite schemas, modules/functions, and REST API reference
-- [docs/DEPLOYMENT_AND_ADMIN_GUIDE.md](docs/DEPLOYMENT_AND_ADMIN_GUIDE.md) — EAS build & deployment guide
-- [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) — Project status and milestones
