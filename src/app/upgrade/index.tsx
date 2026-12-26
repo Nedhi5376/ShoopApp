@@ -116,9 +116,7 @@ export default function UpgradeScreen() {
 
     const session = await cloudAuthService.getSession();
     if (!session) {
-      setCodeError(
-        'Connect your cloud account in Pay & Verify or Cloud Sync before redeeming an activation code.'
-      );
+      setCodeError(t('upgrade.connectAccountBeforeRedeem'));
       setActivatedMsg(undefined);
       return;
     }
@@ -193,7 +191,9 @@ export default function UpgradeScreen() {
             </Text>
           ) : null}
           {license.activationCode ? (
-            <Text style={styles.metaText}>Code: {license.activationCode}</Text>
+            <Text style={styles.metaText}>
+              {t('settings.codeLabel', { code: license.activationCode })}
+            </Text>
           ) : null}
           {license.status !== 'active' ? (
             <AppButton

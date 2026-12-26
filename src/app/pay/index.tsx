@@ -489,15 +489,15 @@ export default function PayTabScreen() {
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.planSummaryTitle}>
                 {license.status === 'active'
-                  ? 'Lifetime Offline Premium Active'
+                  ? t('pay.planActiveTitle')
                   : remainingTrialDays > 0 && license.status !== 'free_basic'
-                    ? `Free Trial: ${remainingTrialDays} of ${trialDays} days left`
-                    : `${trialDays}-Day Free Trial Ended`}
+                    ? t('pay.planTrialTitle', { remaining: remainingTrialDays, limit: trialDays })
+                    : t('pay.planTrialEndedTitle', { limit: trialDays })}
               </Text>
               <Text style={styles.planSummaryDesc}>
                 {license.status === 'active'
-                  ? 'No monthly fees — enjoy unlimited offline records forever.'
-                  : `Pay ${subscriptionFee} ${currency} once to unlock Unlimited Lifetime Offline use.`}
+                  ? t('pay.planActiveDesc')
+                  : t('pay.planUpgradeDesc', { price: amountDisplay })}
               </Text>
             </View>
           </View>
@@ -587,7 +587,7 @@ export default function PayTabScreen() {
 
             {/* Stacked Info Boxes */}
             <CopyInfoBox
-              label="Account Number / Phone"
+              label={t('pay.accountNumberLabel')}
               value={activeAccount.accountNumber}
               valueColor={activeTheme.numberColor}
               copied={copiedField === 'accountNumber'}
@@ -595,7 +595,7 @@ export default function PayTabScreen() {
               testID="copy-account-number"
             />
             <CopyInfoBox
-              label="Account Name"
+              label={t('pay.accountNameLabel')}
               value={activeAccount.accountName}
               valueColor={Colors.text}
               copied={copiedField === 'accountName'}
@@ -603,7 +603,7 @@ export default function PayTabScreen() {
               testID="copy-account-name"
             />
             <CopyInfoBox
-              label="Amount to Pay"
+              label={t('pay.amountToPayLabel')}
               value={amountDisplay}
               valueColor="#D97706"
               copied={copiedField === 'amountToPay'}
@@ -633,31 +633,32 @@ export default function PayTabScreen() {
                 <Text style={styles.pendingTitle}>{t('pay.pendingTitle')}</Text>
                 <Text style={styles.pendingSubtitle}>{t('pay.pendingSubtitle')}</Text>
               </View>
-              <Badge label="Pending" tone="warning" />
+              <Badge label={t('pay.pendingBadge')} tone="warning" />
             </View>
 
             <View style={styles.summaryRows}>
-              <SummaryItem label="Submitted By" value={latestSubmission.fullName} />
-              <SummaryItem label="Payment Method" value={latestSubmission.paymentMethod} />
+              <SummaryItem label={t('pay.submittedByLabel')} value={latestSubmission.fullName} />
+              <SummaryItem label={t('pay.paymentMethodLabel')} value={latestSubmission.paymentMethod} />
               <SummaryItem
-                label="Amount"
+                label={t('pay.amountLabel')}
                 value={`${latestSubmission.amountPaid} ${currency}`}
               />
               {latestSubmission.transactionNumber ? (
-                <SummaryItem label="Transaction ID" value={latestSubmission.transactionNumber} />
+                <SummaryItem
+                  label={t('pay.transactionIdLabel')}
+                  value={latestSubmission.transactionNumber}
+                />
               ) : null}
               <SummaryItem
-                label="Submitted At"
+                label={t('pay.submittedAtLabel')}
                 value={formatDateTime(latestSubmission.createdAt)}
               />
             </View>
 
-            <Text style={styles.duplicateGuardText}>
-              Duplicate submissions are paused while this payment is awaiting approval.
-            </Text>
+            <Text style={styles.duplicateGuardText}>{t('pay.duplicateGuard')}</Text>
 
             <AppButton
-              title={loadingStatus ? 'Checking...' : 'Refresh Verification Status'}
+              title={loadingStatus ? t('pay.checkingStatus') : t('pay.refreshStatus')}
               variant="outline"
               loading={loadingStatus}
               onPress={() => void loadRemoteState()}
@@ -670,10 +671,9 @@ export default function PayTabScreen() {
             <View style={styles.statusHeaderRow}>
               <Ionicons name="alert-circle" size={22} color={Colors.error} />
               <View style={styles.statusHeaderText}>
-                <Text style={styles.rejectedTitle}>Previous Payment Rejected</Text>
+                <Text style={styles.rejectedTitle}>{t('pay.rejectedTitle')}</Text>
                 <Text style={styles.rejectedSubtitle}>
-                  {latestSubmission.adminNote ||
-                    'Your previous evidence could not be verified. Please submit corrected details below.'}
+                  {latestSubmission.adminNote || t('pay.rejectedFallback')}
                 </Text>
               </View>
             </View>
@@ -687,12 +687,10 @@ export default function PayTabScreen() {
                 <Ionicons name="checkmark-circle" size={24} color={Colors.success} />
               </View>
               <View style={styles.statusHeaderText}>
-                <Text style={styles.approvedTitle}>Premium Subscription Active</Text>
-                <Text style={styles.approvedSubtitle}>
-                  Your account is verified and all Digital Shop Book Pro features are unlocked.
-                </Text>
+                <Text style={styles.approvedTitle}>{t('pay.approvedTitle')}</Text>
+                <Text style={styles.approvedSubtitle}>{t('pay.approvedSubtitle')}</Text>
               </View>
-              <Badge label="Approved" tone="success" />
+              <Badge label={t('pay.approvedBadge')} tone="success" />
             </View>
           </AppCard>
         ) : null}
@@ -770,27 +768,25 @@ export default function PayTabScreen() {
             <AppCard style={styles.formCard}>
               {verificationMethod === 'transaction_info' ? (
                 <View style={styles.formInner}>
-                  <Text style={styles.formInstruction}>
-                    Enter the details from your payment confirmation SMS / receipt:
-                  </Text>
+                  <Text style={styles.formInstruction}>{t('pay.methodAInstruction')}</Text>
                   <AppInput
-                    label="Full Name"
+                    label={t('pay.fullNameLabel')}
                     required
                     value={fullName}
                     onChangeText={setFullName}
-                    placeholder="Enter your full name"
+                    placeholder={t('pay.fullNamePlaceholder')}
                     testID="input-full-name"
                   />
                   <AppInput
-                    label="Transaction Number"
+                    label={t('pay.transactionNumberLabel')}
                     required
                     value={transactionNumber}
                     onChangeText={setTransactionNumber}
-                    placeholder="e.g. FT23458796 or Telebirr Txn ID"
+                    placeholder={t('pay.transactionNumberPlaceholder')}
                     testID="input-transaction-number"
                   />
                   <AppInput
-                    label="Amount Paid"
+                    label={t('pay.amountPaidLabel')}
                     required
                     value={amountPaid}
                     onChangeText={setAmountPaid}
@@ -801,9 +797,7 @@ export default function PayTabScreen() {
                 </View>
               ) : (
                 <View style={styles.formInner}>
-                  <Text style={styles.formInstruction}>
-                    Select receipt screenshot from your device gallery or take a clear photo:
-                  </Text>
+                  <Text style={styles.formInstruction}>{t('pay.methodBInstruction')}</Text>
 
                   {receiptAsset ? (
                     <View style={styles.previewWrap} testID="receipt-preview">
@@ -814,13 +808,13 @@ export default function PayTabScreen() {
                       />
                       <View style={styles.previewActions}>
                         <AppButton
-                          title="Change Image"
+                          title={t('pay.changeImage')}
                           variant="outline"
                           compact
                           onPress={() => void handlePickFromGallery()}
                         />
                         <AppButton
-                          title="Remove"
+                          title={t('pay.removeImage')}
                           variant="danger"
                           compact
                           onPress={() => setReceiptAsset(null)}
@@ -856,18 +850,18 @@ export default function PayTabScreen() {
                   )}
 
                   <AppInput
-                    label="Full Name"
+                    label={t('pay.fullNameLabel')}
                     required
                     value={fullName}
                     onChangeText={setFullName}
-                    placeholder="Enter your full name"
+                    placeholder={t('pay.fullNamePlaceholder')}
                     testID="input-full-name-screenshot"
                   />
                   <AppInput
-                    label="Transaction ID / Note (Optional)"
+                    label={t('pay.screenshotNoteLabel')}
                     value={screenshotNote}
                     onChangeText={setScreenshotNote}
-                    placeholder="e.g. FT23458796 or reference note"
+                    placeholder={t('pay.screenshotNotePlaceholder')}
                     testID="input-screenshot-note"
                   />
                 </View>
@@ -903,12 +897,9 @@ export default function PayTabScreen() {
       {/* Connect Cloud Account Modal if user hasn't signed in to backend yet */}
       <ModalSheet
         visible={authModalOpen}
-        title="Connect Cloud Account to Submit"
+        title={t('pay.connectModalTitle')}
         onClose={() => setAuthModalOpen(false)}>
-        <Text style={styles.modalDesc}>
-          Sign in or create your Shop Owner cloud account so the admin can verify your payment and
-          unlock Premium across your devices.
-        </Text>
+        <Text style={styles.modalDesc}>{t('pay.connectModalDesc')}</Text>
 
         <View style={styles.authModeRow}>
           <Pressable
@@ -922,7 +913,7 @@ export default function PayTabScreen() {
                 styles.authModeText,
                 authMode === 'register' && styles.authModeTextActive,
               ]}>
-              Create Account
+              {t('pay.createAccount')}
             </Text>
           </Pressable>
           <Pressable
@@ -933,31 +924,35 @@ export default function PayTabScreen() {
                 styles.authModeText,
                 authMode === 'login' && styles.authModeTextActive,
               ]}>
-              Sign In
+              {t('pay.signIn')}
             </Text>
           </Pressable>
         </View>
 
         <AppInput
-          label="Phone Number"
+          label={t('pay.phoneLabel')}
           required
           value={authPhone}
           onChangeText={setAuthPhone}
-          placeholder="e.g. 0924736862"
+          placeholder={t('pay.phonePlaceholder')}
           keyboardType="phone-pad"
         />
         <AppInput
-          label="Password"
+          label={t('pay.passwordLabel')}
           required
           value={authPassword}
           onChangeText={setAuthPassword}
-          placeholder="Minimum 6 characters"
+          placeholder={t('pay.passwordPlaceholder')}
           secureTextEntry
         />
         {authError ? <Text style={styles.formError}>{authError}</Text> : null}
 
         <AppButton
-          title={authMode === 'register' ? 'Create Account & Submit' : 'Sign In & Submit'}
+          title={
+            authMode === 'register'
+              ? t('pay.createAccountAndSubmit')
+              : t('pay.signInAndSubmit')
+          }
           loading={authBusy}
           onPress={() => void handleCloudConnectAndSubmit()}
         />

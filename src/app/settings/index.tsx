@@ -182,7 +182,9 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
             </Text>
           ) : null}
           {license.activationCode ? (
-            <Text style={styles.metaText}>Code: {license.activationCode}</Text>
+            <Text style={styles.metaText}>
+              {t('settings.codeLabel', { code: license.activationCode })}
+            </Text>
           ) : null}
           <AppButton
             title={t('settings.upgradeToPremium')}
