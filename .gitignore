@@ -39,6 +39,7 @@ backend/uploads/
 admin-web/
 
 # internal docs & audit reports (kept locally only)
+README.md
 docs/
 doc.md
 deb.md
