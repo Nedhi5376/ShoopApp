@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
@@ -9,7 +9,8 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge } from '@/components/ui/Badge';
 import { APP_CONFIG } from '@/constants/config';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import {
   googleDriveBackupService,
   isGoogleDriveConfigured,
@@ -31,6 +32,8 @@ export function GoogleDriveCard({
   onFeedback,
 }: GoogleDriveCardProps) {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const [session, setSession] = useState<GoogleDriveSession | null>(null);
   const [busyUpload, setBusyUpload] = useState(false);
   const [busyRestore, setBusyRestore] = useState(false);
@@ -186,6 +189,8 @@ function GoogleOAuthConnectButton({
   onError: (message: string) => void;
 }) {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const cfg = APP_CONFIG.googleDrive;
   const [request, response, promptAsync] = Google.useAuthRequest({
     webClientId: cfg.webClientId || undefined,
@@ -214,7 +219,7 @@ function GoogleOAuthConnectButton({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   card: {
     gap: Spacing.md,
     borderColor: Colors.infoBorder,

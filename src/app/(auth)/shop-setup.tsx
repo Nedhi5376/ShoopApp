@@ -21,7 +21,8 @@ import {
   type BusinessFeatureConfig,
 } from '@/constants/businessCategories';
 import { APP_CONFIG } from '@/constants/config';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { LanguageCode } from '@/types/domain';
 
@@ -52,6 +53,8 @@ const shopSchema = z.object({
 type ShopFormValues = z.infer<typeof shopSchema>;
 
 export default function ShopSetupScreen() {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const router = useRouter();
   const { fromSettings, mode } = useLocalSearchParams<{ fromSettings?: string; mode?: string }>();
   const { t } = useTranslation();
@@ -336,7 +339,7 @@ export default function ShopSetupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: Colors.background,

@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppCard } from '@/components/ui/AppCard';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 interface ModuleItem {
@@ -18,6 +19,8 @@ interface ModuleItem {
 }
 
 export default function MoreTabScreen() {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const router = useRouter();
   const { t } = useTranslation();
   const lockApp = usePrototypeStore((s) => s.lockApp);
@@ -151,7 +154,7 @@ export default function MoreTabScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

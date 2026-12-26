@@ -5,6 +5,7 @@ import {
   SqliteShopRepository,
 } from '@/database/repositories/sqliteRepositories';
 import { DEFAULT_OWNER_ID } from '@/database/seed';
+import type { ThemeMode } from '@/constants/theme';
 import type { LanguageCode, LicenseInfo, RemoteLicenseConfig, ShopProfile } from '@/types/domain';
 import { generateSalt, hashSecret } from '@/utils/crypto';
 
@@ -17,6 +18,14 @@ export const foundationPersistence = {
     return enqueueDatabaseTask(async () => {
       const db = await getDatabase();
       await new SqliteSettingsRepository(db).setLanguage(language);
+    });
+  },
+
+  saveThemeMode(mode: ThemeMode): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteSettingsRepository(db).set('theme_mode', mode);
     });
   },
 

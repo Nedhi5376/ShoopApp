@@ -9,10 +9,13 @@ import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { EmptyState } from '@/components/ui/StateViews';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 export default function ProductsTabScreen() {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const router = useRouter();
   const { t } = useTranslation();
 
@@ -103,7 +106,7 @@ export default function ProductsTabScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

@@ -465,6 +465,11 @@
   "settings": {
     "title": "Qindaa'ina",
     "language": "Afaan",
+    "theme": "Bifa Fuulaa",
+    "themeTitle": "Bifa Fuulaa Filadhu",
+    "themeSystem": "Kan Bilbilaa (System)",
+    "themeLight": "Ifaa (Light)",
+    "themeDark": "Dukkana (Dark)",
     "shopProfile": "Odeeffannoo Suuqii",
     "currency": "Maallaqa",
     "pinSecurity": "Nageenya PIN",

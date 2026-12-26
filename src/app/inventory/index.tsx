@@ -11,13 +11,16 @@ import { Badge } from '@/components/ui/Badge';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { Colors, Spacing, Typography } from '@/constants/theme';
+import { Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { canPerformFreeAction, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { Product } from '@/types/domain';
 import { formatCurrency, formatDateTime, getStockStatus, roundMoney } from '@/utils/format';
 
 export default function InventoryScreen() {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const { t } = useTranslation();
   const { filter: filterParam, productId } = useLocalSearchParams<{
     filter?: string;
@@ -218,7 +221,7 @@ export default function InventoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
   banner: {

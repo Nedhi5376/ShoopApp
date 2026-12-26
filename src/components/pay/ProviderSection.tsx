@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, ProviderColors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
+import { ProviderColors, Radius, Shadows, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import type { ManualPaymentMethod, PaymentAccountInfo } from '@/services/manualPaymentService';
 
 export interface ProviderTheme {
@@ -60,6 +61,8 @@ export function ProviderSection({
   onCopy,
 }: ProviderSectionProps) {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const activeTheme = PROVIDER_THEMES[selectedMethod];
 
   return (
@@ -181,6 +184,8 @@ function CopyInfoBox({
   testID?: string;
 }) {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   return (
     <View style={styles.infoBox}>
       <View style={styles.infoBoxLeft}>
@@ -211,7 +216,7 @@ function CopyInfoBox({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   methodGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

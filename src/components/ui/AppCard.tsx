@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Colors, Radius, Shadows, Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 interface AppCardProps {
   children: React.ReactNode;
@@ -20,7 +21,14 @@ export function AppCard({
   testID,
   accessibilityLabel,
 }: AppCardProps) {
-  const cardStyle = [styles.card, padded && styles.padded, Shadows.card, style];
+  const { colors } = useAppTheme();
+  const cardStyle = [
+    styles.card,
+    { backgroundColor: colors.surface, borderColor: colors.border },
+    padded && styles.padded,
+    Shadows.card,
+    style,
+  ];
 
   if (onPress) {
     return (
@@ -29,7 +37,10 @@ export function AppCard({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         onPress={onPress}
-        style={({ pressed }) => [cardStyle, pressed && styles.pressed]}>
+        style={({ pressed }) => [
+          cardStyle,
+          pressed && { backgroundColor: colors.background, borderColor: colors.borderStrong },
+        ]}>
         {children}
       </Pressable>
     );

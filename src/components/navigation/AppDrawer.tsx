@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Animated,
@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 interface DrawerContextValue {
@@ -66,6 +67,9 @@ const DRAWER_MAX_WIDTH = 310;
 function AppDrawer({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter();
   const { t } = useTranslation();
+  const { colors, typography: Typography } = useAppTheme();
+  const Colors = colors;
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const insets = useSafeAreaInsets();
   const shop = usePrototypeStore((s) => s.shop);
   const lockApp = usePrototypeStore((s) => s.lockApp);
@@ -226,6 +230,7 @@ function AppDrawer({ visible, onClose }: { visible: boolean; onClose: () => void
             styles.drawer,
             {
               width: drawerWidth,
+              backgroundColor: colors.surface,
               paddingBottom: Math.max(insets.bottom, Spacing.md),
               transform: [{ translateX }],
             },
@@ -304,7 +309,7 @@ function AppDrawer({ visible, onClose }: { visible: boolean; onClose: () => void
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   root: {
     flex: 1,
     flexDirection: 'row',

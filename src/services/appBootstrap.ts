@@ -89,6 +89,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       lastSeenRaw,
       sharedTrialEndsRaw,
       remoteConfigRaw,
+      themeModeRaw,
       shop,
       hasPinConfigured,
       session,
@@ -101,6 +102,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       settingsRepo.get('last_seen_timestamp'),
       settingsRepo.get('shared_trial_ends_at'),
       settingsRepo.get('remote_license_config'),
+      settingsRepo.get('theme_mode'),
       shopRepo.getActiveShop(),
       authService.hasConfiguredPin(),
       authService.getSessionState(),
@@ -263,6 +265,10 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       sharedTrialEndsAt,
       lastSeenTimestamp: effectiveNowMs,
       remoteLicenseConfig: parsedRemoteConfig,
+      themeMode:
+        themeModeRaw === 'light' || themeModeRaw === 'dark' || themeModeRaw === 'system'
+          ? themeModeRaw
+          : 'system',
     });
 
     setRemoteLicenseConfigListener((cfg, serverTimeMs) => {

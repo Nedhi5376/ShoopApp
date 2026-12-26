@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 export interface SegmentedTabOption<T extends string> {
   value: T;
@@ -22,6 +23,8 @@ export function SegmentedTabs<T extends string>({
   onSelect,
   style,
 }: SegmentedTabsProps<T>) {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   return (
     <View style={[styles.wrap, style]}>
       {options.map((opt) => {
@@ -50,7 +53,7 @@ export function SegmentedTabs<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors) => StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     backgroundColor: Colors.surfaceMuted,

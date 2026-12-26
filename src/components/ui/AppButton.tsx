@@ -7,7 +7,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
 
@@ -38,24 +39,44 @@ export function AppButton({
   accessibilityLabel,
   accessibilityHint,
 }: AppButtonProps) {
+  const { colors } = useAppTheme();
   const isDisabled = disabled || loading;
+
+  const variantBgStyle: ViewStyle =
+    variant === 'primary'
+      ? { backgroundColor: colors.primary }
+      : variant === 'secondary'
+        ? {
+            backgroundColor: colors.primarySoft,
+            borderWidth: 1,
+            borderColor: colors.primaryBorder,
+          }
+        : variant === 'outline'
+          ? {
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.borderStrong,
+            }
+          : variant === 'danger'
+            ? { backgroundColor: colors.error }
+            : { backgroundColor: 'transparent' };
 
   const containerStyle = [
     styles.base,
     compact && styles.compact,
-    variantStyles[variant],
+    variantBgStyle,
     isDisabled && styles.disabled,
     style,
   ];
 
   const labelColor =
     variant === 'primary' || variant === 'danger'
-      ? Colors.textOnPrimary
+      ? colors.textOnPrimary
       : variant === 'secondary'
-        ? Colors.primaryDark
+        ? colors.primaryDark
         : variant === 'outline'
-          ? Colors.text
-          : Colors.primary;
+          ? colors.text
+          : colors.primary;
 
   return (
     <Pressable
@@ -112,27 +133,5 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.5,
-  },
-});
-
-const variantStyles = StyleSheet.create({
-  primary: {
-    backgroundColor: Colors.primary,
-  },
-  secondary: {
-    backgroundColor: Colors.primarySoft,
-    borderWidth: 1,
-    borderColor: Colors.primaryBorder,
-  },
-  outline: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-  },
-  danger: {
-    backgroundColor: Colors.error,
-  },
-  ghost: {
-    backgroundColor: 'transparent',
   },
 });

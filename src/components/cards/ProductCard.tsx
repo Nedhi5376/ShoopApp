@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge } from '@/components/ui/Badge';
-import { Colors, Spacing, Typography } from '@/constants/theme';
+import { Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import type { Product } from '@/types/domain';
 import { formatCurrency, getStockStatus } from '@/utils/format';
 
@@ -21,6 +22,8 @@ export function ProductCard({
   currency,
   onPress,
 }: ProductCardProps) {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const { t } = useTranslation();
   const status = getStockStatus(product);
 
@@ -80,7 +83,7 @@ export function ProductCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   card: {
     gap: Spacing.md,
   },

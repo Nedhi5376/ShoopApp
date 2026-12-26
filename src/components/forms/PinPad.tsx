@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 interface PinPadProps {
   value: string;
@@ -14,6 +15,8 @@ interface PinPadProps {
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back'] as const;
 
 export function PinPad({ value, maxLength = 4, onChange, error }: PinPadProps) {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const handleKey = (key: string) => {
     if (key === '') return;
     if (key === 'back') {
@@ -77,7 +80,7 @@ export function PinPad({ value, maxLength = 4, onChange, error }: PinPadProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors) => StyleSheet.create({
   container: {
     alignItems: 'center',
     gap: Spacing.lg,

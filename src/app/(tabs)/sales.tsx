@@ -17,7 +17,8 @@ import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { resolveFeatureConfig } from '@/constants/businessCategories';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import {
   canCreateCustomer,
   canPerformFreeAction,
@@ -40,6 +41,8 @@ const splitSerials = (text?: string) =>
   (text ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 export default function SalesScreen() {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const { t } = useTranslation();
   const router = useRouter();
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
@@ -714,7 +717,7 @@ export default function SalesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useDrawer } from '@/components/navigation/AppDrawer';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 interface ScreenHeaderProps {
   title: string;
@@ -29,6 +30,7 @@ export function ScreenHeader({
   const router = useRouter();
   const { t } = useTranslation();
   const { openDrawer } = useDrawer();
+  const { colors, isDark } = useAppTheme();
 
   const handleBack = () => {
     if (onBack) {
@@ -43,8 +45,13 @@ export function ScreenHeader({
   };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safeTop}>
-      <StatusBar style="dark" />
+    <SafeAreaView
+      edges={['top']}
+      style={[
+        styles.safeTop,
+        { backgroundColor: colors.surface, borderBottomColor: colors.border },
+      ]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={styles.container}>
         <View style={styles.leftRow}>
           {showBack ? (
@@ -54,7 +61,7 @@ export function ScreenHeader({
               hitSlop={6}
               onPress={handleBack}
               style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}>
-              <Ionicons name="arrow-back" size={22} color={Colors.text} />
+              <Ionicons name="arrow-back" size={22} color={colors.text} />
             </Pressable>
           ) : showMenu ? (
             <Pressable
@@ -64,15 +71,15 @@ export function ScreenHeader({
               onPress={openDrawer}
               testID="header-menu-btn"
               style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}>
-              <Ionicons name="menu" size={22} color={Colors.text} />
+              <Ionicons name="menu" size={22} color={colors.text} />
             </Pressable>
           ) : null}
           <View style={styles.titleWrap}>
-            <Text style={styles.title} numberOfLines={2}>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
               {title}
             </Text>
             {subtitle ? (
-              <Text style={styles.subtitle} numberOfLines={2}>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={2}>
                 {subtitle}
               </Text>
             ) : null}

@@ -5,13 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, type PressableProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 const TAB_BAR_BASE_HEIGHT = 58;
 const TAB_BAR_MIN_BOTTOM_PADDING = 8;
 
 export default function TabsLayout() {
   const { t } = useTranslation();
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, TAB_BAR_MIN_BOTTOM_PADDING);
 
@@ -22,14 +23,14 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarHideOnKeyboard: true,
         tabBarAllowFontScaling: true,
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.textMuted,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarItemStyle: {
           paddingHorizontal: 1,
         },
         tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
           height: TAB_BAR_BASE_HEIGHT + bottomPadding,
           paddingBottom: bottomPadding,
           paddingTop: 6,

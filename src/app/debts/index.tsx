@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -8,7 +8,8 @@ import { AppCard } from '@/components/ui/AppCard';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import {
   calculateCustomerDebt,
@@ -19,6 +20,8 @@ import {
 } from '@/utils/format';
 
 export default function DebtsCenterScreen({ isTab = false }: { isTab?: boolean }) {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const router = useRouter();
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
   const { t } = useTranslation();
@@ -118,7 +121,7 @@ export default function DebtsCenterScreen({ isTab = false }: { isTab?: boolean }
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   top: { padding: Spacing.lg, paddingBottom: Spacing.sm, gap: Spacing.md },
   segRow: {

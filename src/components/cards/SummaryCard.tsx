@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { AppCard } from '@/components/ui/AppCard';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 
 interface SummaryCardProps {
   title: string;
@@ -14,14 +15,6 @@ interface SummaryCardProps {
   style?: ViewStyle;
 }
 
-const TONE_MAP = {
-  primary: { bg: Colors.primarySoft, fg: Colors.primaryDark },
-  success: { bg: Colors.successSoft, fg: Colors.success },
-  warning: { bg: Colors.warningSoft, fg: Colors.warning },
-  error: { bg: Colors.errorSoft, fg: Colors.error },
-  info: { bg: Colors.infoSoft, fg: Colors.info },
-};
-
 export function SummaryCard({
   title,
   value,
@@ -30,7 +23,16 @@ export function SummaryCard({
   onPress,
   style,
 }: SummaryCardProps) {
-  const palette = TONE_MAP[tone];
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
+  const toneMap = {
+    primary: { bg: Colors.primarySoft, fg: Colors.primaryDark },
+    success: { bg: Colors.successSoft, fg: Colors.success },
+    warning: { bg: Colors.warningSoft, fg: Colors.warning },
+    error: { bg: Colors.errorSoft, fg: Colors.error },
+    info: { bg: Colors.infoSoft, fg: Colors.info },
+  };
+  const palette = toneMap[tone];
 
   return (
     <AppCard onPress={onPress} style={[styles.card, style]}>
@@ -52,7 +54,7 @@ export function SummaryCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   card: {
     flex: 1,
     minWidth: '46%',

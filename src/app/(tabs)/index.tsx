@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,7 +12,8 @@ import { useDrawer } from '@/components/navigation/AppDrawer';
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge } from '@/components/ui/Badge';
 import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import {
   fetchPaymentAccounts,
@@ -35,6 +36,9 @@ export default function DashboardScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { openDrawer } = useDrawer();
+  const { colors, typography: Typography } = useAppTheme();
+  const Colors = colors;
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const [refreshing, setRefreshing] = useState(false);
 
   const shop = usePrototypeStore((s) => s.shop);
@@ -209,7 +213,7 @@ export default function DashboardScreen() {
     <SafeAreaView edges={['top']} style={styles.safe}>
       <StatusBar style="light" />
       <ScrollView
-        style={styles.scrollView}
+        style={[styles.scrollView, { backgroundColor: colors.background }]}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -609,7 +613,7 @@ export default function DashboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: Colors.primary,

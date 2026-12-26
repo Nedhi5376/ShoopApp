@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/Badge';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors, type ThemeMode } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { cloudAuthService } from '@/services/cloudAuthService';
 import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import { fetchPaymentAccounts, redeemActivationCodeRemote } from '@/services/manualPaymentService';
@@ -21,6 +22,9 @@ import { formatCurrency } from '@/utils/format';
 export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
   const router = useRouter();
   const { t } = useTranslation();
+  const { colors, typography: Typography, themeMode, setThemeMode } = useAppTheme();
+  const Colors = colors;
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
 
   const language = usePrototypeStore((s) => s.language);
   const shop = usePrototypeStore((s) => s.shop);
@@ -37,6 +41,7 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
   const [newPin, setNewPin] = useState('');
   const [pinError, setPinError] = useState<string | undefined>();
   const [businessModal, setBusinessModal] = useState(false);
+  const [themeModal, setThemeModal] = useState(false);
 
   const [licenseModal, setLicenseModal] = useState(false);
   const [activationInput, setActivationInput] = useState(license.activationCode ?? '');
@@ -61,6 +66,12 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
 
   const currentLangLabel =
     APP_CONFIG.languages.find((l) => l.code === language)?.label ?? language;
+  const currentThemeLabel =
+    themeMode === 'dark'
+      ? t('settings.themeDark')
+      : themeMode === 'light'
+        ? t('settings.themeLight')
+        : t('settings.themeSystem');
   const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const remainingTrialDays = getRemainingTrialDays(license, getEffectiveNowMs(lastSeenTimestamp));
   const isLimitReached = license.status !== 'active' && remainingTrialDays <= 0;
@@ -77,13 +88,19 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <ScreenHeader title={t('settings.title')} showBack={!isTab} showMenu={isTab} />
       <ScrollView contentContainerStyle={styles.content}>
         {announcementText ? (
-          <View style={styles.announcementBanner}>
-            <Ionicons name="megaphone-outline" size={18} color={Colors.info} />
-            <Text style={styles.announcementText}>{announcementText}</Text>
+          <View
+            style={[
+              styles.announcementBanner,
+              { backgroundColor: colors.infoSoft, borderColor: colors.info },
+            ]}>
+            <Ionicons name="megaphone-outline" size={18} color={colors.info} />
+            <Text style={[styles.announcementText, { color: colors.info }]}>
+              {announcementText}
+            </Text>
           </View>
         ) : null}
         <AppCard style={styles.sectionCard}>
@@ -95,7 +112,14 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
               router.push({ pathname: '/(auth)/language', params: { fromSettings: '1' } })
             }
           />
-          <View style={styles.divider} />
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <SettingRow
+            icon="contrast-outline"
+            title={t('settings.theme')}
+            value={currentThemeLabel}
+            onPress={() => setThemeModal(true)}
+          />
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <SettingRow
             icon="storefront-outline"
             title={t('settings.shopProfile')}
@@ -201,14 +225,14 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
         </AppCard>
 
         <AppCard style={styles.licenseCard}>
-          <Text style={styles.cardHeading}>{t('settings.about')}</Text>
-          <Text style={styles.metaText}>
+          <Text style={[styles.cardHeading, { color: colors.text }]}>{t('settings.about')}</Text>
+          <Text style={[styles.metaText, { color: colors.textSecondary }]}>
             {APP_CONFIG.appName} v{APP_CONFIG.version}
           </Text>
-          <Text style={styles.metaText}>
+          <Text style={[styles.metaText, { color: colors.textSecondary }]}>
             {t('settings.privacy')}: {t('settings.privacyDesc')}
           </Text>
-          <Text style={styles.metaText}>
+          <Text style={[styles.metaText, { color: colors.textSecondary }]}>
             {t('settings.support')}: {liveSupportPhone} • {liveSupportEmail}
           </Text>
         </AppCard>
@@ -222,6 +246,61 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
           }}
         />
       </ScrollView>
+
+      <ModalSheet
+        visible={themeModal}
+        onClose={() => setThemeModal(false)}
+        title={t('settings.themeTitle')}>
+        {(
+          [
+            { mode: 'system' as ThemeMode, label: t('settings.themeSystem'), icon: 'phone-portrait-outline' as const },
+            { mode: 'light' as ThemeMode, label: t('settings.themeLight'), icon: 'sunny-outline' as const },
+            { mode: 'dark' as ThemeMode, label: t('settings.themeDark'), icon: 'moon-outline' as const },
+          ]
+        ).map((opt) => {
+          const active = themeMode === opt.mode;
+          return (
+            <Pressable
+              key={opt.mode}
+              testID={`theme-option-${opt.mode}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                setThemeMode(opt.mode);
+                setThemeModal(false);
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingVertical: Spacing.md,
+                paddingHorizontal: Spacing.md,
+                borderRadius: Radius.md,
+                borderWidth: active ? 1.5 : 1,
+                borderColor: active ? colors.primary : colors.border,
+                backgroundColor: active ? colors.primarySoft : colors.surface,
+              }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+                <Ionicons
+                  name={opt.icon}
+                  size={20}
+                  color={active ? colors.primary : colors.textSecondary}
+                />
+                <Text
+                  style={{
+                    ...Typography.bodyMedium,
+                    color: active ? colors.primaryDark : colors.text,
+                  }}>
+                  {opt.label}
+                </Text>
+              </View>
+              {active ? (
+                <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </ModalSheet>
 
       <ModalSheet
         visible={pinModal}
@@ -372,23 +451,25 @@ function SettingRow({
   value?: string;
   onPress?: () => void;
 }) {
+  const { colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, Typography), [colors, Typography]);
   return (
     <AppCard padded={false} onPress={onPress} style={styles.rowCard}>
       <View style={styles.rowInner}>
-        <Ionicons name={icon} size={20} color={Colors.primaryDark} />
-        <Text style={styles.rowTitle}>{title}</Text>
+        <Ionicons name={icon} size={20} color={colors.primary} />
+        <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
         {value ? (
-          <Text style={styles.rowValue} numberOfLines={1}>
+          <Text style={[styles.rowValue, { color: colors.textSecondary }]} numberOfLines={1}>
             {value}
           </Text>
         ) : null}
-        {onPress ? <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} /> : null}
+        {onPress ? <Ionicons name="chevron-forward" size={16} color={colors.textMuted} /> : null}
       </View>
     </AppCard>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
   sectionCard: { padding: 0, overflow: 'hidden' },

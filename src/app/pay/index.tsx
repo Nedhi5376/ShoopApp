@@ -22,7 +22,8 @@ import { Badge } from '@/components/ui/Badge';
 import { LicenseStatusBanner } from '@/components/ui/LicenseStatusBanner';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
 import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import {
@@ -38,6 +39,8 @@ import {
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 export default function PayTabScreen() {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const { t } = useTranslation();
   const shop = usePrototypeStore((s) => s.shop);
   const license = usePrototypeStore((s) => s.license);
@@ -538,7 +541,7 @@ export default function PayTabScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

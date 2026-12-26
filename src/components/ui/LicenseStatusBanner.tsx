@@ -4,7 +4,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, Typography } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 export interface LicenseStatusBannerProps {
   isActive: boolean;
@@ -34,6 +35,7 @@ export function LicenseStatusBanner({
   extra,
   children,
 }: LicenseStatusBannerProps) {
+  const { colors } = useAppTheme();
   const iconName: keyof typeof Ionicons.glyphMap = isActive
     ? 'infinite-outline'
     : isExpired
@@ -41,41 +43,49 @@ export function LicenseStatusBanner({
       : 'flash-outline';
 
   const iconColor = isActive
-    ? Colors.primaryDark
+    ? colors.primaryDark
     : isExpired
-      ? Colors.error
-      : Colors.warning;
+      ? colors.error
+      : colors.warning;
 
   const iconBg = isActive
-    ? Colors.onPrimaryMuted
+    ? colors.onPrimaryMuted
     : isExpired
-      ? Colors.errorSoft
-      : Colors.warningSoft;
+      ? colors.errorSoft
+      : colors.warningSoft;
 
-  const cardStyle = isActive
-    ? styles.cardActive
+  const cardBg = isActive
+    ? colors.primarySoft
     : isExpired
-      ? styles.cardExpired
-      : styles.cardTrial;
+      ? colors.errorSoftAlt
+      : colors.warningSoftAlt;
 
-  const barColor = isExpired ? Colors.error : Colors.warning;
+  const cardBorder = isActive
+    ? colors.primaryBorder
+    : isExpired
+      ? colors.errorBorder
+      : colors.warningBorder;
+
+  const barColor = isExpired ? colors.error : colors.warning;
 
   return (
-    <AppCard style={[styles.card, cardStyle]}>
+    <AppCard style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
       <View style={styles.headerRow}>
         <View style={[styles.iconCircle, { backgroundColor: iconBg }]}>
           <Ionicons name={iconName} size={20} color={iconColor} />
         </View>
         <View style={styles.titleWrap}>
-          <Text style={styles.title}>{title}</Text>
-          {description ? <Text style={styles.description}>{description}</Text> : null}
+          <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+          {description ? (
+            <Text style={[styles.description, { color: colors.textSecondary }]}>{description}</Text>
+          ) : null}
         </View>
         {badgeLabel ? <Badge label={badgeLabel} tone={badgeTone ?? 'neutral'} /> : null}
       </View>
 
       {progressPct !== undefined ? (
         <View style={styles.progressWrap}>
-          <View style={styles.progressTrack}>
+          <View style={[styles.progressTrack, { backgroundColor: colors.surfaceMuted }]}>
             <View
               style={[
                 styles.progressFill,
@@ -86,7 +96,9 @@ export function LicenseStatusBanner({
               ]}
             />
           </View>
-          {progressLabel ? <Text style={styles.progressLabel}>{progressLabel}</Text> : null}
+          {progressLabel ? (
+            <Text style={[styles.progressLabel, { color: colors.textMuted }]}>{progressLabel}</Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -99,18 +111,6 @@ export function LicenseStatusBanner({
 const styles = StyleSheet.create({
   card: {
     gap: Spacing.sm,
-  },
-  cardActive: {
-    backgroundColor: Colors.primarySoft,
-    borderColor: Colors.primaryBorder,
-  },
-  cardTrial: {
-    backgroundColor: Colors.warningSoftAlt,
-    borderColor: Colors.warningBorder,
-  },
-  cardExpired: {
-    backgroundColor: Colors.errorSoftAlt,
-    borderColor: Colors.errorBorder,
   },
   headerRow: {
     flexDirection: 'row',
@@ -133,11 +133,9 @@ const styles = StyleSheet.create({
   title: {
     ...Typography.h3,
     fontSize: 15,
-    color: Colors.text,
   },
   description: {
     ...Typography.caption,
-    color: Colors.textSecondary,
   },
   progressWrap: {
     gap: 4,
@@ -146,7 +144,6 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 8,
     borderRadius: Radius.full,
-    backgroundColor: Colors.surfaceMuted,
     overflow: 'hidden',
   },
   progressFill: {
@@ -156,6 +153,5 @@ const styles = StyleSheet.create({
   progressLabel: {
     ...Typography.caption,
     fontSize: 12,
-    color: Colors.textMuted,
   },
 });

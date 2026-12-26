@@ -465,6 +465,11 @@
   "settings": {
     "title": "Settings",
     "language": "Language",
+    "theme": "Appearance",
+    "themeTitle": "Choose Appearance",
+    "themeSystem": "System Default",
+    "themeLight": "Light",
+    "themeDark": "Dark",
     "shopProfile": "Shop Profile",
     "currency": "Currency",
     "pinSecurity": "PIN Security",

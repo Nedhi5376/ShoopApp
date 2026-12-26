@@ -16,7 +16,8 @@ import { AppState, Pressable, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DrawerProvider } from '@/components/navigation/AppDrawer';
-import { Colors, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 import i18n from '@/i18n';
 import {
   setRemoteLicenseConfigListener,
@@ -28,6 +29,7 @@ void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const saveError = usePrototypeStore((s) => s.saveError);
+  const { colors, isDark } = useAppTheme();
   const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
@@ -67,19 +69,19 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <I18nextProvider i18n={i18n}>
         <DrawerProvider>
-          <StatusBar style="dark" />
+          <StatusBar style={isDark ? 'light' : 'dark'} />
           {saveError ? (
             <Pressable
               accessibilityRole="alert"
               onPress={() => usePrototypeStore.setState({ saveError: false })}
-              style={{ backgroundColor: Colors.error, padding: Spacing.md, paddingTop: 40 }}>
-              <Text style={{ color: Colors.textOnPrimary }}>{i18n.t('fix.saveFailed')}</Text>
+              style={{ backgroundColor: colors.error, padding: Spacing.md, paddingTop: 40 }}>
+              <Text style={{ color: colors.textOnPrimary }}>{i18n.t('fix.saveFailed')}</Text>
             </Pressable>
           ) : null}
           <Stack
             screenOptions={{
               headerShown: false,
-              contentStyle: { backgroundColor: Colors.background },
+              contentStyle: { backgroundColor: colors.background },
             }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="(auth)" />

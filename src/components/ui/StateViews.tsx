@@ -1,13 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 
 export function LoadingState({ message }: { message?: string }) {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   return (
     <View style={styles.centerBox}>
       <ActivityIndicator size="large" color={Colors.primary} />
@@ -29,6 +32,8 @@ export function EmptyState({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   return (
     <View style={styles.centerBox}>
       <View style={styles.iconCircle}>
@@ -53,6 +58,8 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   return (
     <View style={styles.centerBox}>
       <View style={[styles.iconCircle, styles.errorCircle]}>
@@ -81,6 +88,8 @@ export function StatePreviewBar({
   onChange: (next: ViewStateMode) => void;
 }) {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const options: Array<{ key: ViewStateMode; label: string }> = [
     { key: 'normal', label: t('common.simulateNormal') },
     { key: 'loading', label: t('common.simulateLoading') },
@@ -107,7 +116,7 @@ export function StatePreviewBar({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   centerBox: {
     alignItems: 'center',
     justifyContent: 'center',

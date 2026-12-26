@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 interface AppInputProps {
   label?: string;
@@ -50,6 +51,7 @@ export function AppInput({
   containerStyle,
   testID,
 }: AppInputProps) {
+  const { colors } = useAppTheme();
   const [revealed, setRevealed] = useState(false);
   const showToggle = secureTextEntry && allowPasswordToggle;
   const isSecure = secureTextEntry && !revealed;
@@ -58,8 +60,8 @@ export function AppInput({
     <View style={[styles.container, containerStyle]}>
       {label ? (
         <View style={styles.labelRow}>
-          <Text style={styles.label}>{label}</Text>
-          {required ? <Text style={styles.requiredMark}>*</Text> : null}
+          <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
+          {required ? <Text style={[styles.requiredMark, { color: colors.error }]}>*</Text> : null}
         </View>
       ) : null}
       <View style={styles.inputWrapper}>
@@ -68,7 +70,7 @@ export function AppInput({
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={Colors.textMuted}
+          placeholderTextColor={colors.textMuted}
           keyboardType={keyboardType}
           secureTextEntry={isSecure}
           multiline={multiline}
@@ -79,10 +81,21 @@ export function AppInput({
           accessibilityState={{ disabled: !editable }}
           style={[
             styles.input,
+            {
+              color: colors.text,
+              backgroundColor: colors.surface,
+              borderColor: colors.borderStrong,
+            },
             showToggle && styles.inputWithToggle,
             multiline && styles.multiline,
-            Boolean(error) && styles.inputError,
-            !editable && styles.inputDisabled,
+            Boolean(error) && {
+              borderColor: colors.error,
+              backgroundColor: colors.errorSoftAlt,
+            },
+            !editable && {
+              backgroundColor: colors.surfaceMuted,
+              color: colors.textSecondary,
+            },
           ]}
         />
         {showToggle ? (
@@ -95,15 +108,17 @@ export function AppInput({
             <Ionicons
               name={revealed ? 'eye-off-outline' : 'eye-outline'}
               size={20}
-              color={Colors.textMuted}
+              color={colors.textMuted}
             />
           </Pressable>
         ) : null}
       </View>
       {error ? (
-        <Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>
+        <Text accessibilityLiveRegion="polite" style={[styles.errorText, { color: colors.error }]}>
+          {error}
+        </Text>
       ) : helperText ? (
-        <Text style={styles.helperText}>{helperText}</Text>
+        <Text style={[styles.helperText, { color: colors.textMuted }]}>{helperText}</Text>
       ) : null}
     </View>
   );

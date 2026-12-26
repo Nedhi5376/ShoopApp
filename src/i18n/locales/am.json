@@ -465,6 +465,11 @@
   "settings": {
     "title": "ቅንብሮች",
     "language": "ቋንቋ",
+    "theme": "ገጽታ",
+    "themeTitle": "ገጽታ ይምረጡ",
+    "themeSystem": "የስልኩ ነባሪ (System)",
+    "themeLight": "ብሩህ (Light)",
+    "themeDark": "ጨለማ (Dark)",
     "shopProfile": "የሱቅ መገለጫ",
     "currency": "ምንዛሬ",
     "pinSecurity": "የPIN ደህንነት",

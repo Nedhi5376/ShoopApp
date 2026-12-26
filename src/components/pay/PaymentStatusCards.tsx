@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge } from '@/components/ui/Badge';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import type { PaymentSubmission } from '@/services/manualPaymentService';
 import { formatDateTime } from '@/utils/format';
 
@@ -30,6 +31,8 @@ export function PaymentStatusCards({
   onRefreshStatus,
 }: PaymentStatusCardsProps) {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
 
   return (
     <>
@@ -109,6 +112,8 @@ export function PaymentStatusCards({
 }
 
 function SummaryItem({ label, value }: { label: string; value: string }) {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   return (
     <View style={styles.summaryRow}>
       <Text style={styles.summaryLabel}>{label}</Text>
@@ -117,7 +122,7 @@ function SummaryItem({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   pendingCard: {
     gap: Spacing.md,
     borderColor: Colors.warningBorder,

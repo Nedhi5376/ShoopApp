@@ -26,7 +26,8 @@ import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { getUnitsForBusinessType } from '@/constants/config';
 import { resolveFeatureConfig } from '@/constants/businessCategories';
-import { Colors, Spacing, Typography } from '@/constants/theme';
+import { Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { canCreateProduct, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
@@ -51,6 +52,8 @@ const productSchema = z.object({
 type ProductFormValues = z.infer<typeof productSchema>;
 
 export default function ProductFormScreen() {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { t } = useTranslation();
@@ -1064,7 +1067,7 @@ export default function ProductFormScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: Colors.background,

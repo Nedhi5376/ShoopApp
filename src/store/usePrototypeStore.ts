@@ -20,6 +20,7 @@ import { businessPersistence } from '@/services/businessPersistence';
 import { foundationPersistence } from '@/services/foundationPersistence';
 import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
 import { APP_CONFIG } from '@/constants/config';
+import type { ThemeMode } from '@/constants/theme';
 import {
   DAY_MS,
   getEffectiveLicenseStatus,
@@ -60,6 +61,7 @@ interface PrototypeState {
   hasCompletedShopSetup: boolean;
   pinCode: string;
   language: LanguageCode;
+  themeMode: ThemeMode;
 
   // Domain mock collections
   shop: ShopProfile;
@@ -97,6 +99,7 @@ interface PrototypeState {
     hasPinConfigured: boolean;
     isAuthenticated: boolean;
     language: LanguageCode;
+    themeMode?: ThemeMode;
     shop: ShopProfile;
     shops?: ShopProfile[];
     categories?: Category[];
@@ -246,6 +249,7 @@ interface PrototypeState {
   updateRemoteLicenseConfig: (cfg: Partial<RemoteLicenseConfig>, serverTimeMs?: number) => void;
   recordClockTimestamp: (serverTimeMs?: number) => void;
   linkAccountPhone: (phone: string) => void;
+  setThemeMode: (mode: ThemeMode) => void;
 }
 
 /** Shows a visible warning when a local save fails. */
@@ -272,6 +276,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   hasCompletedShopSetup: true,
   pinCode: '1234',
   language: 'om',
+  themeMode: 'system',
 
   shop: { ...INITIAL_SHOP, featureConfig: resolveFeatureConfig(INITIAL_SHOP.businessType) },
   shops: [{ ...INITIAL_SHOP, featureConfig: resolveFeatureConfig(INITIAL_SHOP.businessType) }],
@@ -355,6 +360,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         hasPinConfigured: snapshot.hasPinConfigured,
         isAuthenticated: snapshot.isAuthenticated,
         language: snapshot.language,
+        themeMode: snapshot.themeMode ?? state.themeMode,
         shop: {
           ...snapshot.shop,
           featureConfig: resolveFeatureConfig(snapshot.shop.businessType, snapshot.shop.featureConfig),
@@ -1585,6 +1591,11 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
       };
     }),
+
+  setThemeMode: (mode) => {
+    void foundationPersistence.saveThemeMode(mode).catch(reportSaveError);
+    set({ themeMode: mode });
+  },
 
   updateRemoteLicenseConfig: (cfg, serverTimeMs) =>
     set((state) => {

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 export interface ChipOption<T extends string> {
   value: T;
@@ -25,6 +26,8 @@ export function ChipSelector<T extends string>({
   onDeleteOption,
   wrap = false,
 }: ChipSelectorProps<T>) {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const chips = options.map((opt) => {
     const active = opt.value === selected;
     return (
@@ -65,7 +68,7 @@ export function ChipSelector<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors) => StyleSheet.create({
   scrollRow: {
     flexDirection: 'row',
     gap: Spacing.sm,

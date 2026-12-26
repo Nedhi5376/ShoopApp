@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AppCard } from '@/components/ui/AppCard';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 
 interface TransactionRowProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -20,8 +21,8 @@ interface TransactionRowProps {
 
 export function TransactionRow({
   icon,
-  iconBg = Colors.primarySoft,
-  iconColor = Colors.primaryDark,
+  iconBg,
+  iconColor,
   title,
   subtitle,
   amount,
@@ -29,11 +30,15 @@ export function TransactionRow({
   badgeTone = 'neutral',
   onPress,
 }: TransactionRowProps) {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
+  const resolvedIconBg = iconBg ?? Colors.primarySoft;
+  const resolvedIconColor = iconColor ?? Colors.primaryDark;
   return (
     <AppCard onPress={onPress} style={styles.card}>
       <View style={styles.row}>
-        <View style={[styles.iconWrap, { backgroundColor: iconBg }]}>
-          <Ionicons name={icon} size={18} color={iconColor} />
+        <View style={[styles.iconWrap, { backgroundColor: resolvedIconBg }]}>
+          <Ionicons name={icon} size={18} color={resolvedIconColor} />
         </View>
         <View style={styles.mid}>
           <Text style={styles.title} numberOfLines={1}>
@@ -52,7 +57,7 @@ export function TransactionRow({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   card: {
     padding: Spacing.md,
   },

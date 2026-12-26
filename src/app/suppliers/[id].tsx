@@ -11,7 +11,8 @@ import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState } from '@/components/ui/StateViews';
-import { Colors, Spacing, Typography } from '@/constants/theme';
+import { Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { canPerformFreeAction, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { PaymentMethod } from '@/types/domain';
@@ -26,6 +27,8 @@ import {
 type DirectMethod = Exclude<PaymentMethod, 'credit'>;
 
 export default function SupplierDetailScreen() {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useTranslation();
 
@@ -288,7 +291,7 @@ export default function SupplierDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
   balanceCard: { gap: Spacing.md },

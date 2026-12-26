@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/Badge';
 import { LicenseStatusBanner } from '@/components/ui/LicenseStatusBanner';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
-import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColors } from '@/constants/theme';
+import { useAppTheme, type ThemeTypography } from '@/hooks/useAppTheme';
 import { cloudAuthService } from '@/services/cloudAuthService';
 import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import {
@@ -24,6 +25,8 @@ import { formatCurrency } from '@/utils/format';
 
 export default function UpgradeScreen() {
   const { t } = useTranslation();
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   const router = useRouter();
 
   const license = usePrototypeStore((s) => s.license);
@@ -328,6 +331,8 @@ export default function UpgradeScreen() {
 }
 
 function FeatureRow({ label, color }: { label: string; color: string }) {
+  const { colors: Colors, typography: Typography } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, Typography), [Colors, Typography]);
   return (
     <View style={styles.featureRow}>
       <Ionicons name="checkmark-circle" size={18} color={color} />
@@ -336,7 +341,7 @@ function FeatureRow({ label, color }: { label: string; color: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemeColors, Typography: ThemeTypography) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxl },
   statusCard: { gap: Spacing.sm },
