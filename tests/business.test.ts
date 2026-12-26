@@ -19,10 +19,15 @@ import { ensureInitialFoundationData } from '@/database/seed';
 import { bootstrapApp, resetBootstrapForTests } from '@/services/appBootstrap';
 import { setSecureStorageForTests } from '@/services/authService';
 import {
+  DAY_MS,
   canCreateCustomer,
   canCreateProduct,
   canPerformFreeAction,
-  getRemainingFreeUses,
+  getEffectiveNowMs,
+  getRemainingTrialDays,
+  isPremiumOrTrial,
+  isTrialExpired,
+  resolveSharedTrialEndsAt,
 } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { LicenseInfo } from '@/types/domain';
@@ -202,34 +207,70 @@ describe('Phase 3: Core Business Modules (SQLite Transactions, Ledger & Option C
     expect(await outboxRepo.countPending(shopId)).toBeGreaterThanOrEqual(8);
   });
 
-  it('enforces Option C Free Basic caps while keeping Trial and Premium unlimited', () => {
-    const base: LicenseInfo = {
-      status: 'free_basic',
+  it('enforces 15-day time-based free trial with strict read-only expiry and clock-rollback guard', () => {
+    const now = Date.parse('2026-06-01T12:00:00.000Z');
+    const activeTrial: LicenseInfo = {
+      status: 'trial',
+      trialEndsAt: new Date(now + 15 * DAY_MS).toISOString(),
       deviceId: 'DEV-1',
       feeAmount: 200,
       currency: 'ETB',
     };
+    const expiredTrial: LicenseInfo = {
+      ...activeTrial,
+      trialEndsAt: new Date(now - 1000).toISOString(),
+    };
+    const paidLicense: LicenseInfo = {
+      ...expiredTrial,
+      status: 'active',
+    };
 
-    expect(canCreateProduct(base, 49).ok).toBe(true);
-    const cappedProd = canCreateProduct(base, 50);
-    expect(cappedProd.ok).toBe(false);
-    if (!cappedProd.ok) expect(cappedProd.error.code).toBe('LICENSE_LIMIT');
+    // During 15-day trial: full access
+    expect(getRemainingTrialDays(activeTrial, now)).toBe(15);
+    expect(isTrialExpired(activeTrial, now)).toBe(false);
+    expect(isPremiumOrTrial(activeTrial, now)).toBe(true);
+    expect(canPerformFreeAction(activeTrial, now, 15).ok).toBe(true);
+    expect(canCreateProduct(activeTrial, 200, now, 15).ok).toBe(true);
+    expect(canCreateCustomer(activeTrial, 200, now, 15).ok).toBe(true);
 
-    expect(canCreateCustomer(base, 24).ok).toBe(true);
-    const cappedCust = canCreateCustomer(base, 25);
-    expect(cappedCust.ok).toBe(false);
-    if (!cappedCust.ok) expect(cappedCust.error.code).toBe('LICENSE_LIMIT');
+    // Exact day-15 expiration boundary: 1ms before expiry is active, at expiry is expired
+    expect(getRemainingTrialDays(activeTrial, now + 15 * DAY_MS - 1)).toBe(1);
+    expect(isTrialExpired(activeTrial, now + 15 * DAY_MS - 1)).toBe(false);
+    expect(canPerformFreeAction(activeTrial, now + 15 * DAY_MS - 1, 15).ok).toBe(true);
 
-    expect(canCreateProduct({ ...base, status: 'trial' }, 200).ok).toBe(true);
-    expect(canCreateCustomer({ ...base, status: 'active' }, 200).ok).toBe(true);
+    expect(getRemainingTrialDays(activeTrial, now + 15 * DAY_MS)).toBe(0);
+    expect(isTrialExpired(activeTrial, now + 15 * DAY_MS)).toBe(true);
+    expect(canPerformFreeAction(activeTrial, now + 15 * DAY_MS, 15).ok).toBe(false);
 
-    // 15 free uses limit (usage-based, not day-based) -> unlimited once active
-    expect(getRemainingFreeUses({ ...base, status: 'trial' }, 0)).toBe(15);
-    expect(getRemainingFreeUses({ ...base, status: 'trial' }, 14)).toBe(1);
-    expect(canPerformFreeAction({ ...base, status: 'trial' }, 14).ok).toBe(true);
-    expect(canPerformFreeAction({ ...base, status: 'trial' }, 15).ok).toBe(false);
-    expect(canPerformFreeAction({ ...base, status: 'active' }, 500).ok).toBe(true);
-    expect(getRemainingFreeUses({ ...base, status: 'active' }, 500)).toBe(Infinity);
+    // After 15 days: strict read-only (LICENSE_LIMIT)
+    expect(getRemainingTrialDays(expiredTrial, now)).toBe(0);
+    expect(isTrialExpired(expiredTrial, now)).toBe(true);
+    expect(isPremiumOrTrial(expiredTrial, now)).toBe(false);
+    const blocked = canPerformFreeAction(expiredTrial, now, 15);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.error.code).toBe('LICENSE_LIMIT');
+    expect(canCreateProduct(expiredTrial, 0, now, 15).ok).toBe(false);
+    expect(canCreateCustomer(expiredTrial, 0, now, 15).ok).toBe(false);
+
+    // Offline clock rollback protection (cannot rewind device clock before lastSeenTimestamp)
+    const rolledBackNow = getEffectiveNowMs(now + 20 * DAY_MS, now);
+    expect(rolledBackNow).toBe(now + 20 * DAY_MS);
+    expect(canPerformFreeAction(activeTrial, rolledBackNow, 15).ok).toBe(false);
+
+    // Preserve existing legacy users' trialEndsAt (do NOT retroactively shorten 30-day trials)
+    const legacy30Day = new Date(now + 30 * DAY_MS).toISOString();
+    expect(resolveSharedTrialEndsAt([legacy30Day], 15, now)).toBe(legacy30Day);
+    // New users without an existing trialEndsAt receive 15 days
+    expect(resolveSharedTrialEndsAt([undefined], 15, now)).toBe(
+      new Date(now + 15 * DAY_MS).toISOString()
+    );
+
+    // Paid active license: unlimited forever
+    expect(getRemainingTrialDays(paidLicense, now)).toBe(Infinity);
+    expect(isPremiumOrTrial(paidLicense, now)).toBe(true);
+    expect(canPerformFreeAction(paidLicense, now, 15).ok).toBe(true);
+    expect(canCreateProduct(paidLicense, 500, now, 15).ok).toBe(true);
+    expect(canCreateCustomer(paidLicense, 500, now, 15).ok).toBe(true);
   });
 
   it('allocates supplier & customer payments across purchases/sales and persists supplier debt + purchaseId payments', async () => {

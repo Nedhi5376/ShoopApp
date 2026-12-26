@@ -9,7 +9,7 @@ import { AppCard } from '@/components/ui/AppCard';
 import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { isPremiumOrTrial } from '@/services/licensePolicy';
+import { getEffectiveNowMs, isPremiumOrTrial } from '@/services/licensePolicy';
 import {
   formatReportShareText,
   generateFinancialReport,
@@ -24,6 +24,7 @@ export default function ReportsScreen() {
 
   const shop = usePrototypeStore((s) => s.shop);
   const license = usePrototypeStore((s) => s.license);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
   const sales = usePrototypeStore((s) => s.sales);
   const purchases = usePrototypeStore((s) => s.purchases);
   const expenses = usePrototypeStore((s) => s.expenses);
@@ -33,7 +34,7 @@ export default function ReportsScreen() {
   const products = usePrototypeStore((s) => s.products);
   const currency = shop.currency;
 
-  const hasFullAnalytics = isPremiumOrTrial(license);
+  const hasFullAnalytics = isPremiumOrTrial(license, getEffectiveNowMs(lastSeenTimestamp));
   const [range, setRange] = useState<ReportRangeKey>(hasFullAnalytics ? 'month' : 'today');
   const activeRange: ReportRangeKey = hasFullAnalytics ? range : 'today';
 

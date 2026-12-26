@@ -46,6 +46,25 @@ export const foundationPersistence = {
     });
   },
 
+  saveLastSeenTimestamp(timestampMs: number): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteSettingsRepository(db).set(
+        'last_seen_timestamp',
+        String(Math.floor(Math.max(0, timestampMs)))
+      );
+    });
+  },
+
+  saveSharedTrialEndsAt(isoDate: string): Promise<void> {
+    if (!isDatabaseInitialized()) return Promise.resolve();
+    return enqueueDatabaseTask(async () => {
+      const db = await getDatabase();
+      await new SqliteSettingsRepository(db).set('shared_trial_ends_at', isoDate);
+    });
+  },
+
   saveShopProfile(shop: ShopProfile, markSetupCompleted = true): Promise<void> {
     if (!isDatabaseInitialized()) return Promise.resolve();
     return enqueueDatabaseTask(async () => {

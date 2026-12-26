@@ -23,16 +23,18 @@ export default function RootLayout() {
   const saveError = usePrototypeStore((s) => s.saveError);
   useEffect(() => {
     void SplashScreen.hideAsync();
-    setRemoteLicenseConfigListener((cfg) => {
-      usePrototypeStore.getState().updateRemoteLicenseConfig(cfg);
+    setRemoteLicenseConfigListener((cfg, serverTimeMs) => {
+      usePrototypeStore.getState().updateRemoteLicenseConfig(cfg, serverTimeMs);
     });
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
+        usePrototypeStore.getState().recordClockTimestamp();
         void syncRemoteAppConfigInBackground();
       }
     });
     const interval = setInterval(() => {
       if (AppState.currentState === 'active') {
+        usePrototypeStore.getState().recordClockTimestamp();
         void syncRemoteAppConfigInBackground();
       }
     }, 60_000);

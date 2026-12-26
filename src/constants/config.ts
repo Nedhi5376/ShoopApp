@@ -17,10 +17,10 @@ export const APP_CONFIG = {
   defaultCurrency: 'ETB',
   supportedCurrencies: ['ETB', 'USD'] as const,
   license: {
-    defaultActivationFee: 200,
+    defaultActivationFee: 499,
     currency: 'ETB',
     billingModel: 'one_time_activation' as const,
-    trialDays: 30,
+    trialDays: 15,
     freeUseLimit: 15,
     freeLimits: {
       maxProducts: 50,

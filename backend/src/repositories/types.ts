@@ -211,19 +211,83 @@ export interface ExpenseRecord {
   description?: string;
 }
 
-export type LicenseStatus = 'trial' | 'free_basic' | 'active';
+export type LicenseStatus = 'trial' | 'free_basic' | 'active' | 'revoked' | 'refunded';
+export type LicenseType = 'LIFETIME';
+export type AccountTrialStatus = 'ACTIVE' | 'EXPIRED';
+export type DeviceStatus = 'ACTIVE' | 'REVOKED';
+export type LicenseActivationStatus = 'ACTIVE' | 'DEACTIVATED' | 'REVOKED';
+export type LicenseAuditAction =
+  | 'TRIAL_STARTED'
+  | 'TRIAL_ABUSE_FLAGGED'
+  | 'LICENSE_CREATED'
+  | 'PAYMENT_VERIFIED'
+  | 'PAYMENT_REJECTED'
+  | 'PAYMENT_REFUNDED'
+  | 'LICENSE_ACTIVATED'
+  | 'LICENSE_RESTORED'
+  | 'DEVICE_TRANSFERRED'
+  | 'LICENSE_REVOKED'
+  | 'LICENSE_REFUNDED'
+  | 'ADMIN_UPDATED';
+
+export interface AccountTrialRecord {
+  id: string;
+  userId: string;
+  startedAt: string;
+  trialEndsAt: string;
+  status: AccountTrialStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeviceRecord {
+  id: string;
+  userId: string;
+  deviceFingerprint: string;
+  lastSeenAt: string;
+  status: DeviceStatus;
+  registeredAt: string;
+}
+
+export interface LicenseActivationRecord {
+  id: string;
+  shopLicenseId: string;
+  deviceId: string;
+  activatedAt: string;
+  deactivatedAt?: string;
+  status: LicenseActivationStatus;
+}
+
+export interface LicenseAuditLogRecord {
+  id: string;
+  actorUserId?: string;
+  targetUserId?: string;
+  shopId?: string;
+  shopLicenseId?: string;
+  paymentId?: string;
+  deviceId?: string;
+  action: LicenseAuditAction;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
 
 export interface LicenseRecord {
   id: string;
   shopId: string;
+  ownerId?: string;
+  licenseType?: LicenseType;
   status: LicenseStatus;
+  purchasedAt?: string;
   activatedAt?: string;
   trialEndsAt?: string;
   linkedAccountPhone?: string;
+  paymentId?: string;
   feeAmount: number;
   currency: string;
   deviceId: string;
+  expiresAt?: string | null;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface ActivationCodeRecord {
@@ -262,7 +326,7 @@ export interface SyncEventRecord {
 
 export type ManualPaymentMethod = 'CBE' | 'Telebirr' | 'E-Birr' | 'Coopebirr';
 export type VerificationMethod = 'transaction_info' | 'screenshot';
-export type PaymentSubmissionStatus = 'pending' | 'approved' | 'rejected';
+export type PaymentSubmissionStatus = 'pending' | 'approved' | 'rejected' | 'refunded';
 
 export interface PaymentSubmissionRecord {
   id: string;
@@ -273,6 +337,7 @@ export interface PaymentSubmissionRecord {
   verificationMethod: VerificationMethod;
   transactionNumber?: string;
   amountPaid: number;
+  currency?: string;
   receiptImageUrl?: string;
   status: PaymentSubmissionStatus;
   adminNote?: string;
@@ -300,6 +365,10 @@ export interface PaymentAccountRecord {
 
 export interface AppSettingsRecord {
   subscriptionFee: number;
+  earlyAdopterPrice: number;
+  earlyAdopterLimit: number;
+  earlyAdopterEnabled: boolean;
+  standardPrice: number;
   currency: string;
   trialDays: number;
   freeUseLimit: number;
@@ -474,10 +543,12 @@ export interface BackendStore {
     verificationMethod: VerificationMethod;
     transactionNumber?: string;
     amountPaid: number;
+    currency?: string;
     receiptImageUrl?: string;
   }): Promise<
     | { ok: true; submission: PaymentSubmissionRecord }
     | { ok: false; reason: 'PENDING_EXISTS'; existing: PaymentSubmissionRecord }
+    | { ok: false; reason: 'DUPLICATE_TRANSACTION' | 'INVALID_SHOP'; message: string }
   >;
   listPaymentSubmissionsForUser(userId: string): Promise<PaymentSubmissionRecord[]>;
   getUserPaymentStatus(
@@ -488,9 +559,42 @@ export interface BackendStore {
     subscriptionStatus: LicenseStatus;
     isActive: boolean;
     license: LicenseRecord | null;
+    accountTrial?: AccountTrialRecord | null;
     latestSubmission: PaymentSubmissionRecord | null;
     submissions: PaymentSubmissionRecord[];
   } | null>;
+
+  // Account trial, devices, lifecycle & audit logs
+  ensureAccountTrial(userId: string, deviceFingerprint?: string): Promise<AccountTrialRecord>;
+  getAccountTrial(userId: string): Promise<AccountTrialRecord | null>;
+  listDevicesForUser(userId: string): Promise<DeviceRecord[]>;
+  revokeShopLicense(
+    shopId: string,
+    adminId: string,
+    notes?: string
+  ): Promise<LicenseRecord | null>;
+  refundShopLicense(
+    shopId: string,
+    adminId: string,
+    notes?: string
+  ): Promise<{ license: LicenseRecord; payment?: PaymentSubmissionRecord | null } | null>;
+  restoreShopLicense(
+    shopId: string,
+    adminId: string,
+    notes?: string
+  ): Promise<LicenseRecord | null>;
+  transferLicenseDevice(input: {
+    shopId: string;
+    newDeviceFingerprint: string;
+    adminId: string;
+    notes?: string;
+  }): Promise<{ license: LicenseRecord; activation: LicenseActivationRecord } | null>;
+  listLicenseAuditLogs(filter?: {
+    shopId?: string;
+    userId?: string;
+    action?: LicenseAuditAction;
+    limit?: number;
+  }): Promise<LicenseAuditLogRecord[]>;
   transferShopOwnership(input: {
     shopId: string;
     fromUserId: string;
@@ -510,11 +614,15 @@ export interface BackendStore {
     paymentId: string,
     adminId: string,
     adminNote?: string
-  ): Promise<{
-    payment: PaymentSubmissionRecord;
-    user: UserRecord;
-    license: LicenseRecord | null;
-  } | null>;
+  ): Promise<
+    | {
+        payment: PaymentSubmissionRecord;
+        user: UserRecord;
+        license: LicenseRecord | null;
+      }
+    | { error: 'ALREADY_PROCESSED' | 'PAYMENT_ALREADY_USED' | 'SHOP_REQUIRED'; message: string }
+    | null
+  >;
   rejectPaymentSubmission(
     paymentId: string,
     adminId: string,
@@ -541,6 +649,7 @@ export interface BackendStore {
 
   getAppSettings(): Promise<AppSettingsRecord>;
   updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord>;
+  getQualifyingPaidLicenseCount(): Promise<number>;
   recordAppInstall(input: { deviceId: string; platform?: string; appVersion?: string }): Promise<void>;
 
   // Business Categories & Subcategories (Platform-extensible)

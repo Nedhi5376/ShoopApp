@@ -44,6 +44,8 @@ export interface MyPaymentStatus {
   submissions: PaymentSubmission[];
   subscriptionFee: number;
   currency: string;
+  trialEndsAt?: string;
+  serverTime?: string;
 }
 
 export const DEFAULT_PAYMENT_ACCOUNTS: PaymentAccountInfo[] = [
@@ -100,15 +102,28 @@ async function refreshSessionToken(
   return cloudAuthService.refreshSession(session, `${origin}/api`);
 }
 
-let remoteConfigListener: ((cfg: RemoteLicenseConfig) => void) | null = null;
+let remoteConfigListener: ((cfg: RemoteLicenseConfig, serverTimeMs?: number) => void) | null = null;
 
 export function setRemoteLicenseConfigListener(
-  listener: ((cfg: RemoteLicenseConfig) => void) | null
+  listener: ((cfg: RemoteLicenseConfig, serverTimeMs?: number) => void) | null
 ): void {
   remoteConfigListener = listener;
 }
 
-function applyRemoteLicenseConfig(body: Record<string, unknown>): void {
+function parseServerTimeMs(body: Record<string, unknown>, res?: Response): number | undefined {
+  if (typeof body.serverTime === 'string') {
+    const ms = Date.parse(body.serverTime);
+    if (Number.isFinite(ms)) return ms;
+  }
+  const dateHeader = res?.headers?.get?.('date');
+  if (dateHeader) {
+    const ms = Date.parse(dateHeader);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return undefined;
+}
+
+function applyRemoteLicenseConfig(body: Record<string, unknown>, res?: Response): void {
   if (typeof body.subscriptionFee === 'number' && Number.isFinite(body.subscriptionFee)) {
     APP_CONFIG.license.defaultActivationFee = body.subscriptionFee;
   }
@@ -127,15 +142,28 @@ function applyRemoteLicenseConfig(body: Record<string, unknown>): void {
   if (typeof body.maxFreeCustomers === 'number' && Number.isFinite(body.maxFreeCustomers)) {
     APP_CONFIG.license.freeLimits.maxCustomers = body.maxFreeCustomers;
   }
+  if (typeof body.supportPhone === 'string' && body.supportPhone.trim()) {
+    APP_CONFIG.license.supportPhone = body.supportPhone.trim();
+  }
+  if (typeof body.supportEmail === 'string' && body.supportEmail.trim()) {
+    APP_CONFIG.license.supportEmail = body.supportEmail.trim();
+  }
+  const serverTimeMs = parseServerTimeMs(body, res);
   if (remoteConfigListener) {
-    remoteConfigListener({
+    const nextCfg: RemoteLicenseConfig = {
       subscriptionFee: APP_CONFIG.license.defaultActivationFee,
       currency: APP_CONFIG.license.currency,
       trialDays: APP_CONFIG.license.trialDays,
       freeUseLimit: APP_CONFIG.license.freeUseLimit,
       maxFreeProducts: APP_CONFIG.license.freeLimits.maxProducts,
       maxFreeCustomers: APP_CONFIG.license.freeLimits.maxCustomers,
-    });
+      supportPhone: APP_CONFIG.license.supportPhone,
+      supportEmail: APP_CONFIG.license.supportEmail,
+    };
+    if (typeof body.announcementText === 'string') {
+      nextCfg.announcementText = body.announcementText.trim();
+    }
+    remoteConfigListener(nextCfg, serverTimeMs);
   }
 }
 
@@ -163,7 +191,7 @@ export async function fetchPaymentAccounts(baseUrl?: string): Promise<{
       maxFreeProducts?: number;
       maxFreeCustomers?: number;
     };
-    applyRemoteLicenseConfig(body as Record<string, unknown>);
+    applyRemoteLicenseConfig(body as Record<string, unknown>, res);
     const accounts =
       Array.isArray(body.accounts) && body.accounts.length > 0
         ? body.accounts
@@ -212,7 +240,12 @@ export async function fetchMyPaymentStatus(
         typeof body.message === 'string' ? body.message : 'Unable to load payment status.'
       );
     }
-    applyRemoteLicenseConfig(body);
+    applyRemoteLicenseConfig(body, res);
+    const licenseObj =
+      body.license && typeof body.license === 'object'
+        ? (body.license as Record<string, unknown>)
+        : undefined;
+    const serverTimeMs = parseServerTimeMs(body, res);
 
     return ok({
       subscriptionStatus: (body.subscriptionStatus as LicenseStatus) ?? 'trial',
@@ -221,6 +254,9 @@ export async function fetchMyPaymentStatus(
       submissions: Array.isArray(body.submissions) ? (body.submissions as PaymentSubmission[]) : [],
       subscriptionFee: Number(body.subscriptionFee ?? APP_CONFIG.license.defaultActivationFee),
       currency: String(body.currency ?? APP_CONFIG.license.currency),
+      trialEndsAt:
+        typeof licenseObj?.trialEndsAt === 'string' ? licenseObj.trialEndsAt : undefined,
+      serverTime: serverTimeMs ? new Date(serverTimeMs).toISOString() : undefined,
     });
   } catch (error) {
     return err('UNKNOWN_ERROR', 'Network error while fetching payment status.', error);

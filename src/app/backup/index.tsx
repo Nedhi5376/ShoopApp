@@ -384,7 +384,9 @@ export default function BackupScreen() {
         {pendingSummary ? (
           <>
             {pickedFileName ? (
-              <Text style={styles.fileLabel}>Source: {pickedFileName}</Text>
+              <Text style={styles.fileLabel}>
+                {t('backup.sourceLabel', { name: pickedFileName })}
+              </Text>
             ) : null}
             <Text style={styles.modalDesc}>
               {t('backup.restoreConfirmDesc', {

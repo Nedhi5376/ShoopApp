@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
@@ -104,6 +105,7 @@ export function GoogleDriveCard({
     onRestoreContentReady(res.data.content, 'Google Drive Backup');
   };
 
+  const { t } = useTranslation();
   const handleDisconnect = async () => {
     await googleDriveBackupService.clearSession();
     setSession(null);
@@ -116,42 +118,42 @@ export function GoogleDriveCard({
           <Ionicons name="logo-google" size={20} color="#1D4ED8" />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Google Drive Backup (Free)</Text>
-          <Text style={styles.desc}>
-            Store your shop backup privately in your own Gmail / Google Drive—just like WhatsApp.
-          </Text>
+          <Text style={styles.title}>{t('gdrive.title')}</Text>
+          <Text style={styles.desc}>{t('gdrive.desc')}</Text>
         </View>
-        {session ? <Badge label="Connected" tone="success" /> : null}
+        {session ? <Badge label={t('gdrive.connectedBadge')} tone="success" /> : null}
       </View>
 
       {session ? (
         <View style={styles.connectedWrap}>
           <View style={styles.metaBox}>
-            <Text style={styles.metaLabel}>Google Account</Text>
+            <Text style={styles.metaLabel}>{t('gdrive.accountLabel')}</Text>
             <Text style={styles.metaValue}>
-              {session.email || session.name || 'Connected Google Account'}
+              {session.email || session.name || t('gdrive.connectedAccountFallback')}
             </Text>
             <Text style={styles.metaSub}>
-              Last Drive Backup:{' '}
-              {session.lastDriveBackupAt ? formatDateTime(session.lastDriveBackupAt) : 'Not backed up yet'}
+              {t('gdrive.lastBackupPrefix')}:{' '}
+              {session.lastDriveBackupAt
+                ? formatDateTime(session.lastDriveBackupAt)
+                : t('gdrive.notBackedUpYet')}
             </Text>
           </View>
 
           <AppButton
-            title="Back up to Google Drive Now"
+            title={t('gdrive.backupNowBtn')}
             loading={busyUpload}
             onPress={() => void handleUploadNow()}
             testID="btn-gdrive-backup"
           />
           <AppButton
-            title="Restore from Google Drive"
+            title={t('gdrive.restoreBtn')}
             variant="secondary"
             loading={busyRestore}
             onPress={() => void handleRestoreFromDrive()}
             testID="btn-gdrive-restore"
           />
           <AppButton
-            title="Disconnect Google Account"
+            title={t('gdrive.disconnectBtn')}
             variant="ghost"
             compact
             onPress={() => void handleDisconnect()}
@@ -164,9 +166,9 @@ export function GoogleDriveCard({
         />
       ) : (
         <View style={styles.setupBox}>
-          <Text style={styles.setupTitle}>Free Google OAuth Setup Needed</Text>
+          <Text style={styles.setupTitle}>{t('gdrive.setupTitle')}</Text>
           <Text style={styles.setupText}>
-            Add your free Google Cloud OAuth Client ID(s) in `.env` (no credit card required):
+            {t('gdrive.setupText')}
             {'\n'}• `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`
             {'\n'}• `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`
           </Text>
@@ -183,6 +185,7 @@ function GoogleOAuthConnectButton({
   onSuccess: (accessToken: string) => void;
   onError: (message: string) => void;
 }) {
+  const { t } = useTranslation();
   const cfg = APP_CONFIG.googleDrive;
   const [request, response, promptAsync] = Google.useAuthRequest({
     webClientId: cfg.webClientId || undefined,
@@ -196,13 +199,13 @@ function GoogleOAuthConnectButton({
     if (response.type === 'success' && response.authentication?.accessToken) {
       onSuccess(response.authentication.accessToken);
     } else if (response.type === 'error') {
-      onError(response.error?.message || 'Google Sign-In failed.');
+      onError(response.error?.message || t('gdrive.signInFailed'));
     }
   }, [response]);
 
   return (
     <AppButton
-      title="Connect Google Account"
+      title={t('gdrive.connectBtn')}
       variant="secondary"
       disabled={!request}
       onPress={() => void promptAsync()}

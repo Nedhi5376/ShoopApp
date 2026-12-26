@@ -2,10 +2,9 @@
 
 **Digital Shop Book** is an offline-first, multi-tenant retail & business management platform (POS, inventory, customer/supplier credit ledger, purchases, expenses, reporting, cloud sync, and SaaS licensing) built for small and medium businesses, supporting **English (`en`)**, **Amharic (`am`)**, and **Afaan Oromo (`om`)**.
 
-The repository consists of three applications:
+The repository consists of two applications:
 1. **Mobile & Web Client (`src/`)** — Expo / React Native (`expo-router`, `zustand`, `expo-sqlite`, `expo-secure-store`, `i18next`).
 2. **Backend API (`backend/`)** — Express 5 + TypeScript + Prisma ORM (PostgreSQL) + JWT/TOTP/Multer/Nodemailer.
-3. **Platform Admin Web Dashboard (`admin-web/`)** — React + Vite dashboard for the app owner / platform administrator.
 
 ---
 
@@ -148,7 +147,7 @@ erDiagram
 - **`cloudAuthService.ts`**: `cloudAuthService` (`getSession`, `saveSession`, `clearSession`, `connectAccount`), `resetCloudSessionMemoryForTests()`.
 - **`syncService.ts`**: `syncNow(options)`. Pushes `sync_outbox` mutations and pulls server events.
 - **`pricingService.ts`**: `resolveEffectiveLinePrice(params)`. Resolves customer-specific price, wholesale tier, unit conversion price, or retail price.
-- **`licensePolicy.ts`**: `isPremiumOrTrial()`, `getRemainingFreeUses()`, `canPerformFreeAction()`, `canCreateProduct()`, `canCreateCustomer()`.
+- **`licensePolicy.ts`**: `getEffectiveNowMs()`, `resolveSharedTrialEndsAt()`, `pickEarliestTrialEndsAt()`, `getRemainingTrialDays()`, `isTrialExpired()`, `isPremiumOrTrial()`, `getEffectiveLicenseStatus()`, `canPerformFreeAction()`, `canCreateProduct()`, `canCreateCustomer()`. Enforces the 15-day shared free trial (preserving legacy `trialEndsAt` values) with offline clock-rollback protection (`last_seen_timestamp` + server time sync) and Strict Read-Only mode after expiry.
 - **`manualPaymentService.ts`**: `resolveBackendOrigin()`, `fetchPaymentAccounts()`, `fetchMyPaymentStatus()`, `submitManualPayment()`, `redeemActivationCodeRemote()`, `syncRemotePaymentStatusInBackground()`.
 - **`reportService.ts`**: `generateFinancialReport(input)`, `formatReportShareText()`.
 - **`backupService.ts`**: `computeBackupChecksum()`, `countBackupRecords()`, `createBackupSnapshot()`, `validateBackupJson()`.
@@ -185,13 +184,6 @@ erDiagram
 - **`utils/auth.ts`**: `hashPassword`, `verifyPassword`, `hashCode`, `generateActivationCode`, `signAccessToken`, `signRefreshToken`, `verifyAccessToken`, `verifyRefreshToken`, `signTwoFactorPendingToken`, `verifyTwoFactorPendingToken`, `signTwoFactorSetupToken`, `verifyTwoFactorSetupToken`.
 - **`utils/totp.ts`**: `encodeBase32`, `decodeBase32`, `generateTotpSecret`, `buildOtpAuthUri`, `generateTotpCode`, `verifyTotpCode`, `generateRecoveryCodes` (RFC 6238 TOTP + 8 SHA-256 hashed recovery codes).
 - **`utils/uploads.ts`**: `ensureUploadsDir`, `receiptUploadMiddleware` (Multer 10MB image filter), `saveBase64Receipt`.
-
----
-
-### 3.3 Admin Web Dashboard (`admin-web/src/`)
-
-- **`api/adminApi.ts`**: `loginWithAdminCredentials`, `verifyAdminTwoFactorLogin`, `fetchTwoFactorStatus`, `setupTwoFactor`, `enableTwoFactor`, `disableTwoFactor`, `regenerateRecoveryCodes`, `registerAdminAccount`, `loginWithAdminKey`, `fetchAdminStats`, `fetchAdminPayments`, `approvePayment`, `rejectPayment`, `fetchAdminUsers`, `updateAdminUser`, `fetchAdminPaymentAccounts`, `updateAdminPaymentAccount`, `fetchAppSettings`, `updateAppSettings`, `fetchActivationCodes`, `generateActivationCodes`, `fetchBusinessCategories`, `saveBusinessCategory`, `saveBusinessSubcategory`, `fetchAdminBusinesses`, `updateBusinessStatus`.
-- **UI Components (`components/`)**: `LoginView.tsx`, `OverviewTab.tsx`, `PaymentsQueueTab.tsx`, `UsersTab.tsx`, `BusinessesTab.tsx`, `CategoriesTab.tsx`, `SettingsTab.tsx`, `TwoFactorSettingsCard.tsx`.
 
 ---
 

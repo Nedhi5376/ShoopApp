@@ -12,6 +12,7 @@ import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Spacing, Typography } from '@/constants/theme';
+import { canPerformFreeAction, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { PaymentMethod } from '@/types/domain';
 import {
@@ -32,6 +33,9 @@ export default function CustomerDetailScreen() {
   const sales = usePrototypeStore((s) => s.sales);
   const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
+  const license = usePrototypeStore((s) => s.license);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const recordPayment = usePrototypeStore((s) => s.recordPayment);
   const recordCustomerDebt = usePrototypeStore((s) => s.recordCustomerDebt);
 
@@ -74,6 +78,11 @@ export default function CustomerDetailScreen() {
   }
 
   const handlePay = () => {
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
+    if (!allowed.ok) {
+      setError(allowed.error.message);
+      return;
+    }
     const amount = Number(amountText);
     if (!Number.isFinite(amount) || amount <= 0) {
       setError(t('validation.positive'));
@@ -97,6 +106,11 @@ export default function CustomerDetailScreen() {
   };
 
   const handleRecordDebt = () => {
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
+    if (!allowed.ok) {
+      setDebtError(allowed.error.message);
+      return;
+    }
     const amount = Number(debtAmountText);
     if (!Number.isFinite(amount) || amount <= 0) {
       setDebtError(t('validation.positive'));

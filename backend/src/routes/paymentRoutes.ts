@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import type { BackendStore } from '../repositories/types';
+import { resolvePremiumPricing } from '../services/pricingPolicy';
 import { receiptUploadMiddleware, saveBase64Receipt } from '../utils/uploads';
 
 const paymentMethodSchema = z.enum(['CBE', 'Telebirr', 'E-Birr', 'Coopebirr']);
@@ -42,19 +43,26 @@ export function createPaymentAccountsRouter(store: BackendStore): Router {
   const router = Router();
 
   router.get('/', async (_req, res) => {
-    const [accounts, settings] = await Promise.all([
+    const [accounts, settings, qualifyingCount] = await Promise.all([
       store.listPaymentAccounts(),
       store.getAppSettings(),
+      store.getQualifyingPaidLicenseCount(),
     ]);
+    const pricing = resolvePremiumPricing(settings, qualifyingCount);
     res.json({
       accounts: accounts.filter((a) => a.isActive),
       allAccounts: accounts,
-      subscriptionFee: settings.subscriptionFee,
+      subscriptionFee: pricing.currentPrice,
+      pricing,
       currency: settings.currency,
       trialDays: settings.trialDays,
       freeUseLimit: settings.freeUseLimit,
       maxFreeProducts: settings.maxFreeProducts,
       maxFreeCustomers: settings.maxFreeCustomers,
+      supportPhone: settings.supportPhone,
+      supportEmail: settings.supportEmail,
+      announcementText: settings.announcementText,
+      serverTime: new Date().toISOString(),
     });
   });
 
@@ -74,12 +82,27 @@ export function createPaymentRouter(store: BackendStore): Router {
     }
 
     const data = parsed.data;
-    const settings = await store.getAppSettings();
+    const [settings, qualifyingCount] = await Promise.all([
+      store.getAppSettings(),
+      store.getQualifyingPaidLicenseCount(),
+    ]);
+    const pricing = resolvePremiumPricing(settings, qualifyingCount);
     const fullName = data.fullName?.trim() || 'Shop Owner';
-    const amountPaid =
-      data.amountPaid && Number.isFinite(data.amountPaid) && data.amountPaid > 0
-        ? data.amountPaid
-        : settings.subscriptionFee;
+    if (
+      data.amountPaid !== undefined &&
+      Number.isFinite(data.amountPaid) &&
+      data.amountPaid > 0 &&
+      Math.round(data.amountPaid * 100) !== Math.round(pricing.currentPrice * 100)
+    ) {
+      res.status(400).json({
+        error: 'PRICE_MISMATCH',
+        message: `Expected authoritative price ${pricing.currentPrice} ${settings.currency} (${pricing.currentTier}).`,
+        expectedPrice: pricing.currentPrice,
+        pricing,
+      });
+      return;
+    }
+    const amountPaid = pricing.currentPrice;
 
     if (data.verificationMethod === 'transaction_info') {
       if (!data.transactionNumber || data.transactionNumber.trim().length < 1) {
@@ -114,14 +137,29 @@ export function createPaymentRouter(store: BackendStore): Router {
       verificationMethod: data.verificationMethod,
       transactionNumber: data.transactionNumber || undefined,
       amountPaid,
+      currency: settings.currency,
       receiptImageUrl,
     });
 
     if (!result.ok) {
-      res.status(409).json({
-        error: 'PENDING_PAYMENT_EXISTS',
-        message: 'You already have a payment awaiting verification.',
-        submission: result.existing,
+      if (result.reason === 'PENDING_EXISTS') {
+        res.status(409).json({
+          error: 'PENDING_PAYMENT_EXISTS',
+          message: 'You already have a payment awaiting verification for this shop.',
+          submission: result.existing,
+        });
+        return;
+      }
+      if (result.reason === 'DUPLICATE_TRANSACTION') {
+        res.status(409).json({
+          error: 'DUPLICATE_TRANSACTION',
+          message: result.message,
+        });
+        return;
+      }
+      res.status(400).json({
+        error: result.reason,
+        message: result.message,
       });
       return;
     }
@@ -135,10 +173,12 @@ export function createPaymentRouter(store: BackendStore): Router {
       typeof req.query.shopId === 'string' && req.query.shopId.trim().length > 0
         ? req.query.shopId.trim()
         : undefined;
-    const [status, settings] = await Promise.all([
+    const [status, settings, qualifyingCount] = await Promise.all([
       store.getUserPaymentStatus(userId, shopId),
       store.getAppSettings(),
+      store.getQualifyingPaidLicenseCount(),
     ]);
+    const pricing = resolvePremiumPricing(settings, qualifyingCount);
 
     if (!status) {
       res.status(404).json({ error: 'NOT_FOUND', message: 'User not found.' });
@@ -149,14 +189,20 @@ export function createPaymentRouter(store: BackendStore): Router {
       subscriptionStatus: status.subscriptionStatus,
       isActive: status.isActive,
       license: status.license,
+      accountTrial: status.accountTrial ?? null,
       latestSubmission: status.latestSubmission,
       submissions: status.submissions,
-      subscriptionFee: settings.subscriptionFee,
+      subscriptionFee: pricing.currentPrice,
+      pricing,
       currency: settings.currency,
       trialDays: settings.trialDays,
       freeUseLimit: settings.freeUseLimit,
       maxFreeProducts: settings.maxFreeProducts,
       maxFreeCustomers: settings.maxFreeCustomers,
+      supportPhone: settings.supportPhone,
+      supportEmail: settings.supportEmail,
+      announcementText: settings.announcementText,
+      serverTime: new Date().toISOString(),
       user: {
         id: status.user.id,
         fullName: status.user.fullName ?? '',

@@ -222,22 +222,24 @@ describe('Phase 2: Application Foundation (SQLite, Migrations, Repositories, Sec
     expect(normalized.message).toBe('SQLITE_CONSTRAINT');
   });
 
-  it('isolates license and freeUsesUsed per business in store (Option B)', async () => {
+  it('isolates paid status per business while sharing the 15-day trial window across businesses', async () => {
     await setDatabaseForTests(createInMemorySqliteAdapter());
     const snapshot = await bootstrapApp();
     const store = usePrototypeStore.getState();
+    const initialTrialEndsAt = store.license.trialEndsAt;
 
     // Activate Shop 1
     expect(store.activateLicense('DSB-TEST-2026-001', '+251911000001')).toBe(true);
     expect(usePrototypeStore.getState().license.status).toBe('active');
 
-    // Creating Business 2 must start with a fresh trial license and 0 freeUsesUsed
+    // Creating Business 2 must share the existing account/device trialEndsAt (cannot reset 15 days)
     const shop2 = usePrototypeStore.getState().createBusiness({
       name: 'Second Branch',
       ownerName: 'Owner',
       businessType: 'general_grocery',
     });
     expect(usePrototypeStore.getState().license.status).toBe('trial');
+    expect(usePrototypeStore.getState().license.trialEndsAt).toBe(initialTrialEndsAt);
     expect(usePrototypeStore.getState().freeUsesUsed).toBe(0);
 
     // Switching back to Shop 1 restores its active license
@@ -247,5 +249,52 @@ describe('Phase 2: Application Foundation (SQLite, Migrations, Repositories, Sec
     // Switching to Shop 2 restores its trial license
     usePrototypeStore.getState().switchShop(shop2.id);
     expect(usePrototypeStore.getState().license.status).toBe('trial');
+    expect(usePrototypeStore.getState().license.trialEndsAt).toBe(initialTrialEndsAt);
+  });
+
+  it('preserves legacy 30-day trialEndsAt and enforces persisted last_seen_timestamp clock guard', async () => {
+    const db = await setDatabaseForTests(createInMemorySqliteAdapter());
+    const legacyEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    const shopRepo = new SqliteShopRepository(db);
+    await shopRepo.upsertShop(
+      {
+        id: 'shop-legacy',
+        name: 'Legacy Shop',
+        ownerName: 'Owner',
+        businessType: 'general_grocery',
+        currency: 'ETB',
+        defaultLanguage: 'en',
+        createdAt: new Date().toISOString(),
+      },
+      'user-owner-1'
+    );
+    const licenseRepo = new SqliteLicenseRepository(db);
+    await licenseRepo.upsert('shop-legacy', {
+      status: 'trial',
+      trialEndsAt: legacyEndsAt,
+      deviceId: 'DEV-LEGACY',
+      feeAmount: 200,
+      currency: 'ETB',
+    });
+
+    // Legacy 30-day trialEndsAt must NOT be shortened on bootstrap
+    resetBootstrapForTests();
+    const legacySnap = await bootstrapApp();
+    expect(legacySnap.license.status).toBe('trial');
+    expect(legacySnap.license.trialEndsAt).toBe(legacyEndsAt);
+
+    // Simulating clock rollback: persisted last_seen_timestamp is past trialEndsAt
+    const settingsRepo = new SqliteSettingsRepository(db);
+    await settingsRepo.set(
+      'last_seen_timestamp',
+      String(Date.parse(legacyEndsAt) + 60 * 60 * 1000)
+    );
+    resetBootstrapForTests();
+    const expiredSnap = await bootstrapApp();
+    expect(expiredSnap.license.status).toBe('free_basic');
+    expect(usePrototypeStore.getState().lastSeenTimestamp).toBeGreaterThanOrEqual(
+      Date.parse(legacyEndsAt)
+    );
   });
 });

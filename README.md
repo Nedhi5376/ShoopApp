@@ -2,10 +2,9 @@
 
 Offline-first, multi-tenant shop management, POS, inventory, bookkeeping, and SaaS licensing platform built for small and medium businesses with trilingual support (**Afaan Oromoo**, **Amharic**, **English**).
 
-This repository is a monorepo containing three applications:
+This repository contains two applications:
 1. **Mobile & Web App (`src/`)** — React Native + Expo SDK 58 + TypeScript + Expo SQLite + Zustand
 2. **Backend API (`backend/`)** — Node.js + Express 5 + Prisma ORM + PostgreSQL + JWT/TOTP
-3. **Platform Admin Dashboard (`admin-web/`)** — React + Vite + TypeScript
 
 ---
 
@@ -26,8 +25,6 @@ ShopAPP/
 │   ├── prisma/           # PostgreSQL schema & migrations
 │   ├── src/              # Routes, middleware (auth, rate limit), repositories, OTP/TOTP/upload utils
 │   └── tests/            # Supertest + Jest API tests
-├── admin-web/            # Platform Admin Web Dashboard (Vite + React)
-│   └── src/              # Admin API client & management tabs (Overview, Payments, Users, Businesses, Categories, Settings, 2FA)
 ├── tests/                # Jest + React Native Testing Library tests
 ├── docs/                 # Architecture, API, UI/UX, and deployment guides
 └── doc.md                # Full system, database schema, module & API reference
@@ -44,7 +41,7 @@ ShopAPP/
   - Local 4-digit salted SHA-256 PIN lock & recovery key (`expo-secure-store` + `expo-crypto`), plus email OTP PIN reset.
   - Cloud JWT authentication (`15m` access token + `30d` rotated refresh token persisted in PostgreSQL `refresh_tokens`), auth rate limiting, strict multi-tenant shop isolation (`requireShopMember`), and RFC 6238 TOTP 2FA with recovery codes for platform admins.
 - **Backups & Sync**: Checksummed JSON export/import, Cloud Backup, Google Drive Backup, and incremental cloud sync (`POST /sync/push`, `GET /sync/pull`).
-- **Hybrid Licensing & Manual Payments**: 30-day free trial → Free Basic Mode (never locks read access or daily sales) → 200 ETB one-time activation via activation code (`DSB-XXXX-XXXX`) or manual payment verification (`CBE`, `Telebirr`, `E-Birr`, `Coopebirr`).
+- **Hybrid Licensing & Manual Payments**: 15-day shared free trial (per account/device across all shops, with offline clock-rollback protection via `lastSeenTimestamp` and server time sync; existing users' saved `trialEndsAt` values are preserved) → Strict Read-Only after expiry (viewing records & exporting backups remain unrestricted; creating or modifying products, sales, purchases, customers, suppliers, or expenses requires activation) → 200 ETB one-time activation via activation code (`DSB-XXXX-XXXX`) or manual payment verification (`CBE`, `Telebirr`, `E-Birr`, `Coopebirr`).
 
 ---
 
@@ -67,13 +64,6 @@ npm run dev
 ```
 *(If `DATABASE_URL` is omitted locally, the backend falls back to `InMemoryBackendStore` for development.)*
 
-### 3. Admin Web Dashboard (`admin-web/`)
-```powershell
-cd admin-web
-npm install
-npm run dev
-```
-
 ---
 
 ## Verification & Testing
@@ -88,9 +78,6 @@ npm test
 # Backend API
 npm --prefix backend run typecheck
 npm --prefix backend test
-
-# Admin Web Dashboard
-npm --prefix admin-web run build
 ```
 
 ---

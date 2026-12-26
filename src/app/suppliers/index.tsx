@@ -17,6 +17,7 @@ import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { canPerformFreeAction, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import {
   calculateSupplierPayable,
@@ -42,12 +43,16 @@ export default function SuppliersScreen() {
   const purchases = usePrototypeStore((s) => s.purchases);
   const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
+  const license = usePrototypeStore((s) => s.license);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const addSupplier = usePrototypeStore((s) => s.addSupplier);
   const recordSupplierDebt = usePrototypeStore((s) => s.recordSupplierDebt);
 
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'creditors'>('all');
   const [modalOpen, setModalOpen] = useState(false);
+  const [limitError, setLimitError] = useState<string | undefined>();
 
   const {
     control,
@@ -80,6 +85,12 @@ export default function SuppliersScreen() {
   }, [suppliers, query, filterMode, purchases, payments]);
 
   const onSave = (values: SupplierForm) => {
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
+    if (!allowed.ok) {
+      setLimitError(allowed.error.message);
+      return;
+    }
+    setLimitError(undefined);
     const { openingDebt, ...supplierData } = values;
     const created = addSupplier(supplierData);
     const debtAmount = Number(openingDebt);
@@ -155,7 +166,24 @@ export default function SuppliersScreen() {
       <ModalSheet
         visible={modalOpen}
         title={t('suppliers.addSupplier')}
-        onClose={() => setModalOpen(false)}>
+        onClose={() => {
+          setLimitError(undefined);
+          setModalOpen(false);
+        }}>
+        {limitError ? (
+          <View style={styles.limitBanner}>
+            <Text style={styles.limitBannerText}>{limitError}</Text>
+            <AppButton
+              title={t('settings.upgradeToPremium')}
+              variant="secondary"
+              compact
+              onPress={() => {
+                setModalOpen(false);
+                router.push('/upgrade' as never);
+              }}
+            />
+          </View>
+        ) : null}
         <Controller
           control={control}
           name="name"
@@ -259,4 +287,11 @@ const styles = StyleSheet.create({
   segTxtActive: { color: Colors.textOnPrimary },
   listContent: { padding: Spacing.lg, paddingTop: Spacing.sm },
   sep: { height: Spacing.sm },
+  limitBanner: {
+    backgroundColor: Colors.errorSoft,
+    borderRadius: Radius.md,
+    padding: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  limitBannerText: { ...Typography.caption, color: Colors.error, fontWeight: '600' },
 });

@@ -27,7 +27,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { getUnitsForBusinessType } from '@/constants/config';
 import { resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Spacing, Typography } from '@/constants/theme';
-import { canCreateProduct } from '@/services/licensePolicy';
+import { canCreateProduct, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 
 const productSchema = z.object({
@@ -82,8 +82,8 @@ export default function ProductFormScreen() {
     [allCustomerPrices, id]
   );
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const addCategory = usePrototypeStore((s) => s.addCategory);
   const deleteCategory = usePrototypeStore((s) => s.deleteCategory);
   const upsertProduct = usePrototypeStore((s) => s.upsertProduct);
@@ -250,13 +250,16 @@ export default function ProductFormScreen() {
   };
 
   const onSubmit = (values: ProductFormValues) => {
-    if (!existing) {
-      const activeCount = products.filter((p) => p.isActive).length;
-      const allowed = canCreateProduct(license, activeCount, freeUsesUsed, freeUseLimit);
-      if (!allowed.ok) {
-        setLimitError(allowed.error.message);
-        return;
-      }
+    const activeCount = products.filter((p) => p.isActive).length;
+    const allowed = canCreateProduct(
+      license,
+      activeCount,
+      getEffectiveNowMs(lastSeenTimestamp),
+      trialDays
+    );
+    if (!allowed.ok) {
+      setLimitError(allowed.error.message);
+      return;
     }
     setLimitError(undefined);
     const barcode = values.barcode?.trim();

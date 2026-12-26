@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { backendConfig } from '../config';
 import { requirePlatformAdmin, type AuthenticatedRequest } from '../middleware/auth';
 import type { BackendStore } from '../repositories/types';
+import { resolvePremiumPricing } from '../services/pricingPolicy';
 import { generateActivationCode, hashCode } from '../utils/auth';
 
 const generateCodesSchema = z.object({
@@ -38,6 +39,10 @@ const updatePaymentAccountSchema = z.object({
 
 const updateSettingsSchema = z.object({
   subscriptionFee: z.number().min(0).optional(),
+  earlyAdopterPrice: z.number().min(0).optional(),
+  earlyAdopterLimit: z.number().int().min(0).max(1000000).optional(),
+  earlyAdopterEnabled: z.boolean().optional(),
+  standardPrice: z.number().min(0).optional(),
   currency: z.string().trim().min(1).optional(),
   trialDays: z.number().int().min(0).max(365).optional(),
   freeUseLimit: z.number().int().min(0).max(10000).optional(),
@@ -104,6 +109,10 @@ export function createAdminRouter(store: BackendStore): Router {
     );
     if (!result) {
       res.status(404).json({ error: 'NOT_FOUND', message: 'Payment submission not found.' });
+      return;
+    }
+    if ('error' in result) {
+      res.status(409).json({ error: result.error, message: result.message });
       return;
     }
 
@@ -206,8 +215,12 @@ export function createAdminRouter(store: BackendStore): Router {
   });
 
   router.get('/settings', async (_req, res) => {
-    const settings = await store.getAppSettings();
-    res.json({ settings });
+    const [settings, qualifyingCount] = await Promise.all([
+      store.getAppSettings(),
+      store.getQualifyingPaidLicenseCount(),
+    ]);
+    const pricing = resolvePremiumPricing(settings, qualifyingCount);
+    res.json({ settings, pricing });
   });
 
   router.put('/settings', async (req, res) => {
@@ -216,8 +229,27 @@ export function createAdminRouter(store: BackendStore): Router {
       res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
       return;
     }
-    const settings = await store.updateAppSettings(parsed.data);
-    res.json({ settings });
+    const updates = { ...parsed.data };
+    const [currentSettings, qualifyingCount] = await Promise.all([
+      store.getAppSettings(),
+      store.getQualifyingPaidLicenseCount(),
+    ]);
+    const currentPricing = resolvePremiumPricing(currentSettings, qualifyingCount);
+    // Keep legacy subscriptionFee aligned when callers pass only subscriptionFee
+    if (
+      updates.subscriptionFee !== undefined &&
+      updates.earlyAdopterPrice === undefined &&
+      updates.standardPrice === undefined
+    ) {
+      if (currentPricing.currentTier === 'EARLY_ADOPTER') {
+        updates.earlyAdopterPrice = updates.subscriptionFee;
+      } else {
+        updates.standardPrice = updates.subscriptionFee;
+      }
+    }
+    const settings = await store.updateAppSettings(updates);
+    const pricing = resolvePremiumPricing(settings, qualifyingCount);
+    res.json({ settings, pricing });
   });
 
   router.post('/licenses/generate', async (req: AuthenticatedRequest, res) => {
@@ -284,6 +316,113 @@ export function createAdminRouter(store: BackendStore): Router {
       return;
     }
     res.json({ license: updated });
+  });
+
+  router.post('/shops/:shopId/license/revoke', async (req: AuthenticatedRequest, res) => {
+    const parsed = z.object({ notes: z.string().trim().min(1) }).safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: 'A reason (notes) is required to revoke a license.',
+      });
+      return;
+    }
+    const license = await store.revokeShopLicense(
+      String(req.params.shopId),
+      req.auth?.userId ?? 'platform-admin',
+      parsed.data.notes
+    );
+    if (!license) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Shop license not found.' });
+      return;
+    }
+    res.json({ license });
+  });
+
+  router.post('/shops/:shopId/license/refund', async (req: AuthenticatedRequest, res) => {
+    const parsed = z.object({ notes: z.string().trim().min(1) }).safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: 'A reason (notes) is required to refund a license.',
+      });
+      return;
+    }
+    const result = await store.refundShopLicense(
+      String(req.params.shopId),
+      req.auth?.userId ?? 'platform-admin',
+      parsed.data.notes
+    );
+    if (!result) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Shop license not found.' });
+      return;
+    }
+    res.json(result);
+  });
+
+  router.post('/shops/:shopId/license/restore', async (req: AuthenticatedRequest, res) => {
+    const parsed = z.object({ notes: z.string().trim().optional() }).safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const license = await store.restoreShopLicense(
+      String(req.params.shopId),
+      req.auth?.userId ?? 'platform-admin',
+      parsed.data.notes
+    );
+    if (!license) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Shop license not found.' });
+      return;
+    }
+    res.json({ license });
+  });
+
+  router.post('/shops/:shopId/license/transfer-device', async (req: AuthenticatedRequest, res) => {
+    const parsed = z
+      .object({
+        newDeviceFingerprint: z.string().trim().min(3),
+        notes: z.string().trim().optional(),
+      })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const result = await store.transferLicenseDevice({
+      shopId: String(req.params.shopId),
+      newDeviceFingerprint: parsed.data.newDeviceFingerprint,
+      adminId: req.auth?.userId ?? 'platform-admin',
+      notes: parsed.data.notes,
+    });
+    if (!result) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Shop license not found.' });
+      return;
+    }
+    res.json(result);
+  });
+
+  router.get('/users/:userId/trial', async (req, res) => {
+    const userId = String(req.params.userId);
+    const [accountTrial, devices] = await Promise.all([
+      store.getAccountTrial(userId),
+      store.listDevicesForUser(userId),
+    ]);
+    res.json({ accountTrial, devices });
+  });
+
+  router.get('/audit-logs', async (req, res) => {
+    const shopId = typeof req.query.shopId === 'string' ? req.query.shopId : undefined;
+    const userId = typeof req.query.userId === 'string' ? req.query.userId : undefined;
+    const action = typeof req.query.action === 'string' ? (req.query.action as never) : undefined;
+    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+    const logs = await store.listLicenseAuditLogs({
+      shopId,
+      userId,
+      action,
+      limit: Number.isFinite(limit) ? limit : undefined,
+    });
+    res.json({ logs });
   });
 
   // Business Categories & Subcategories Management

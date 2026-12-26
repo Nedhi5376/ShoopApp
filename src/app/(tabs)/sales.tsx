@@ -18,7 +18,11 @@ import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { canCreateCustomer, canPerformFreeAction } from '@/services/licensePolicy';
+import {
+  canCreateCustomer,
+  canPerformFreeAction,
+  getEffectiveNowMs,
+} from '@/services/licensePolicy';
 import { resolveEffectiveLinePrice } from '@/services/pricingService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { PaymentMethod, Product, Sale } from '@/types/domain';
@@ -51,8 +55,8 @@ export default function SalesScreen() {
   const customers = usePrototypeStore((s) => s.customers);
   const sales = usePrototypeStore((s) => s.sales);
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const recordSale = usePrototypeStore((s) => s.recordSale);
   const productVariants = usePrototypeStore((s) => s.productVariants);
   const productSerials = usePrototypeStore((s) => s.productSerials);
@@ -115,7 +119,12 @@ export default function SalesScreen() {
       setQuickCustomerError(t('validation.minChars', { count: 2 }));
       return;
     }
-    const allowed = canCreateCustomer(license, customers.length, freeUsesUsed, freeUseLimit);
+    const allowed = canCreateCustomer(
+      license,
+      customers.length,
+      getEffectiveNowMs(lastSeenTimestamp),
+      trialDays
+    );
     if (!allowed.ok) {
       setQuickCustomerError(allowed.error.message);
       return;
@@ -257,7 +266,7 @@ export default function SalesScreen() {
   };
 
   const handleCompleteSale = () => {
-    const allowed = canPerformFreeAction(license, freeUsesUsed, freeUseLimit);
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
     if (!allowed.ok) {
       setLimitReached(true);
       setErrorMsg(allowed.error.message);
