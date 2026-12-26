@@ -436,7 +436,7 @@ export default function SalesScreen() {
           <AppCard style={styles.cartCard}>
             {featureConfig.enableWholesalePricing ? (
               <View style={styles.customerHeaderRow}>
-                <Text style={styles.sectionLabel}>
+                <Text style={[styles.sectionLabel, styles.customerHeaderLabel]}>
                   {t('products.wholesalePrice')}
                 </Text>
                 <Pressable
@@ -529,7 +529,9 @@ export default function SalesScreen() {
 
           <View style={styles.fieldBlock}>
             <View style={styles.customerHeaderRow}>
-              <Text style={styles.sectionLabel}>{t('sales.selectCustomer')}</Text>
+              <Text style={[styles.sectionLabel, styles.customerHeaderLabel]}>
+                {t('sales.selectCustomer')}
+              </Text>
               <Pressable
                 onPress={() => {
                   setQuickCustomerError(undefined);
@@ -722,12 +724,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.sm,
+    flexWrap: 'wrap',
+  },
+  customerHeaderLabel: {
+    flex: 1,
+    flexShrink: 1,
   },
   quickAddBtn: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
     borderRadius: Radius.full,
     backgroundColor: Colors.primarySoft,
+    flexShrink: 0,
   },
   quickAddText: {
     fontSize: 12,
