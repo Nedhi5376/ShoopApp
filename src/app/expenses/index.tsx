@@ -17,7 +17,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState } from '@/components/ui/StateViews';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { canPerformFreeAction } from '@/services/licensePolicy';
+import { canPerformFreeAction, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency, formatShortDate } from '@/utils/format';
 
@@ -38,8 +38,8 @@ export default function ExpensesScreen() {
   const customCategories = usePrototypeStore((s) => s.customExpenseCategories);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const addExpense = usePrototypeStore((s) => s.addExpense);
   const addCustomCategory = usePrototypeStore((s) => s.addCustomExpenseCategory);
 
@@ -75,7 +75,7 @@ export default function ExpensesScreen() {
   );
 
   const onSave = (values: ExpenseForm) => {
-    const allowed = canPerformFreeAction(license, freeUsesUsed, freeUseLimit);
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
     if (!allowed.ok) {
       setLimitError(allowed.error.message);
       return;

@@ -342,13 +342,17 @@ export function createShopRouter(store: BackendStore): Router {
   });
 
   // Shop Owner License View & Activation Code Redemption
-  router.get('/:shopId/license', requireShopMember(store), async (req, res) => {
-    const license = await store.getShopLicense(String(req.params.shopId));
+  router.get('/:shopId/license', requireShopMember(store), async (req: AuthenticatedRequest, res) => {
+    const shopId = String(req.params.shopId);
+    const [license, accountTrial] = await Promise.all([
+      store.getShopLicense(shopId),
+      store.getAccountTrial(req.auth!.userId),
+    ]);
     if (!license) {
       res.status(404).json({ error: 'NOT_FOUND', message: 'License not found.' });
       return;
     }
-    res.json({ license });
+    res.json({ license, accountTrial, serverTime: new Date().toISOString() });
   });
 
   router.post('/:shopId/licenses/redeem', requireShopMember(store), async (req, res) => {

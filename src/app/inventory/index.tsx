@@ -12,6 +12,7 @@ import { ChipSelector } from '@/components/ui/ChipSelector';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Colors, Spacing, Typography } from '@/constants/theme';
+import { canPerformFreeAction, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { Product } from '@/types/domain';
 import { formatCurrency, formatDateTime, getStockStatus, roundMoney } from '@/utils/format';
@@ -26,6 +27,9 @@ export default function InventoryScreen() {
   const products = usePrototypeStore((s) => s.products);
   const stockMovements = usePrototypeStore((s) => s.stockMovements);
   const currency = usePrototypeStore((s) => s.shop.currency);
+  const license = usePrototypeStore((s) => s.license);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const adjustStock = usePrototypeStore((s) => s.adjustStock);
 
   const [filter, setFilter] = useState<'all' | 'low'>(
@@ -79,6 +83,11 @@ export default function InventoryScreen() {
 
   const handleAdjust = () => {
     if (!selectedProduct) return;
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
+    if (!allowed.ok) {
+      setAdjustError(allowed.error.message);
+      return;
+    }
     if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
       setAdjustError(t('validation.positive'));
       return;

@@ -25,7 +25,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
-import { getRemainingFreeUses } from '@/services/licensePolicy';
+import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import {
   DEFAULT_PAYMENT_ACCOUNTS,
   fetchMyPaymentStatus,
@@ -89,7 +89,7 @@ export default function PayTabScreen() {
   const { t } = useTranslation();
   const shop = usePrototypeStore((s) => s.shop);
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
   const syncRemoteLicenseStatus = usePrototypeStore((s) => s.syncRemoteLicenseStatus);
   const linkAccountPhone = usePrototypeStore((s) => s.linkAccountPhone);
 
@@ -150,7 +150,9 @@ export default function PayTabScreen() {
           syncRemoteLicenseStatus(
             statusRes.data.subscriptionStatus,
             statusRes.data.subscriptionFee,
-            statusRes.data.currency
+            statusRes.data.currency,
+            statusRes.data.trialEndsAt,
+            statusRes.data.serverTime ? Date.parse(statusRes.data.serverTime) : undefined
           );
         }
       }
@@ -177,7 +179,9 @@ export default function PayTabScreen() {
       syncRemoteLicenseStatus(
         statusRes.data.subscriptionStatus,
         statusRes.data.subscriptionFee,
-        statusRes.data.currency
+        statusRes.data.currency,
+        statusRes.data.trialEndsAt,
+        statusRes.data.serverTime ? Date.parse(statusRes.data.serverTime) : undefined
       );
     }
   }, [session, shop.id, syncRemoteLicenseStatus]);
@@ -438,15 +442,15 @@ export default function PayTabScreen() {
     await submitWithSession(res.data);
   };
 
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
-  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
+  const remainingTrialDays = getRemainingTrialDays(license, getEffectiveNowMs(lastSeenTimestamp));
 
   const planBadge =
     license.status === 'active'
       ? { label: 'Lifetime Offline', tone: 'success' as const }
-      : remainingFreeUses <= 0 || license.status === 'free_basic'
-        ? { label: 'Limit Reached', tone: 'neutral' as const }
-        : { label: `${remainingFreeUses}/${freeUseLimit} Free Left`, tone: 'warning' as const };
+      : remainingTrialDays <= 0 || license.status === 'free_basic'
+        ? { label: 'Trial Ended', tone: 'neutral' as const }
+        : { label: `${remainingTrialDays}/${trialDays} Days Left`, tone: 'warning' as const };
 
   const isPending = latestSubmission?.status === 'pending';
   const isRejected = latestSubmission?.status === 'rejected';
@@ -486,12 +490,14 @@ export default function PayTabScreen() {
               <Text style={styles.planSummaryTitle}>
                 {license.status === 'active'
                   ? 'Lifetime Offline Premium Active'
-                  : `Free Starter: ${remainingFreeUses} of ${freeUseLimit} free uses left`}
+                  : remainingTrialDays > 0 && license.status !== 'free_basic'
+                    ? `Free Trial: ${remainingTrialDays} of ${trialDays} days left`
+                    : `${trialDays}-Day Free Trial Ended`}
               </Text>
               <Text style={styles.planSummaryDesc}>
                 {license.status === 'active'
                   ? 'No monthly fees — enjoy unlimited offline records forever.'
-                  : `Pay ${subscriptionFee} ${currency} once (no day limit) to unlock Unlimited Lifetime Offline use.`}
+                  : `Pay ${subscriptionFee} ${currency} once to unlock Unlimited Lifetime Offline use.`}
               </Text>
             </View>
           </View>

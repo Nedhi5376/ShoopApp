@@ -26,6 +26,12 @@ import { ensureInitialFoundationData } from '@/database/seed';
 import { changeAppLanguage } from '@/i18n';
 import { authService } from '@/services/authService';
 import {
+  getEffectiveLicenseStatus,
+  getEffectiveNowMs,
+  pickEarliestTrialEndsAt,
+  resolveSharedTrialEndsAt,
+} from '@/services/licensePolicy';
+import {
   setRemoteLicenseConfigListener,
   syncRemoteAppConfigInBackground,
   syncRemotePaymentStatusInBackground,
@@ -80,6 +86,9 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       language,
       lastBackupAt,
       freeUsesRaw,
+      lastSeenRaw,
+      sharedTrialEndsRaw,
+      remoteConfigRaw,
       shop,
       hasPinConfigured,
       session,
@@ -89,10 +98,27 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       settingsRepo.getLanguage('om'),
       settingsRepo.get('last_backup_at'),
       settingsRepo.get('free_uses_used'),
+      settingsRepo.get('last_seen_timestamp'),
+      settingsRepo.get('shared_trial_ends_at'),
+      settingsRepo.get('remote_license_config'),
       shopRepo.getActiveShop(),
       authService.hasConfiguredPin(),
       authService.getSessionState(),
     ]);
+    let parsedRemoteConfig: RemoteLicenseConfig | undefined;
+    try {
+      parsedRemoteConfig = remoteConfigRaw
+        ? (JSON.parse(remoteConfigRaw) as RemoteLicenseConfig)
+        : undefined;
+    } catch {
+      parsedRemoteConfig = undefined;
+    }
+    const trialDays = parsedRemoteConfig?.trialDays ?? APP_CONFIG.license.trialDays;
+    const storedLastSeen = Number.parseInt(lastSeenRaw ?? '0', 10) || 0;
+    const effectiveNowMs = getEffectiveNowMs(storedLastSeen, Date.now());
+    if (effectiveNowMs > storedLastSeen) {
+      await settingsRepo.set('last_seen_timestamp', String(Math.floor(effectiveNowMs)));
+    }
     const activeShop = shop ?? INITIAL_SHOP;
     const [shopFreeUsesRaw, shopLastBackupRaw] = await Promise.all([
       settingsRepo.get(`free_uses_used_${activeShop.id}`),
@@ -162,6 +188,39 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
 
     await changeAppLanguage(language);
 
+    const rawActiveLicense = license ?? usePrototypeStore.getState().license;
+    const sharedTrialEndsAt = resolveSharedTrialEndsAt(
+      [
+        sharedTrialEndsRaw ?? undefined,
+        rawActiveLicense.status !== 'active' ? rawActiveLicense.trialEndsAt : undefined,
+        ...Object.values(licensesByShop).map((l) => (l.status !== 'active' ? l.trialEndsAt : undefined)),
+      ],
+      trialDays,
+      effectiveNowMs
+    );
+    if (sharedTrialEndsAt !== sharedTrialEndsRaw) {
+      await settingsRepo.set('shared_trial_ends_at', sharedTrialEndsAt);
+    }
+
+    const normalizedActiveLicense: LicenseInfo =
+      rawActiveLicense.status === 'active'
+        ? rawActiveLicense
+        : (() => {
+            const effectiveEnds =
+              pickEarliestTrialEndsAt([rawActiveLicense.trialEndsAt, sharedTrialEndsAt]) ??
+              sharedTrialEndsAt;
+            const next: LicenseInfo = { ...rawActiveLicense, trialEndsAt: effectiveEnds };
+            next.status = getEffectiveLicenseStatus(next, effectiveNowMs);
+            return next;
+          })();
+    if (
+      normalizedActiveLicense.status !== rawActiveLicense.status ||
+      normalizedActiveLicense.trialEndsAt !== rawActiveLicense.trialEndsAt
+    ) {
+      await licenseRepo.upsert(activeShop.id, normalizedActiveLicense);
+    }
+    licensesByShop[activeShop.id] = normalizedActiveLicense;
+
     const snapshot: BootstrapSnapshot = {
       hasCompletedOnboarding,
       hasCompletedShopSetup,
@@ -169,7 +228,7 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       isAuthenticated: Boolean(session?.unlocked),
       language,
       shop: activeShop,
-      license: license ?? usePrototypeStore.getState().license,
+      license: normalizedActiveLicense,
     };
 
     usePrototypeStore.getState().hydrateFoundationState({
@@ -201,18 +260,13 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
       lastSyncAt: syncMeta.lastSyncAt ?? undefined,
       freeUsesUsed,
       freeUsesByShop,
-      remoteLicenseConfig: await (async () => {
-        try {
-          const raw = await settingsRepo.get('remote_license_config');
-          return raw ? (JSON.parse(raw) as RemoteLicenseConfig) : undefined;
-        } catch {
-          return undefined;
-        }
-      })(),
+      sharedTrialEndsAt,
+      lastSeenTimestamp: effectiveNowMs,
+      remoteLicenseConfig: parsedRemoteConfig,
     });
 
-    setRemoteLicenseConfigListener((cfg) => {
-      usePrototypeStore.getState().updateRemoteLicenseConfig(cfg);
+    setRemoteLicenseConfigListener((cfg, serverTimeMs) => {
+      usePrototypeStore.getState().updateRemoteLicenseConfig(cfg, serverTimeMs);
     });
 
     // Non-blocking background sync so admin-configured limits & approved payments update on startup
@@ -220,7 +274,13 @@ export async function bootstrapApp(): Promise<BootstrapSnapshot> {
     void syncRemotePaymentStatusInBackground((remote) => {
       usePrototypeStore
         .getState()
-        .syncRemoteLicenseStatus(remote.subscriptionStatus, remote.subscriptionFee, remote.currency);
+        .syncRemoteLicenseStatus(
+          remote.subscriptionStatus,
+          remote.subscriptionFee,
+          remote.currency,
+          remote.trialEndsAt,
+          remote.serverTime ? Date.parse(remote.serverTime) : undefined
+        );
     }, undefined, activeShop.id);
 
     // Silent one-time install ping (invisible to user, non-blocking)

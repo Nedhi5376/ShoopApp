@@ -48,9 +48,13 @@ export const DEFAULT_PAYMENT_ACCOUNTS: PaymentAccountRecord[] = [
 ];
 
 export const DEFAULT_APP_SETTINGS: AppSettingsRecord = {
-  subscriptionFee: 200,
+  subscriptionFee: 499,
+  earlyAdopterPrice: 499,
+  earlyAdopterLimit: 100,
+  earlyAdopterEnabled: true,
+  standardPrice: 999,
   currency: 'ETB',
-  trialDays: 30,
+  trialDays: 15,
   freeUseLimit: 15,
   maxFreeProducts: 50,
   maxFreeCustomers: 25,

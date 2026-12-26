@@ -148,7 +148,7 @@ erDiagram
 - **`cloudAuthService.ts`**: `cloudAuthService` (`getSession`, `saveSession`, `clearSession`, `connectAccount`), `resetCloudSessionMemoryForTests()`.
 - **`syncService.ts`**: `syncNow(options)`. Pushes `sync_outbox` mutations and pulls server events.
 - **`pricingService.ts`**: `resolveEffectiveLinePrice(params)`. Resolves customer-specific price, wholesale tier, unit conversion price, or retail price.
-- **`licensePolicy.ts`**: `isPremiumOrTrial()`, `getRemainingFreeUses()`, `canPerformFreeAction()`, `canCreateProduct()`, `canCreateCustomer()`.
+- **`licensePolicy.ts`**: `getEffectiveNowMs()`, `resolveSharedTrialEndsAt()`, `pickEarliestTrialEndsAt()`, `getRemainingTrialDays()`, `isTrialExpired()`, `isPremiumOrTrial()`, `getEffectiveLicenseStatus()`, `canPerformFreeAction()`, `canCreateProduct()`, `canCreateCustomer()`. Enforces the 15-day shared free trial (preserving legacy `trialEndsAt` values) with offline clock-rollback protection (`last_seen_timestamp` + server time sync) and Strict Read-Only mode after expiry.
 - **`manualPaymentService.ts`**: `resolveBackendOrigin()`, `fetchPaymentAccounts()`, `fetchMyPaymentStatus()`, `submitManualPayment()`, `redeemActivationCodeRemote()`, `syncRemotePaymentStatusInBackground()`.
 - **`reportService.ts`**: `generateFinancialReport(input)`, `formatReportShareText()`.
 - **`backupService.ts`**: `computeBackupChecksum()`, `countBackupRecords()`, `createBackupSnapshot()`, `validateBackupJson()`.

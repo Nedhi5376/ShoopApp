@@ -19,7 +19,7 @@ export const backendConfig = {
   jwtRefreshSecret:
     process.env.JWT_REFRESH_SECRET ?? 'dev-refresh-secret-digital-shop-book-2026',
   adminApiKey: process.env.ADMIN_API_KEY ?? 'dsb-platform-admin-dev-key',
-  defaultLicenseFee: Number(process.env.DEFAULT_LICENSE_FEE ?? 200),
+  defaultLicenseFee: Number(process.env.DEFAULT_LICENSE_FEE ?? 499),
   defaultCurrency: process.env.DEFAULT_CURRENCY ?? 'ETB',
   corsOrigins: (process.env.CORS_ORIGINS ?? '')
     .split(',')

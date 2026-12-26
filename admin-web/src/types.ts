@@ -85,6 +85,10 @@ export interface AdminUser {
 
 export interface AppSettings {
   subscriptionFee: number;
+  earlyAdopterPrice?: number;
+  earlyAdopterLimit?: number;
+  earlyAdopterEnabled?: boolean;
+  standardPrice?: number;
   currency: string;
   trialDays: number;
   freeUseLimit: number;

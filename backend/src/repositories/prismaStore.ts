@@ -9,7 +9,9 @@ import {
   type BusinessModel,
 } from '../constants/businessCategories';
 import { DEFAULT_APP_SETTINGS, DEFAULT_PAYMENT_ACCOUNTS } from '../constants/defaults';
+import { resolvePremiumPricing } from '../services/pricingPolicy';
 import type {
+  AccountTrialRecord,
   ActivationCodeRecord,
   AdminBusinessSummary,
   AdminDashboardStats,
@@ -21,7 +23,11 @@ import type {
   BusinessSubcategoryRecord,
   CategoryRegistrationStat,
   CustomerProductPriceRecord,
+  DeviceRecord,
   ExpenseRecord,
+  LicenseActivationRecord,
+  LicenseAuditAction,
+  LicenseAuditLogRecord,
   LicenseRecord,
   LicenseStatus,
   ManualPaymentMethod,
@@ -152,6 +158,417 @@ export class PrismaBackendStore implements BackendStore {
     });
   }
 
+  private mapLicense(l: {
+    id: string;
+    shopId: string;
+    ownerId?: string | null;
+    licenseType?: string | null;
+    status: string;
+    purchasedAt?: Date | null;
+    activatedAt?: Date | null;
+    trialEndsAt?: Date | null;
+    linkedAccountPhone?: string | null;
+    paymentId?: string | null;
+    feeAmount: Prisma.Decimal | number;
+    currency: string;
+    deviceId: string;
+    expiresAt?: Date | null;
+    createdAt: Date;
+    updatedAt?: Date | null;
+  }): LicenseRecord {
+    return {
+      id: l.id,
+      shopId: l.shopId,
+      ownerId: l.ownerId ?? undefined,
+      licenseType: 'LIFETIME',
+      status: l.status as LicenseStatus,
+      purchasedAt: l.purchasedAt?.toISOString(),
+      activatedAt: l.activatedAt?.toISOString(),
+      trialEndsAt: l.trialEndsAt?.toISOString(),
+      linkedAccountPhone: l.linkedAccountPhone ?? undefined,
+      paymentId: l.paymentId ?? undefined,
+      feeAmount: Number(l.feeAmount),
+      currency: l.currency,
+      deviceId: l.deviceId,
+      expiresAt: l.expiresAt ? l.expiresAt.toISOString() : null,
+      createdAt: l.createdAt.toISOString(),
+      updatedAt: l.updatedAt?.toISOString(),
+    };
+  }
+
+  private async upsertDeviceTx(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    deviceFingerprint: string
+  ): Promise<DeviceRecord> {
+    const fp = deviceFingerprint.trim() || 'UNKNOWN-DEVICE';
+    const now = new Date();
+    const row = await tx.device.upsert({
+      where: { userId_deviceFingerprint: { userId, deviceFingerprint: fp } },
+      create: { userId, deviceFingerprint: fp, lastSeenAt: now, status: 'ACTIVE', registeredAt: now },
+      update: { lastSeenAt: now },
+    });
+    return {
+      id: row.id,
+      userId: row.userId,
+      deviceFingerprint: row.deviceFingerprint,
+      lastSeenAt: row.lastSeenAt.toISOString(),
+      status: row.status as DeviceRecord['status'],
+      registeredAt: row.registeredAt.toISOString(),
+    };
+  }
+
+  async ensureAccountTrial(userId: string, deviceFingerprint?: string): Promise<AccountTrialRecord> {
+    const settings = await this.getAppSettings();
+    return this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      if (deviceFingerprint) {
+        await this.upsertDeviceTx(tx, userId, deviceFingerprint);
+      }
+
+      const existing = await tx.accountTrial.findUnique({ where: { userId } });
+      if (existing) {
+        const nextStatus = existing.trialEndsAt.getTime() <= now.getTime() ? 'EXPIRED' : 'ACTIVE';
+        if (nextStatus !== existing.status) {
+          const updated = await tx.accountTrial.update({
+            where: { userId },
+            data: { status: nextStatus },
+          });
+          return {
+            id: updated.id,
+            userId: updated.userId,
+            startedAt: updated.startedAt.toISOString(),
+            trialEndsAt: updated.trialEndsAt.toISOString(),
+            status: updated.status as AccountTrialRecord['status'],
+            createdAt: updated.createdAt.toISOString(),
+            updatedAt: updated.updatedAt.toISOString(),
+          };
+        }
+        return {
+          id: existing.id,
+          userId: existing.userId,
+          startedAt: existing.startedAt.toISOString(),
+          trialEndsAt: existing.trialEndsAt.toISOString(),
+          status: existing.status as AccountTrialRecord['status'],
+          createdAt: existing.createdAt.toISOString(),
+          updatedAt: existing.updatedAt.toISOString(),
+        };
+      }
+
+      // Preserve legacy shop trialEndsAt if present
+      const legacy = await tx.license.findFirst({
+        where: { shop: { ownerId: userId }, trialEndsAt: { not: null } },
+        orderBy: { trialEndsAt: 'asc' },
+        select: { trialEndsAt: true },
+      });
+
+      // Device-level abuse guard
+      let deviceTrialEnds: Date | undefined;
+      if (deviceFingerprint && deviceFingerprint !== 'ANDROID-DEVICE' && deviceFingerprint !== 'UNKNOWN-DEVICE') {
+        const sharedDevices = await tx.device.findMany({
+          where: { deviceFingerprint, userId: { not: userId } },
+          select: { userId: true },
+        });
+        if (sharedDevices.length > 0) {
+          const otherTrial = await tx.accountTrial.findFirst({
+            where: { userId: { in: sharedDevices.map((d) => d.userId) } },
+            orderBy: { trialEndsAt: 'asc' },
+          });
+          if (otherTrial) {
+            deviceTrialEnds = otherTrial.trialEndsAt;
+            await tx.licenseAuditLog.create({
+              data: {
+                targetUserId: userId,
+                deviceId: deviceFingerprint,
+                action: 'TRIAL_ABUSE_FLAGGED',
+                metadata: {
+                  reason: 'device_already_used_trial',
+                  inheritedTrialEndsAt: otherTrial.trialEndsAt.toISOString(),
+                },
+              },
+            });
+          }
+        }
+      }
+
+      const trialEndsAt =
+        legacy?.trialEndsAt ??
+        deviceTrialEnds ??
+        new Date(now.getTime() + settings.trialDays * 24 * 60 * 60 * 1000);
+      const created = await tx.accountTrial.create({
+        data: {
+          userId,
+          startedAt: now,
+          trialEndsAt,
+          status: trialEndsAt.getTime() <= now.getTime() ? 'EXPIRED' : 'ACTIVE',
+        },
+      });
+      await tx.licenseAuditLog.create({
+        data: {
+          targetUserId: userId,
+          deviceId: deviceFingerprint,
+          action: 'TRIAL_STARTED',
+          metadata: {
+            trialEndsAt: trialEndsAt.toISOString(),
+            source: legacy?.trialEndsAt ? 'legacy' : deviceTrialEnds ? 'device_shared' : 'new',
+          },
+        },
+      });
+      return {
+        id: created.id,
+        userId: created.userId,
+        startedAt: created.startedAt.toISOString(),
+        trialEndsAt: created.trialEndsAt.toISOString(),
+        status: created.status as AccountTrialRecord['status'],
+        createdAt: created.createdAt.toISOString(),
+        updatedAt: created.updatedAt.toISOString(),
+      };
+    });
+  }
+
+  async getAccountTrial(userId: string): Promise<AccountTrialRecord | null> {
+    const existing = await this.prisma.accountTrial.findUnique({ where: { userId } });
+    if (!existing) return null;
+    const nextStatus = existing.trialEndsAt.getTime() <= Date.now() ? 'EXPIRED' : 'ACTIVE';
+    const row =
+      nextStatus !== existing.status
+        ? await this.prisma.accountTrial.update({ where: { userId }, data: { status: nextStatus } })
+        : existing;
+    return {
+      id: row.id,
+      userId: row.userId,
+      startedAt: row.startedAt.toISOString(),
+      trialEndsAt: row.trialEndsAt.toISOString(),
+      status: row.status as AccountTrialRecord['status'],
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async listDevicesForUser(userId: string): Promise<DeviceRecord[]> {
+    const rows = await this.prisma.device.findMany({
+      where: { userId },
+      orderBy: { lastSeenAt: 'desc' },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      deviceFingerprint: r.deviceFingerprint,
+      lastSeenAt: r.lastSeenAt.toISOString(),
+      status: r.status as DeviceRecord['status'],
+      registeredAt: r.registeredAt.toISOString(),
+    }));
+  }
+
+  async revokeShopLicense(
+    shopId: string,
+    adminId: string,
+    notes?: string
+  ): Promise<LicenseRecord | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.license.findUnique({ where: { shopId } });
+      if (!existing) return null;
+      const now = new Date();
+      const updated = await tx.license.update({
+        where: { shopId },
+        data: { status: 'revoked' },
+      });
+      await tx.licenseActivation.updateMany({
+        where: { shopLicenseId: existing.id, status: 'ACTIVE' },
+        data: { status: 'REVOKED', deactivatedAt: now },
+      });
+      await tx.licenseAuditLog.create({
+        data: {
+          actorUserId: adminId,
+          targetUserId: existing.ownerId,
+          shopId,
+          shopLicenseId: existing.id,
+          action: 'LICENSE_REVOKED',
+          metadata: { notes },
+        },
+      });
+      return this.mapLicense(updated);
+    });
+  }
+
+  async refundShopLicense(
+    shopId: string,
+    adminId: string,
+    notes?: string
+  ): Promise<{ license: LicenseRecord; payment?: PaymentSubmissionRecord | null } | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.license.findUnique({ where: { shopId } });
+      if (!existing) return null;
+      const now = new Date();
+      const updated = await tx.license.update({
+        where: { shopId },
+        data: { status: 'refunded' },
+      });
+      await tx.licenseActivation.updateMany({
+        where: { shopLicenseId: existing.id, status: 'ACTIVE' },
+        data: { status: 'DEACTIVATED', deactivatedAt: now },
+      });
+      let refundedPayment: PaymentSubmissionRecord | null = null;
+      if (existing.paymentId) {
+        const p = await tx.paymentSubmission.update({
+          where: { id: existing.paymentId },
+          data: { status: 'refunded', adminNote: notes ?? undefined },
+          include: {
+            user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } },
+          },
+        });
+        refundedPayment = this.mapPaymentSubmission(p);
+        await tx.licenseAuditLog.create({
+          data: {
+            actorUserId: adminId,
+            targetUserId: p.userId,
+            shopId,
+            shopLicenseId: existing.id,
+            paymentId: p.id,
+            action: 'PAYMENT_REFUNDED',
+            metadata: { notes },
+          },
+        });
+      }
+      await tx.licenseAuditLog.create({
+        data: {
+          actorUserId: adminId,
+          targetUserId: existing.ownerId,
+          shopId,
+          shopLicenseId: existing.id,
+          paymentId: existing.paymentId,
+          action: 'LICENSE_REFUNDED',
+          metadata: { notes },
+        },
+      });
+      return { license: this.mapLicense(updated), payment: refundedPayment };
+    });
+  }
+
+  async restoreShopLicense(
+    shopId: string,
+    adminId: string,
+    notes?: string
+  ): Promise<LicenseRecord | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.license.findUnique({ where: { shopId } });
+      if (!existing) return null;
+      const now = new Date();
+      const updated = await tx.license.update({
+        where: { shopId },
+        data: {
+          status: 'active',
+          licenseType: 'LIFETIME',
+          expiresAt: null,
+          activatedAt: existing.activatedAt ?? now,
+        },
+      });
+      await tx.licenseAuditLog.create({
+        data: {
+          actorUserId: adminId,
+          targetUserId: existing.ownerId,
+          shopId,
+          shopLicenseId: existing.id,
+          paymentId: existing.paymentId,
+          action: 'LICENSE_RESTORED',
+          metadata: { notes },
+        },
+      });
+      return this.mapLicense(updated);
+    });
+  }
+
+  async transferLicenseDevice(input: {
+    shopId: string;
+    newDeviceFingerprint: string;
+    adminId: string;
+    notes?: string;
+  }): Promise<{ license: LicenseRecord; activation: LicenseActivationRecord } | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.license.findUnique({ where: { shopId: input.shopId } });
+      if (!existing) return null;
+      const shop = await tx.shop.findUnique({ where: { id: input.shopId } });
+      const ownerId = existing.ownerId ?? shop?.ownerId;
+      if (!ownerId) return null;
+      const now = new Date();
+      const device = await this.upsertDeviceTx(tx, ownerId, input.newDeviceFingerprint);
+      await tx.licenseActivation.updateMany({
+        where: { shopLicenseId: existing.id, status: 'ACTIVE' },
+        data: { status: 'DEACTIVATED', deactivatedAt: now },
+      });
+      const act = await tx.licenseActivation.create({
+        data: {
+          shopLicenseId: existing.id,
+          deviceId: device.id,
+          activatedAt: now,
+          status: 'ACTIVE',
+        },
+      });
+      const updated = await tx.license.update({
+        where: { shopId: input.shopId },
+        data: { deviceId: input.newDeviceFingerprint },
+      });
+      await tx.licenseAuditLog.create({
+        data: {
+          actorUserId: input.adminId,
+          targetUserId: ownerId,
+          shopId: input.shopId,
+          shopLicenseId: existing.id,
+          deviceId: device.id,
+          action: 'DEVICE_TRANSFERRED',
+          metadata: {
+            previousDeviceId: existing.deviceId,
+            newDeviceFingerprint: input.newDeviceFingerprint,
+            notes: input.notes,
+          },
+        },
+      });
+      return {
+        license: this.mapLicense(updated),
+        activation: {
+          id: act.id,
+          shopLicenseId: act.shopLicenseId,
+          deviceId: act.deviceId,
+          activatedAt: act.activatedAt.toISOString(),
+          deactivatedAt: act.deactivatedAt?.toISOString(),
+          status: act.status as LicenseActivationRecord['status'],
+        },
+      };
+    });
+  }
+
+  async listLicenseAuditLogs(filter?: {
+    shopId?: string;
+    userId?: string;
+    action?: LicenseAuditAction;
+    limit?: number;
+  }): Promise<LicenseAuditLogRecord[]> {
+    const limit = Math.min(200, Math.max(1, filter?.limit ?? 100));
+    const rows = await this.prisma.licenseAuditLog.findMany({
+      where: {
+        ...(filter?.shopId ? { shopId: filter.shopId } : {}),
+        ...(filter?.action ? { action: filter.action } : {}),
+        ...(filter?.userId
+          ? { OR: [{ targetUserId: filter.userId }, { actorUserId: filter.userId }] }
+          : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      actorUserId: r.actorUserId ?? undefined,
+      targetUserId: r.targetUserId ?? undefined,
+      shopId: r.shopId ?? undefined,
+      shopLicenseId: r.shopLicenseId ?? undefined,
+      paymentId: r.paymentId ?? undefined,
+      deviceId: r.deviceId ?? undefined,
+      action: r.action as LicenseAuditAction,
+      metadata: (r.metadata as Record<string, unknown> | null) ?? undefined,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
   async createShop(
     input: Omit<ShopRecord, 'id' | 'createdAt' | 'updatedAt'>,
     deviceId = 'ANDROID-CLOUD'
@@ -173,7 +590,9 @@ export class PrismaBackendStore implements BackendStore {
       input.featureConfig
     );
 
-    const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const accountTrial = await this.ensureAccountTrial(input.ownerId, deviceId);
+    const trialEndsAt = new Date(accountTrial.trialEndsAt);
+    const initialStatus: LicenseStatus = accountTrial.status === 'EXPIRED' ? 'free_basic' : 'trial';
     const created = await this.prisma.$transaction(async (tx) => {
       const shop = await tx.shop.create({
         data: {
@@ -195,14 +614,27 @@ export class PrismaBackendStore implements BackendStore {
       await tx.shopUser.create({
         data: { shopId: shop.id, userId: input.ownerId, role: 'owner' },
       });
-      await tx.license.create({
+      const lic = await tx.license.create({
         data: {
           shopId: shop.id,
-          status: 'trial',
+          ownerId: input.ownerId,
+          licenseType: 'LIFETIME',
+          status: initialStatus,
           trialEndsAt,
+          expiresAt: null,
           feeAmount: backendConfig.defaultLicenseFee,
           currency: backendConfig.defaultCurrency,
           deviceId,
+        },
+      });
+      await tx.licenseAuditLog.create({
+        data: {
+          actorUserId: input.ownerId,
+          targetUserId: input.ownerId,
+          shopId: shop.id,
+          shopLicenseId: lic.id,
+          action: 'LICENSE_CREATED',
+          metadata: { initialStatus, trialEndsAt: trialEndsAt.toISOString() },
         },
       });
       return shop;
@@ -640,18 +1072,7 @@ export class PrismaBackendStore implements BackendStore {
   async getShopLicense(shopId: string): Promise<LicenseRecord | null> {
     const l = await this.prisma.license.findUnique({ where: { shopId } });
     if (!l) return null;
-    return {
-      id: l.id,
-      shopId: l.shopId,
-      status: l.status as LicenseStatus,
-      activatedAt: l.activatedAt?.toISOString(),
-      trialEndsAt: l.trialEndsAt?.toISOString(),
-      linkedAccountPhone: l.linkedAccountPhone ?? undefined,
-      feeAmount: Number(l.feeAmount),
-      currency: l.currency,
-      deviceId: l.deviceId,
-      createdAt: l.createdAt.toISOString(),
-    };
+    return this.mapLicense(l);
   }
 
   async redeemActivationCode(input: {
@@ -678,44 +1099,66 @@ export class PrismaBackendStore implements BackendStore {
         where: { id: code.id },
         data: { status: 'redeemed', redeemedShopId: input.shopId, redeemedAt: now },
       });
-      return tx.license.upsert({
+      const device = await this.upsertDeviceTx(tx, shop.ownerId, input.deviceId);
+      const lic = await tx.license.upsert({
         where: { shopId: input.shopId },
         create: {
           shopId: input.shopId,
+          ownerId: shop.ownerId,
+          licenseType: 'LIFETIME',
           activationCodeHash: input.codeHash,
           status: 'active',
+          purchasedAt: now,
           activatedAt: now,
+          expiresAt: null,
           linkedAccountPhone: input.linkedAccountPhone,
           feeAmount: code.feeAmount,
           currency: code.currency,
           deviceId: input.deviceId,
         },
         update: {
+          ownerId: shop.ownerId,
+          licenseType: 'LIFETIME',
           activationCodeHash: input.codeHash,
           status: 'active',
+          purchasedAt: now,
           activatedAt: now,
+          expiresAt: null,
           linkedAccountPhone: input.linkedAccountPhone,
           feeAmount: code.feeAmount,
           currency: code.currency,
           deviceId: input.deviceId,
         },
       });
+      await tx.licenseActivation.updateMany({
+        where: { shopLicenseId: lic.id, status: 'ACTIVE' },
+        data: { status: 'DEACTIVATED', deactivatedAt: now },
+      });
+      await tx.licenseActivation.create({
+        data: {
+          shopLicenseId: lic.id,
+          deviceId: device.id,
+          activatedAt: now,
+          status: 'ACTIVE',
+        },
+      });
+      await tx.licenseAuditLog.create({
+        data: {
+          actorUserId: shop.ownerId,
+          targetUserId: shop.ownerId,
+          shopId: input.shopId,
+          shopLicenseId: lic.id,
+          deviceId: device.id,
+          action: 'LICENSE_ACTIVATED',
+          metadata: { via: 'activation_code', codeHint: code.codeHint, licenseType: 'LIFETIME' },
+        },
+      });
+      return lic;
     });
 
     return {
       ok: true,
-      license: {
-        id: updated.id,
-        shopId: updated.shopId,
-        status: updated.status as LicenseStatus,
-        activatedAt: updated.activatedAt?.toISOString(),
-        trialEndsAt: updated.trialEndsAt?.toISOString(),
-        linkedAccountPhone: updated.linkedAccountPhone ?? undefined,
-        feeAmount: Number(updated.feeAmount),
-        currency: updated.currency,
-        deviceId: updated.deviceId,
-        createdAt: updated.createdAt.toISOString(),
-      },
+      license: this.mapLicense(updated),
     };
   }
 
@@ -963,13 +1406,58 @@ export class PrismaBackendStore implements BackendStore {
     verificationMethod: VerificationMethod;
     transactionNumber?: string;
     amountPaid: number;
+    currency?: string;
     receiptImageUrl?: string;
   }): Promise<
     | { ok: true; submission: PaymentSubmissionRecord }
     | { ok: false; reason: 'PENDING_EXISTS'; existing: PaymentSubmissionRecord }
+    | { ok: false; reason: 'DUPLICATE_TRANSACTION' | 'INVALID_SHOP'; message: string }
   > {
+    if (input.shopId) {
+      const membership = await this.prisma.shopUser.findUnique({
+        where: { shopId_userId: { shopId: input.shopId, userId: input.userId } },
+      });
+      const owned = membership
+        ? true
+        : Boolean(
+            await this.prisma.shop.findFirst({
+              where: { id: input.shopId, ownerId: input.userId },
+              select: { id: true },
+            })
+          );
+      if (!owned) {
+        return {
+          ok: false,
+          reason: 'INVALID_SHOP',
+          message: 'Selected shop does not belong to this account.',
+        };
+      }
+    }
+
+    const txRef = input.transactionNumber?.trim();
+    if (txRef) {
+      const dupTx = await this.prisma.paymentSubmission.findFirst({
+        where: {
+          paymentMethod: input.paymentMethod,
+          transactionNumber: txRef,
+          status: { not: 'rejected' },
+        },
+      });
+      if (dupTx) {
+        return {
+          ok: false,
+          reason: 'DUPLICATE_TRANSACTION',
+          message: 'This transaction reference has already been submitted.',
+        };
+      }
+    }
+
     const existingPending = await this.prisma.paymentSubmission.findFirst({
-      where: { userId: input.userId, status: 'pending' },
+      where: {
+        userId: input.userId,
+        status: 'pending',
+        ...(input.shopId ? { shopId: input.shopId } : {}),
+      },
       include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
     });
     if (existingPending) {
@@ -980,6 +1468,7 @@ export class PrismaBackendStore implements BackendStore {
       };
     }
 
+    const settings = await this.getAppSettings();
     const created = await this.prisma.paymentSubmission.create({
       data: {
         userId: input.userId,
@@ -987,8 +1476,9 @@ export class PrismaBackendStore implements BackendStore {
         fullName: input.fullName,
         paymentMethod: input.paymentMethod,
         verificationMethod: input.verificationMethod,
-        transactionNumber: input.transactionNumber,
+        transactionNumber: txRef || undefined,
         amountPaid: input.amountPaid,
+        currency: input.currency ?? settings.currency,
         receiptImageUrl: input.receiptImageUrl,
         status: 'pending',
       },
@@ -1015,6 +1505,7 @@ export class PrismaBackendStore implements BackendStore {
     subscriptionStatus: LicenseStatus;
     isActive: boolean;
     license: LicenseRecord | null;
+    accountTrial?: AccountTrialRecord | null;
     latestSubmission: PaymentSubmissionRecord | null;
     submissions: PaymentSubmissionRecord[];
   } | null> {
@@ -1023,17 +1514,38 @@ export class PrismaBackendStore implements BackendStore {
     const user = mapUser(userRow);
     const shops = await this.listShopsForUser(userId);
     const targetShop = shopId ? shops.find((s) => s.id === shopId) : shops[0];
-    const license = targetShop ? await this.getShopLicense(targetShop.id) : null;
-    const submissions = await this.listPaymentSubmissionsForUser(userId);
-    const subscriptionStatus: LicenseStatus = shopId
-      ? (license?.status ?? 'trial')
-      : (license?.status ?? user.subscriptionStatus ?? 'trial');
+    const [accountTrial, rawLicense, submissions] = await Promise.all([
+      this.getAccountTrial(userId),
+      targetShop ? this.getShopLicense(targetShop.id) : Promise.resolve(null),
+      this.listPaymentSubmissionsForUser(userId),
+    ]);
+    const effectiveTrialEnds = accountTrial?.trialEndsAt ?? rawLicense?.trialEndsAt;
+    const isExpiredTrial =
+      rawLicense !== null &&
+      rawLicense.status === 'trial' &&
+      effectiveTrialEnds !== undefined &&
+      Date.parse(effectiveTrialEnds) <= Date.now();
+    const license = rawLicense
+      ? {
+          ...rawLicense,
+          trialEndsAt: effectiveTrialEnds,
+          status: isExpiredTrial ? ('free_basic' as LicenseStatus) : rawLicense.status,
+        }
+      : null;
+    const subscriptionStatus: LicenseStatus = license
+      ? license.status
+      : accountTrial
+        ? accountTrial.status === 'EXPIRED'
+          ? 'free_basic'
+          : 'trial'
+        : 'trial';
 
     return {
       user,
       subscriptionStatus,
       isActive: user.isActive ?? true,
       license,
+      accountTrial,
       latestSubmission: submissions[0] ?? null,
       submissions,
     };
@@ -1094,11 +1606,17 @@ export class PrismaBackendStore implements BackendStore {
       });
 
       const shopLicense = await tx.license.findUnique({ where: { shopId: shop.id } });
-      if (shopLicense?.status === 'active') {
-        await tx.user.update({
-          where: { id: targetUser.id },
-          data: { subscriptionStatus: 'active' },
+      if (shopLicense) {
+        await tx.license.update({
+          where: { shopId: shop.id },
+          data: { ownerId: targetUser.id },
         });
+        if (shopLicense.status === 'active') {
+          await tx.user.update({
+            where: { id: targetUser.id },
+            data: { subscriptionStatus: 'active' },
+          });
+        }
       }
 
       return nextShop;
@@ -1200,38 +1718,172 @@ export class PrismaBackendStore implements BackendStore {
     paymentId: string,
     adminId: string,
     adminNote?: string
-  ): Promise<{
-    payment: PaymentSubmissionRecord;
-    user: UserRecord;
-    license: LicenseRecord | null;
-  } | null> {
-    const existing = await this.prisma.paymentSubmission.findUnique({ where: { id: paymentId } });
-    if (!existing) return null;
+  ): Promise<
+    | {
+        payment: PaymentSubmissionRecord;
+        user: UserRecord;
+        license: LicenseRecord | null;
+      }
+    | { error: 'ALREADY_PROCESSED' | 'PAYMENT_ALREADY_USED' | 'SHOP_REQUIRED'; message: string }
+    | null
+  > {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.paymentSubmission.findUnique({ where: { id: paymentId } });
+      if (!existing) return null;
+      if (existing.status === 'approved' || existing.status === 'refunded') {
+        return { error: 'ALREADY_PROCESSED' as const, message: 'Payment has already been processed.' };
+      }
+      const alreadyBound = await tx.license.findUnique({ where: { paymentId } });
+      if (alreadyBound) {
+        return {
+          error: 'PAYMENT_ALREADY_USED' as const,
+          message: 'This payment has already activated another shop.',
+        };
+      }
 
-    const updated = await this.prisma.paymentSubmission.update({
-      where: { id: paymentId },
-      data: {
-        status: 'approved',
-        adminNote: adminNote?.trim() || existing.adminNote,
-        reviewedByAdminId: adminId,
-        reviewedAt: new Date(),
-      },
-      include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
+      const memberships = await tx.shopUser.findMany({
+        where: { userId: existing.userId },
+        select: { shopId: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      const targetShopId = existing.shopId
+        ? memberships.find((m) => m.shopId === existing.shopId)?.shopId
+        : memberships.length === 1
+          ? memberships[0].shopId
+          : undefined;
+      if (!targetShopId && memberships.length > 1) {
+        return {
+          error: 'SHOP_REQUIRED' as const,
+          message: 'Payment must specify which shop to activate because this account owns multiple shops.',
+        };
+      }
+
+      const now = new Date();
+      const updated = await tx.paymentSubmission.update({
+        where: { id: paymentId },
+        data: {
+          shopId: targetShopId ?? existing.shopId,
+          status: 'approved',
+          adminNote: adminNote?.trim() || existing.adminNote,
+          reviewedByAdminId: adminId,
+          reviewedAt: now,
+        },
+        include: {
+          user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } },
+        },
+      });
+
+      let license: LicenseRecord | null = null;
+      if (targetShopId) {
+        const l = await tx.license.upsert({
+          where: { shopId: targetShopId },
+          create: {
+            shopId: targetShopId,
+            ownerId: existing.userId,
+            licenseType: 'LIFETIME',
+            status: 'active',
+            purchasedAt: now,
+            activatedAt: now,
+            expiresAt: null,
+            paymentId,
+            feeAmount: existing.amountPaid,
+            currency: existing.currency,
+            deviceId: 'MANUAL-PAYMENT',
+          },
+          update: {
+            ownerId: existing.userId,
+            licenseType: 'LIFETIME',
+            status: 'active',
+            purchasedAt: now,
+            activatedAt: now,
+            expiresAt: null,
+            paymentId,
+            feeAmount: existing.amountPaid,
+          },
+        });
+        license = this.mapLicense(l);
+      }
+
+      const userRow = await tx.user.update({
+        where: { id: existing.userId },
+        data: { subscriptionStatus: 'active' },
+      });
+
+      const activeLicenses = await tx.license.findMany({
+        where: {
+          status: 'active',
+          licenseType: 'LIFETIME',
+          expiresAt: null,
+          paymentId: { not: null },
+        },
+        select: { paymentId: true },
+      });
+      const paymentIds = activeLicenses
+        .map((l) => l.paymentId)
+        .filter((id): id is string => Boolean(id));
+      const qualifyingCountBefore =
+        paymentIds.length > 0
+          ? await tx.paymentSubmission.count({
+              where: { id: { in: paymentIds }, status: 'approved' },
+            })
+          : 0;
+      const settingsRows = await tx.appSetting.findMany();
+      const settingsMap = new Map(settingsRows.map((r) => [r.key, r.value]));
+      const pricingAtApproval = resolvePremiumPricing(
+        {
+          earlyAdopterPrice: Number(
+            settingsMap.get('earlyAdopterPrice') ?? DEFAULT_APP_SETTINGS.earlyAdopterPrice
+          ),
+          earlyAdopterLimit: Number(
+            settingsMap.get('earlyAdopterLimit') ?? DEFAULT_APP_SETTINGS.earlyAdopterLimit
+          ),
+          earlyAdopterEnabled:
+            (settingsMap.get('earlyAdopterEnabled') ??
+              String(DEFAULT_APP_SETTINGS.earlyAdopterEnabled)) !== 'false',
+          standardPrice: Number(
+            settingsMap.get('standardPrice') ?? DEFAULT_APP_SETTINGS.standardPrice
+          ),
+          currency: settingsMap.get('currency') ?? DEFAULT_APP_SETTINGS.currency,
+        },
+        qualifyingCountBefore
+      );
+
+      await tx.licenseAuditLog.create({
+        data: {
+          actorUserId: adminId,
+          targetUserId: existing.userId,
+          shopId: targetShopId,
+          shopLicenseId: license?.id,
+          paymentId,
+          action: 'PAYMENT_VERIFIED',
+          metadata: {
+            amountPaid: Number(existing.amountPaid),
+            paymentMethod: existing.paymentMethod,
+            pricingTier: pricingAtApproval.currentTier,
+            qualifyingCountAtApproval: qualifyingCountBefore + (license ? 1 : 0),
+          },
+        },
+      });
+      if (license) {
+        await tx.licenseAuditLog.create({
+          data: {
+            actorUserId: adminId,
+            targetUserId: existing.userId,
+            shopId: targetShopId,
+            shopLicenseId: license.id,
+            paymentId,
+            action: 'LICENSE_ACTIVATED',
+            metadata: { via: 'manual_payment', licenseType: 'LIFETIME' },
+          },
+        });
+      }
+
+      return {
+        payment: this.mapPaymentSubmission(updated),
+        user: mapUser(userRow),
+        license,
+      };
     });
-    const license = await this.updateUserAndShopLicenses(
-      existing.userId,
-      'active',
-      Number(existing.amountPaid),
-      existing.shopId ?? undefined
-    );
-    const userRow = await this.prisma.user.findUnique({ where: { id: existing.userId } });
-    if (!userRow) return null;
-
-    return {
-      payment: this.mapPaymentSubmission(updated),
-      user: mapUser(userRow),
-      license,
-    };
   }
 
   async rejectPaymentSubmission(
@@ -1251,6 +1903,16 @@ export class PrismaBackendStore implements BackendStore {
         reviewedAt: new Date(),
       },
       include: { user: { select: { email: true, phone: true, ownedShops: { select: { name: true }, take: 1 } } } },
+    });
+    await this.prisma.licenseAuditLog.create({
+      data: {
+        actorUserId: adminId,
+        targetUserId: existing.userId,
+        shopId: existing.shopId,
+        paymentId,
+        action: 'PAYMENT_REJECTED',
+        metadata: { adminNote: adminNote ?? null },
+      },
     });
     return this.mapPaymentSubmission(updated);
   }
@@ -1456,6 +2118,16 @@ export class PrismaBackendStore implements BackendStore {
     const map = new Map(rows.map((r) => [r.key, r.value]));
     return {
       subscriptionFee: Number(map.get('subscriptionFee') ?? DEFAULT_APP_SETTINGS.subscriptionFee),
+      earlyAdopterPrice: Number(
+        map.get('earlyAdopterPrice') ?? DEFAULT_APP_SETTINGS.earlyAdopterPrice
+      ),
+      earlyAdopterLimit: Number(
+        map.get('earlyAdopterLimit') ?? DEFAULT_APP_SETTINGS.earlyAdopterLimit
+      ),
+      earlyAdopterEnabled:
+        (map.get('earlyAdopterEnabled') ?? String(DEFAULT_APP_SETTINGS.earlyAdopterEnabled)) !==
+        'false',
+      standardPrice: Number(map.get('standardPrice') ?? DEFAULT_APP_SETTINGS.standardPrice),
       currency: map.get('currency') ?? DEFAULT_APP_SETTINGS.currency,
       trialDays: Number(map.get('trialDays') ?? DEFAULT_APP_SETTINGS.trialDays),
       freeUseLimit: Number(map.get('freeUseLimit') ?? DEFAULT_APP_SETTINGS.freeUseLimit),
@@ -1465,6 +2137,25 @@ export class PrismaBackendStore implements BackendStore {
       supportEmail: map.get('supportEmail') ?? DEFAULT_APP_SETTINGS.supportEmail,
       announcementText: map.get('announcementText') ?? DEFAULT_APP_SETTINGS.announcementText,
     };
+  }
+
+  async getQualifyingPaidLicenseCount(): Promise<number> {
+    const activeLicenses = await this.prisma.license.findMany({
+      where: {
+        status: 'active',
+        licenseType: 'LIFETIME',
+        expiresAt: null,
+        paymentId: { not: null },
+      },
+      select: { paymentId: true },
+    });
+    const paymentIds = activeLicenses
+      .map((l) => l.paymentId)
+      .filter((id): id is string => Boolean(id));
+    if (paymentIds.length === 0) return 0;
+    return this.prisma.paymentSubmission.count({
+      where: { id: { in: paymentIds }, status: 'approved' },
+    });
   }
 
   async updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord> {

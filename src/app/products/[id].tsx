@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Spacing, Typography } from '@/constants/theme';
+import { canPerformFreeAction, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency, formatDateTime, getStockStatus, roundMoney } from '@/utils/format';
 
@@ -36,6 +37,20 @@ export default function ProductDetailScreen() {
     [allSerials, id]
   );
   const toggleArchiveProduct = usePrototypeStore((s) => s.toggleArchiveProduct);
+  const license = usePrototypeStore((s) => s.license);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
+  const [limitError, setLimitError] = useState<string | undefined>();
+
+  const ensureWriteAllowed = () => {
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
+    if (!allowed.ok) {
+      setLimitError(allowed.error.message);
+      return false;
+    }
+    setLimitError(undefined);
+    return true;
+  };
 
   if (!product) {
     return (
@@ -186,21 +201,39 @@ export default function ProductDetailScreen() {
         </AppCard>
 
         <View style={styles.actions}>
+          {limitError ? (
+            <AppCard style={styles.limitBanner}>
+              <Text style={styles.limitBannerText}>{limitError}</Text>
+              <AppButton
+                title={t('settings.upgradeToPremium')}
+                variant="secondary"
+                compact
+                onPress={() => router.push('/upgrade' as never)}
+              />
+            </AppCard>
+          ) : null}
           <AppButton
             title={t('products.editProduct')}
-            onPress={() => router.push({ pathname: '/products/form', params: { id: product.id } })}
+            onPress={() => {
+              if (!ensureWriteAllowed()) return;
+              router.push({ pathname: '/products/form', params: { id: product.id } });
+            }}
           />
           <AppButton
             title={t('inventory.adjustStock')}
             variant="secondary"
-            onPress={() =>
-              router.push({ pathname: '/inventory', params: { productId: product.id } } as never)
-            }
+            onPress={() => {
+              if (!ensureWriteAllowed()) return;
+              router.push({ pathname: '/inventory', params: { productId: product.id } } as never);
+            }}
           />
           <AppButton
             title={product.isActive ? t('common.archive') : t('common.restore')}
             variant="outline"
-            onPress={() => toggleArchiveProduct(product.id)}
+            onPress={() => {
+              if (!ensureWriteAllowed()) return;
+              toggleArchiveProduct(product.id);
+            }}
           />
         </View>
       </ScrollView>
@@ -268,6 +301,15 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: Spacing.sm,
+  },
+  limitBanner: {
+    backgroundColor: Colors.errorSoft,
+    gap: Spacing.xs,
+  },
+  limitBannerText: {
+    ...Typography.caption,
+    color: Colors.error,
+    fontWeight: '600',
   },
   imageRow: {
     gap: Spacing.sm,

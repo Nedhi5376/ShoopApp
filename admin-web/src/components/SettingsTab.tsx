@@ -36,9 +36,13 @@ export function SettingsTab({
     Record<string, { accountNumber: string; accountName: string; isActive: boolean }>
   >({});
   const [settingsDraft, setSettingsDraft] = useState<AppSettings>({
-    subscriptionFee: 200,
+    subscriptionFee: 499,
+    earlyAdopterPrice: 499,
+    earlyAdopterLimit: 100,
+    earlyAdopterEnabled: true,
+    standardPrice: 999,
     currency: 'ETB',
-    trialDays: 30,
+    trialDays: 15,
     freeUseLimit: 15,
     maxFreeProducts: 50,
     maxFreeCustomers: 25,
@@ -48,49 +52,75 @@ export function SettingsTab({
   });
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSettingsDirty, setIsSettingsDirty] = useState(false);
+  const [dirtyAccounts, setDirtyAccounts] = useState<Record<string, boolean>>({});
+  const [settingsInitialized, setSettingsInitialized] = useState(false);
 
   const [codeCount, setCodeCount] = useState('5');
-  const [codeFeeAmount, setCodeFeeAmount] = useState('200');
+  const [codeFeeAmount, setCodeFeeAmount] = useState('499');
   const [codeNotes, setCodeNotes] = useState('');
   const [newlyGenerated, setNewlyGenerated] = useState<ActivationCodeRecord[]>([]);
 
   useEffect(() => {
-    const next: Record<string, { accountNumber: string; accountName: string; isActive: boolean }> =
-      {};
-    for (const a of accounts) {
-      next[a.providerKey] = {
-        accountNumber: a.accountNumber,
-        accountName: a.accountName,
-        isActive: a.isActive,
-      };
-    }
-    setAccountDrafts(next);
-  }, [accounts]);
+    setAccountDrafts((prev) => {
+      const next: Record<string, { accountNumber: string; accountName: string; isActive: boolean }> =
+        { ...prev };
+      for (const a of accounts) {
+        if (!dirtyAccounts[a.providerKey] || !next[a.providerKey]) {
+          next[a.providerKey] = {
+            accountNumber: a.accountNumber,
+            accountName: a.accountName,
+            isActive: a.isActive,
+          };
+        }
+      }
+      return next;
+    });
+  }, [accounts, dirtyAccounts]);
 
   useEffect(() => {
-    if (settings) {
-      setSettingsDraft({
-        ...settings,
-        freeUseLimit: settings.freeUseLimit ?? 15,
-        maxFreeProducts: settings.maxFreeProducts ?? 50,
-        maxFreeCustomers: settings.maxFreeCustomers ?? 25,
-      });
-      setCodeFeeAmount(String(settings.subscriptionFee));
+    if (!settings) return;
+    if (isSettingsDirty && settingsInitialized) return;
+    setSettingsDraft({
+      ...settings,
+      earlyAdopterPrice: settings.earlyAdopterPrice ?? 499,
+      earlyAdopterLimit: settings.earlyAdopterLimit ?? 100,
+      earlyAdopterEnabled: settings.earlyAdopterEnabled ?? true,
+      standardPrice: settings.standardPrice ?? 999,
+      freeUseLimit: settings.freeUseLimit ?? 15,
+      maxFreeProducts: settings.maxFreeProducts ?? 50,
+      maxFreeCustomers: settings.maxFreeCustomers ?? 25,
+    });
+    if (!settingsInitialized) {
+      setCodeFeeAmount(String(settings.earlyAdopterPrice ?? settings.subscriptionFee));
+      setSettingsInitialized(true);
     }
-  }, [settings]);
+  }, [settings, isSettingsDirty, settingsInitialized]);
+
+  const patchSettings = (updater: (prev: AppSettings) => AppSettings) => {
+    setIsSettingsDirty(true);
+    setSaveError(null);
+    setSettingsDraft(updater);
+  };
 
   const notify = (msg: string) => {
+    setSaveError(null);
     setSavedNotice(msg);
-    setTimeout(() => setSavedNotice(null), 2500);
+    setTimeout(() => setSavedNotice(null), 3000);
   };
 
   const handleSaveAcct = async (providerKey: ManualPaymentMethod) => {
     const draft = accountDrafts[providerKey];
     if (!draft) return;
     setSavingKey(providerKey);
+    setSaveError(null);
     try {
       await onSaveAccount(providerKey, draft);
+      setDirtyAccounts((prev) => ({ ...prev, [providerKey]: false }));
       notify(`Updated ${providerKey} account details.`);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : `Failed to update ${providerKey} account.`);
     } finally {
       setSavingKey(null);
     }
@@ -99,9 +129,13 @@ export function SettingsTab({
   const handleSaveAppSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingKey('settings');
+    setSaveError(null);
     try {
       await onSaveSettings(settingsDraft);
+      setIsSettingsDirty(false);
       notify('App subscription & support settings saved.');
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {
       setSavingKey(null);
     }
@@ -129,6 +163,11 @@ export function SettingsTab({
       {savedNotice ? (
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm font-semibold text-emerald-800">
           {savedNotice}
+        </div>
+      ) : null}
+      {saveError ? (
+        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700">
+          {saveError}
         </div>
       ) : null}
 
@@ -168,12 +207,13 @@ export function SettingsTab({
                     <input
                       type="checkbox"
                       checked={draft.isActive}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setDirtyAccounts((prev) => ({ ...prev, [acct.providerKey]: true }));
                         setAccountDrafts((prev) => ({
                           ...prev,
                           [acct.providerKey]: { ...draft, isActive: e.target.checked },
-                        }))
-                      }
+                        }));
+                      }}
                       className="rounded border-slate-300 text-emerald-600"
                     />
                     Active
@@ -187,12 +227,13 @@ export function SettingsTab({
                   <input
                     type="text"
                     value={draft.accountNumber}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setDirtyAccounts((prev) => ({ ...prev, [acct.providerKey]: true }));
                       setAccountDrafts((prev) => ({
                         ...prev,
                         [acct.providerKey]: { ...draft, accountNumber: e.target.value },
-                      }))
-                    }
+                      }));
+                    }}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
@@ -204,12 +245,13 @@ export function SettingsTab({
                   <input
                     type="text"
                     value={draft.accountName}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setDirtyAccounts((prev) => ({ ...prev, [acct.providerKey]: true }));
                       setAccountDrafts((prev) => ({
                         ...prev,
                         [acct.providerKey]: { ...draft, accountName: e.target.value },
-                      }))
-                    }
+                      }));
+                    }}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
@@ -232,18 +274,82 @@ export function SettingsTab({
       <form
         onSubmit={handleSaveAppSettings}
         className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
-        <h2 className="text-base font-bold text-slate-900">App Subscription &amp; Support Content</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-slate-900">App Subscription &amp; Support Content</h2>
+          {isSettingsDirty ? (
+            <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+              Unsaved changes
+            </span>
+          ) : null}
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
-              Subscription Fee
+              Early Adopter Price (ETB)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={settingsDraft.earlyAdopterPrice ?? 499}
+              onChange={(e) =>
+                patchSettings((s) => ({ ...s, earlyAdopterPrice: Number(e.target.value) }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Early Adopter License Limit
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={settingsDraft.earlyAdopterLimit ?? 100}
+              onChange={(e) =>
+                patchSettings((s) => ({ ...s, earlyAdopterLimit: Number(e.target.value) }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Standard Price (ETB)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={settingsDraft.standardPrice ?? 999}
+              onChange={(e) =>
+                patchSettings((s) => ({ ...s, standardPrice: Number(e.target.value) }))
+              }
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+        </div>
+
+        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={settingsDraft.earlyAdopterEnabled ?? true}
+            onChange={(e) =>
+              patchSettings((s) => ({ ...s, earlyAdopterEnabled: e.target.checked }))
+            }
+            className="rounded border-slate-300 text-emerald-600"
+          />
+          Enable Early Adopter Campaign (applies to first qualifying paid lifetime shop licenses)
+        </label>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Subscription Fee (Legacy)
             </label>
             <input
               type="number"
               min={0}
               value={settingsDraft.subscriptionFee}
               onChange={(e) =>
-                setSettingsDraft((s) => ({ ...s, subscriptionFee: Number(e.target.value) }))
+                patchSettings((s) => ({ ...s, subscriptionFee: Number(e.target.value) }))
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -253,7 +359,7 @@ export function SettingsTab({
             <input
               type="text"
               value={settingsDraft.currency}
-              onChange={(e) => setSettingsDraft((s) => ({ ...s, currency: e.target.value }))}
+              onChange={(e) => patchSettings((s) => ({ ...s, currency: e.target.value }))}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
@@ -264,7 +370,7 @@ export function SettingsTab({
               min={0}
               value={settingsDraft.trialDays}
               onChange={(e) =>
-                setSettingsDraft((s) => ({ ...s, trialDays: Number(e.target.value) }))
+                patchSettings((s) => ({ ...s, trialDays: Number(e.target.value) }))
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -274,14 +380,14 @@ export function SettingsTab({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
-              Free Uses Limit
+              Free Uses Limit (Legacy)
             </label>
             <input
               type="number"
               min={0}
               value={settingsDraft.freeUseLimit}
               onChange={(e) =>
-                setSettingsDraft((s) => ({ ...s, freeUseLimit: Number(e.target.value) }))
+                patchSettings((s) => ({ ...s, freeUseLimit: Number(e.target.value) }))
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -295,7 +401,7 @@ export function SettingsTab({
               min={0}
               value={settingsDraft.maxFreeProducts}
               onChange={(e) =>
-                setSettingsDraft((s) => ({ ...s, maxFreeProducts: Number(e.target.value) }))
+                patchSettings((s) => ({ ...s, maxFreeProducts: Number(e.target.value) }))
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -309,7 +415,7 @@ export function SettingsTab({
               min={0}
               value={settingsDraft.maxFreeCustomers}
               onChange={(e) =>
-                setSettingsDraft((s) => ({ ...s, maxFreeCustomers: Number(e.target.value) }))
+                patchSettings((s) => ({ ...s, maxFreeCustomers: Number(e.target.value) }))
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -325,7 +431,7 @@ export function SettingsTab({
               type="text"
               value={settingsDraft.supportPhone}
               onChange={(e) =>
-                setSettingsDraft((s) => ({ ...s, supportPhone: e.target.value }))
+                patchSettings((s) => ({ ...s, supportPhone: e.target.value }))
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -338,7 +444,7 @@ export function SettingsTab({
               type="email"
               value={settingsDraft.supportEmail}
               onChange={(e) =>
-                setSettingsDraft((s) => ({ ...s, supportEmail: e.target.value }))
+                patchSettings((s) => ({ ...s, supportEmail: e.target.value }))
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -353,7 +459,7 @@ export function SettingsTab({
             type="text"
             value={settingsDraft.announcementText}
             onChange={(e) =>
-              setSettingsDraft((s) => ({ ...s, announcementText: e.target.value }))
+              patchSettings((s) => ({ ...s, announcementText: e.target.value }))
             }
             placeholder="Optional banner message for shopkeepers"
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"

@@ -350,6 +350,60 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE sale_items ADD COLUMN serial_numbers TEXT;`,
     ],
   },
+  {
+    version: 4,
+    name: 'final_licensing_architecture',
+    statements: [
+      `ALTER TABLE licenses ADD COLUMN owner_id TEXT;`,
+      `ALTER TABLE licenses ADD COLUMN license_type TEXT NOT NULL DEFAULT 'LIFETIME';`,
+      `ALTER TABLE licenses ADD COLUMN purchased_at TEXT;`,
+      `ALTER TABLE licenses ADD COLUMN payment_id TEXT;`,
+      `ALTER TABLE licenses ADD COLUMN updated_at TEXT;`,
+      `CREATE TABLE IF NOT EXISTS account_trials (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL UNIQUE,
+        started_at TEXT NOT NULL,
+        trial_ends_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+      `CREATE TABLE IF NOT EXISTS devices (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        device_fingerprint TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        registered_at TEXT NOT NULL,
+        UNIQUE(user_id, device_fingerprint)
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_devices_fingerprint ON devices(device_fingerprint);`,
+      `CREATE TABLE IF NOT EXISTS license_activations (
+        id TEXT PRIMARY KEY NOT NULL,
+        shop_license_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        activated_at TEXT NOT NULL,
+        deactivated_at TEXT,
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        FOREIGN KEY (shop_license_id) REFERENCES licenses(id) ON DELETE CASCADE,
+        FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_license_activations_license ON license_activations(shop_license_id, status);`,
+      `CREATE TABLE IF NOT EXISTS license_audit_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        actor_user_id TEXT,
+        target_user_id TEXT,
+        shop_id TEXT,
+        shop_license_id TEXT,
+        payment_id TEXT,
+        device_id TEXT,
+        action TEXT NOT NULL,
+        metadata TEXT,
+        created_at TEXT NOT NULL
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_license_audit_shop ON license_audit_logs(shop_id, created_at);`,
+    ],
+  },
 ];
 
 /**

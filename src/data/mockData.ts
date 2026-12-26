@@ -518,7 +518,7 @@ const daysFromNow = (days: number) =>
 
 export const INITIAL_LICENSE: LicenseInfo = {
   status: 'trial',
-  trialEndsAt: daysFromNow(21),
+  trialEndsAt: daysFromNow(APP_CONFIG.license.trialDays),
   deviceId: 'ANDROID-DEMO-8841',
   feeAmount: APP_CONFIG.license.defaultActivationFee,
   currency: APP_CONFIG.license.currency,

@@ -16,7 +16,7 @@ import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { canPerformFreeAction } from '@/services/licensePolicy';
+import { canPerformFreeAction, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import type { PaymentMethod, Product, Purchase } from '@/types/domain';
 import { formatCurrency, formatDateTime, getPurchaseUnpaidBalances, roundMoney } from '@/utils/format';
@@ -45,8 +45,8 @@ export default function PurchasesScreen() {
   const payments = usePrototypeStore((s) => s.payments);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const recordPurchase = usePrototypeStore((s) => s.recordPurchase);
   const productUnits = usePrototypeStore((s) => s.productUnits);
   const productVariants = usePrototypeStore((s) => s.productVariants);
@@ -175,7 +175,7 @@ export default function PurchasesScreen() {
   };
 
   const handleSave = () => {
-    const allowed = canPerformFreeAction(license, freeUsesUsed, freeUseLimit);
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
     if (!allowed.ok) {
       setLimitReached(true);
       setError(allowed.error.message);
@@ -281,6 +281,11 @@ export default function PurchasesScreen() {
 
   const handlePayPurchase = () => {
     if (!payingPurchase) return;
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
+    if (!allowed.ok) {
+      setPayError(allowed.error.message);
+      return;
+    }
     const maxPayable = unpaidMap.get(payingPurchase.id) ?? 0;
     const amount = Number(payAmountText);
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -317,6 +322,11 @@ export default function PurchasesScreen() {
   };
 
   const handleAddSupplier = () => {
+    const allowed = canPerformFreeAction(license, getEffectiveNowMs(lastSeenTimestamp), trialDays);
+    if (!allowed.ok) {
+      setNewSupError(allowed.error.message);
+      return;
+    }
     const trimmedName = newSupName.trim();
     if (trimmedName.length < 2) {
       setNewSupError(t('validation.minChars', { count: 2 }));

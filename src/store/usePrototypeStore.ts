@@ -20,6 +20,13 @@ import { businessPersistence } from '@/services/businessPersistence';
 import { foundationPersistence } from '@/services/foundationPersistence';
 import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
 import { APP_CONFIG } from '@/constants/config';
+import {
+  DAY_MS,
+  getEffectiveLicenseStatus,
+  getEffectiveNowMs,
+  pickEarliestTrialEndsAt,
+  resolveSharedTrialEndsAt,
+} from '@/services/licensePolicy';
 import type {
   Category,
   Customer,
@@ -74,6 +81,8 @@ interface PrototypeState {
   license: LicenseInfo;
   licensesByShop: Record<string, LicenseInfo>;
   remoteLicenseConfig: RemoteLicenseConfig;
+  sharedTrialEndsAt?: string;
+  lastSeenTimestamp: number;
   freeUsesUsed: number;
   freeUsesByShop: Record<string, number>;
   lastBackupAt: string | null;
@@ -94,6 +103,8 @@ interface PrototypeState {
     license: LicenseInfo;
     licensesByShop?: Record<string, LicenseInfo>;
     remoteLicenseConfig?: RemoteLicenseConfig;
+    sharedTrialEndsAt?: string;
+    lastSeenTimestamp?: number;
     freeUsesUsed?: number;
     freeUsesByShop?: Record<string, number>;
     products?: Product[];
@@ -225,8 +236,15 @@ interface PrototypeState {
   setLastBackupAt: (isoDate: string | null) => void;
   activateLicense: (code: string, phone?: string) => boolean;
   setLicensePreviewStatus: (status: LicenseStatus) => void;
-  syncRemoteLicenseStatus: (status: LicenseStatus, feeAmount?: number, currency?: string) => void;
-  updateRemoteLicenseConfig: (cfg: Partial<RemoteLicenseConfig>) => void;
+  syncRemoteLicenseStatus: (
+    status: LicenseStatus,
+    feeAmount?: number,
+    currency?: string,
+    trialEndsAt?: string,
+    serverTimeMs?: number
+  ) => void;
+  updateRemoteLicenseConfig: (cfg: Partial<RemoteLicenseConfig>, serverTimeMs?: number) => void;
+  recordClockTimestamp: (serverTimeMs?: number) => void;
   linkAccountPhone: (phone: string) => void;
 }
 
@@ -280,7 +298,12 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     freeUseLimit: APP_CONFIG.license.freeUseLimit,
     maxFreeProducts: APP_CONFIG.license.freeLimits.maxProducts,
     maxFreeCustomers: APP_CONFIG.license.freeLimits.maxCustomers,
+    supportPhone: APP_CONFIG.license.supportPhone,
+    supportEmail: APP_CONFIG.license.supportEmail,
+    announcementText: '',
   },
+  sharedTrialEndsAt: INITIAL_LICENSE.trialEndsAt,
+  lastSeenTimestamp: Date.now(),
   freeUsesUsed: 0,
   freeUsesByShop: { [INITIAL_SHOP.id]: 0 },
   lastBackupAt: null,
@@ -291,7 +314,35 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
   hydrateFoundationState: (snapshot) =>
     set((state) => {
       const nextFreeUses = snapshot.freeUsesUsed ?? state.freeUsesUsed;
-      const nextRemoteConfig = snapshot.remoteLicenseConfig ?? state.remoteLicenseConfig;
+      const nextRemoteConfig = snapshot.remoteLicenseConfig
+        ? { ...state.remoteLicenseConfig, ...snapshot.remoteLicenseConfig }
+        : state.remoteLicenseConfig;
+      const nextLastSeen = getEffectiveNowMs(
+        snapshot.lastSeenTimestamp ?? state.lastSeenTimestamp,
+        Date.now()
+      );
+      const nextSharedTrialEndsAt = resolveSharedTrialEndsAt(
+        [
+          snapshot.sharedTrialEndsAt,
+          snapshot.license.status !== 'active' ? snapshot.license.trialEndsAt : undefined,
+          ...Object.values(snapshot.licensesByShop ?? {}).map((l) =>
+            l.status !== 'active' ? l.trialEndsAt : undefined
+          ),
+        ],
+        nextRemoteConfig.trialDays,
+        nextLastSeen
+      );
+      const normalizedLicense: LicenseInfo =
+        snapshot.license.status === 'active'
+          ? snapshot.license
+          : {
+              ...snapshot.license,
+              trialEndsAt:
+                pickEarliestTrialEndsAt([snapshot.license.trialEndsAt, nextSharedTrialEndsAt]) ??
+                nextSharedTrialEndsAt,
+            };
+      normalizedLicense.status = getEffectiveLicenseStatus(normalizedLicense, nextLastSeen);
+
       APP_CONFIG.license.defaultActivationFee = nextRemoteConfig.subscriptionFee;
       APP_CONFIG.license.currency = nextRemoteConfig.currency;
       APP_CONFIG.license.trialDays = nextRemoteConfig.trialDays;
@@ -310,13 +361,15 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
         },
         shops: snapshot.shops ?? state.shops,
         categories: snapshot.categories ?? state.categories,
-        license: snapshot.license,
+        license: normalizedLicense,
         licensesByShop: {
           ...state.licensesByShop,
           ...(snapshot.licensesByShop ?? {}),
-          [snapshot.shop.id]: snapshot.license,
+          [snapshot.shop.id]: normalizedLicense,
         },
         remoteLicenseConfig: nextRemoteConfig,
+        sharedTrialEndsAt: nextSharedTrialEndsAt,
+        lastSeenTimestamp: nextLastSeen,
         freeUsesUsed: nextFreeUses,
         freeUsesByShop: {
           ...state.freeUsesByShop,
@@ -456,15 +509,30 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       createdAt: now,
     };
     const nextCategories = buildDefaultCategoriesForBusiness(newShop.id, newShop.businessType);
-    const freshLicense: LicenseInfo = {
+    const effectiveNow = getEffectiveNowMs(state.lastSeenTimestamp, Date.now());
+    const sharedTrialEndsAt = resolveSharedTrialEndsAt(
+      [
+        state.sharedTrialEndsAt,
+        ...Object.values(state.licensesByShop).map((l) => l.trialEndsAt),
+        state.license.trialEndsAt,
+      ],
+      state.remoteLicenseConfig.trialDays,
+      effectiveNow
+    );
+    const baseLicense: LicenseInfo = {
       status: 'trial',
-      trialEndsAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+      trialEndsAt: sharedTrialEndsAt,
       feeAmount: state.license.feeAmount ?? INITIAL_LICENSE.feeAmount,
       currency: newShop.currency ?? state.license.currency ?? INITIAL_LICENSE.currency,
       deviceId: state.license.deviceId ?? INITIAL_LICENSE.deviceId,
     };
+    const freshLicense: LicenseInfo = {
+      ...baseLicense,
+      status: getEffectiveLicenseStatus(baseLicense, effectiveNow),
+    };
     void foundationPersistence.saveShopProfile(newShop, true).catch(reportSaveError);
     void foundationPersistence.saveLicense(newShop.id, freshLicense).catch(reportSaveError);
+    void foundationPersistence.saveSharedTrialEndsAt(sharedTrialEndsAt).catch(reportSaveError);
     void foundationPersistence.saveFreeUsesUsed(0, newShop.id).catch(reportSaveError);
     void businessPersistence.setActiveShopId(newShop.id).catch(reportSaveError);
     void businessPersistence.saveCategoriesForShop(newShop.id, nextCategories).catch(reportSaveError);
@@ -474,6 +542,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       categories: nextCategories,
       shops: [...state.shops, newShop],
       license: freshLicense,
+      sharedTrialEndsAt,
       licensesByShop: {
         ...state.licensesByShop,
         [state.shop.id]: state.license,
@@ -506,13 +575,36 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
     const target = state.shops.find((s) => s.id === shopId);
     if (!target || target.id === state.shop.id) return;
     void businessPersistence.setActiveShopId(target.id).catch(reportSaveError);
-    const targetLicense: LicenseInfo = state.licensesByShop[target.id] ?? {
+    const effectiveNow = getEffectiveNowMs(state.lastSeenTimestamp, Date.now());
+    const sharedTrialEndsAt = resolveSharedTrialEndsAt(
+      [
+        state.sharedTrialEndsAt,
+        ...Object.values(state.licensesByShop).map((l) => l.trialEndsAt),
+        state.license.trialEndsAt,
+      ],
+      state.remoteLicenseConfig.trialDays,
+      effectiveNow
+    );
+    const rawTargetLicense: LicenseInfo = state.licensesByShop[target.id] ?? {
       status: 'trial',
-      trialEndsAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+      trialEndsAt: sharedTrialEndsAt,
       feeAmount: state.license.feeAmount ?? INITIAL_LICENSE.feeAmount,
       currency: target.currency ?? state.license.currency ?? INITIAL_LICENSE.currency,
       deviceId: state.license.deviceId ?? INITIAL_LICENSE.deviceId,
     };
+    const targetLicense: LicenseInfo =
+      rawTargetLicense.status === 'active'
+        ? rawTargetLicense
+        : (() => {
+            const effectiveEnds =
+              pickEarliestTrialEndsAt([rawTargetLicense.trialEndsAt, sharedTrialEndsAt]) ??
+              sharedTrialEndsAt;
+            const candidate: LicenseInfo = { ...rawTargetLicense, trialEndsAt: effectiveEnds };
+            return {
+              ...candidate,
+              status: getEffectiveLicenseStatus(candidate, effectiveNow),
+            };
+          })();
     const targetFreeUses = state.freeUsesByShop[target.id] ?? 0;
     set({
       shop: {
@@ -1390,12 +1482,14 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
 
   setLicensePreviewStatus: (status) =>
     set((state) => {
+      const effectiveNow = getEffectiveNowMs(state.lastSeenTimestamp, Date.now());
       const nextLicense: LicenseInfo = {
         ...state.license,
         status,
         trialEndsAt:
           status === 'trial'
-            ? state.license.trialEndsAt ?? new Date(Date.now() + 21 * 86400000).toISOString()
+            ? state.license.trialEndsAt ??
+              new Date(effectiveNow + state.remoteLicenseConfig.trialDays * DAY_MS).toISOString()
             : state.license.trialEndsAt,
         activationCode:
           status === 'active'
@@ -1403,7 +1497,7 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
             : undefined,
         activatedAt:
           status === 'active'
-            ? state.license.activatedAt ?? new Date().toISOString()
+            ? state.license.activatedAt ?? new Date(effectiveNow).toISOString()
             : undefined,
       };
       void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(reportSaveError);
@@ -1426,25 +1520,81 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       };
     }),
 
-  syncRemoteLicenseStatus: (status, feeAmount, currency) =>
+  recordClockTimestamp: (serverTimeMs) =>
     set((state) => {
-      const nextLicense: LicenseInfo = {
-        ...state.license,
-        status,
-        activatedAt:
-          status === 'active' ? state.license.activatedAt ?? new Date().toISOString() : state.license.activatedAt,
-        feeAmount: feeAmount ?? state.license.feeAmount,
-        currency: currency ?? state.license.currency,
-      };
-      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(reportSaveError);
+      const nextLastSeen = getEffectiveNowMs(
+        state.lastSeenTimestamp,
+        Math.max(Date.now(), serverTimeMs ?? 0)
+      );
+      if (nextLastSeen > state.lastSeenTimestamp) {
+        void foundationPersistence.saveLastSeenTimestamp(nextLastSeen).catch(reportSaveError);
+      }
+      const nextStatus = getEffectiveLicenseStatus(state.license, nextLastSeen);
+      if (nextLastSeen === state.lastSeenTimestamp && nextStatus === state.license.status) {
+        return state;
+      }
+      const nextLicense: LicenseInfo =
+        nextStatus === state.license.status ? state.license : { ...state.license, status: nextStatus };
+      if (nextStatus !== state.license.status) {
+        void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(reportSaveError);
+      }
       return {
+        lastSeenTimestamp: nextLastSeen,
         license: nextLicense,
         licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
       };
     }),
 
-  updateRemoteLicenseConfig: (cfg) =>
+  syncRemoteLicenseStatus: (status, feeAmount, currency, trialEndsAt, serverTimeMs) =>
     set((state) => {
+      const nextLastSeen = getEffectiveNowMs(
+        state.lastSeenTimestamp,
+        Math.max(Date.now(), serverTimeMs ?? 0)
+      );
+      if (nextLastSeen > state.lastSeenTimestamp) {
+        void foundationPersistence.saveLastSeenTimestamp(nextLastSeen).catch(reportSaveError);
+      }
+      const nextTrialEndsAt = trialEndsAt ?? state.license.trialEndsAt;
+      const baseLicense: LicenseInfo = {
+        ...state.license,
+        status,
+        trialEndsAt: nextTrialEndsAt,
+        activatedAt:
+          status === 'active'
+            ? state.license.activatedAt ?? new Date(nextLastSeen).toISOString()
+            : state.license.activatedAt,
+        feeAmount: feeAmount ?? state.license.feeAmount,
+        currency: currency ?? state.license.currency,
+      };
+      const nextLicense: LicenseInfo = {
+        ...baseLicense,
+        status: getEffectiveLicenseStatus(baseLicense, nextLastSeen),
+      };
+      const nextSharedTrialEndsAt =
+        nextLicense.status !== 'active' && nextTrialEndsAt
+          ? pickEarliestTrialEndsAt([state.sharedTrialEndsAt, nextTrialEndsAt]) ?? nextTrialEndsAt
+          : state.sharedTrialEndsAt;
+      if (nextSharedTrialEndsAt && nextSharedTrialEndsAt !== state.sharedTrialEndsAt) {
+        void foundationPersistence.saveSharedTrialEndsAt(nextSharedTrialEndsAt).catch(reportSaveError);
+      }
+      void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(reportSaveError);
+      return {
+        lastSeenTimestamp: nextLastSeen,
+        sharedTrialEndsAt: nextSharedTrialEndsAt,
+        license: nextLicense,
+        licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },
+      };
+    }),
+
+  updateRemoteLicenseConfig: (cfg, serverTimeMs) =>
+    set((state) => {
+      const nextLastSeen = getEffectiveNowMs(
+        state.lastSeenTimestamp,
+        Math.max(Date.now(), serverTimeMs ?? 0)
+      );
+      if (nextLastSeen > state.lastSeenTimestamp) {
+        void foundationPersistence.saveLastSeenTimestamp(nextLastSeen).catch(reportSaveError);
+      }
       const nextConfig: RemoteLicenseConfig = {
         subscriptionFee:
           typeof cfg.subscriptionFee === 'number' && Number.isFinite(cfg.subscriptionFee)
@@ -1470,6 +1620,18 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
           typeof cfg.maxFreeCustomers === 'number' && Number.isFinite(cfg.maxFreeCustomers)
             ? cfg.maxFreeCustomers
             : state.remoteLicenseConfig.maxFreeCustomers,
+        supportPhone:
+          typeof cfg.supportPhone === 'string' && cfg.supportPhone.trim()
+            ? cfg.supportPhone.trim()
+            : state.remoteLicenseConfig.supportPhone ?? APP_CONFIG.license.supportPhone,
+        supportEmail:
+          typeof cfg.supportEmail === 'string' && cfg.supportEmail.trim()
+            ? cfg.supportEmail.trim()
+            : state.remoteLicenseConfig.supportEmail ?? APP_CONFIG.license.supportEmail,
+        announcementText:
+          typeof cfg.announcementText === 'string'
+            ? cfg.announcementText.trim()
+            : state.remoteLicenseConfig.announcementText ?? '',
       };
       APP_CONFIG.license.defaultActivationFee = nextConfig.subscriptionFee;
       APP_CONFIG.license.currency = nextConfig.currency;
@@ -1477,15 +1639,54 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       APP_CONFIG.license.freeUseLimit = nextConfig.freeUseLimit;
       APP_CONFIG.license.freeLimits.maxProducts = nextConfig.maxFreeProducts;
       APP_CONFIG.license.freeLimits.maxCustomers = nextConfig.maxFreeCustomers;
+      if (nextConfig.supportPhone) {
+        APP_CONFIG.license.supportPhone = nextConfig.supportPhone;
+      }
+      if (nextConfig.supportEmail) {
+        APP_CONFIG.license.supportEmail = nextConfig.supportEmail;
+      }
 
-      const nextLicense: LicenseInfo = {
-        ...state.license,
-        feeAmount: nextConfig.subscriptionFee,
-        currency: nextConfig.currency,
-      };
+      const nextLicense: LicenseInfo =
+        state.license.status === 'active'
+          ? {
+              ...state.license,
+              feeAmount: nextConfig.subscriptionFee,
+              currency: nextConfig.currency,
+            }
+          : (() => {
+              const preservedEndsAt = resolveSharedTrialEndsAt(
+                [state.license.trialEndsAt, state.sharedTrialEndsAt],
+                nextConfig.trialDays,
+                nextLastSeen
+              );
+              const candidate: LicenseInfo = {
+                ...state.license,
+                trialEndsAt: preservedEndsAt,
+                feeAmount: nextConfig.subscriptionFee,
+                currency: nextConfig.currency,
+              };
+              return {
+                ...candidate,
+                status: getEffectiveLicenseStatus(candidate, nextLastSeen),
+              };
+            })();
+
+      const nextSharedTrialEndsAt =
+        nextLicense.status !== 'active' && nextLicense.trialEndsAt
+          ? resolveSharedTrialEndsAt(
+              [state.sharedTrialEndsAt, nextLicense.trialEndsAt],
+              nextConfig.trialDays,
+              nextLastSeen
+            )
+          : state.sharedTrialEndsAt;
 
       void foundationPersistence.saveRemoteLicenseConfig(nextConfig).catch(reportSaveError);
+      if (nextSharedTrialEndsAt && nextSharedTrialEndsAt !== state.sharedTrialEndsAt) {
+        void foundationPersistence.saveSharedTrialEndsAt(nextSharedTrialEndsAt).catch(reportSaveError);
+      }
       return {
+        lastSeenTimestamp: nextLastSeen,
+        sharedTrialEndsAt: nextSharedTrialEndsAt,
         remoteLicenseConfig: nextConfig,
         license: nextLicense,
         licensesByShop: { ...state.licensesByShop, [state.shop.id]: nextLicense },

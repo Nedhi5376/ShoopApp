@@ -12,7 +12,7 @@ import { AppCard } from '@/components/ui/AppCard';
 import { Badge } from '@/components/ui/Badge';
 import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { getRemainingFreeUses } from '@/services/licensePolicy';
+import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import {
   calculateSalesFinancials,
@@ -43,15 +43,15 @@ export default function DashboardScreen() {
   const payments = usePrototypeStore((s) => s.payments);
   const expenses = usePrototypeStore((s) => s.expenses);
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
 
   const categoryDef = resolveCategoryDef(shop.businessType);
   const featureConfig = resolveFeatureConfig(shop.businessType, shop.featureConfig);
   const expiringCount = products.filter((p) => Boolean(p.expiryDate)).length;
   const inStockSerialsCount = productSerials.filter((s) => s.status === 'in_stock').length;
   const wholesaleReadyCount = products.filter((p) => p.wholesalePrice !== undefined).length;
-  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
+  const remainingTrialDays = getRemainingTrialDays(license, getEffectiveNowMs(lastSeenTimestamp));
 
   const todaySalesList = sales.filter(
     (s) => isSameLocalDay(s.createdAt) && !isOpeningDebt(s.invoiceNumber)
@@ -307,12 +307,12 @@ export default function DashboardScreen() {
                 <Ionicons name="sparkles-outline" size={15} color={Colors.primaryDark} />
               </View>
               <Text style={styles.planBannerText}>
-                {remainingFreeUses > 0 && license.status !== 'free_basic'
+                {remainingTrialDays > 0 && license.status !== 'free_basic'
                   ? t('upgrade.dashboardTrialBanner', {
-                      remaining: remainingFreeUses,
-                      limit: freeUseLimit,
+                      remaining: remainingTrialDays,
+                      limit: trialDays,
                     })
-                  : t('upgrade.dashboardFreeBanner', { limit: freeUseLimit })}
+                  : t('upgrade.dashboardFreeBanner', { limit: trialDays })}
               </Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.primaryDark} />
             </Pressable>

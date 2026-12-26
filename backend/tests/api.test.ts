@@ -168,7 +168,11 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
     // 1. Public payment accounts check
     const acctsRes = await request(app).get('/api/payment-accounts');
     expect(acctsRes.status).toBe(200);
-    expect(acctsRes.body.subscriptionFee).toBe(200);
+    expect(acctsRes.body.subscriptionFee).toBe(499);
+    expect(acctsRes.body.pricing.currentTier).toBe('EARLY_ADOPTER');
+    expect(acctsRes.body.pricing.earlyAdopterPrice).toBe(499);
+    expect(acctsRes.body.pricing.earlyAdopterLimit).toBe(100);
+    expect(acctsRes.body.pricing.standardPrice).toBe(999);
     expect(acctsRes.body.accounts).toHaveLength(4);
     const cbe = acctsRes.body.accounts.find((a: { providerKey: string }) => a.providerKey === 'CBE');
     const telebirr = acctsRes.body.accounts.find((a: { providerKey: string }) => a.providerKey === 'Telebirr');
@@ -222,7 +226,7 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
         paymentMethod: 'CBE',
         verificationMethod: 'transaction_info',
         transactionNumber: 'FT23458796',
-        amountPaid: 200,
+        amountPaid: 499,
         shopId: shop1Id,
       });
     expect(sub1.status).toBe(201);
@@ -238,7 +242,7 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
         paymentMethod: 'CBE',
         verificationMethod: 'transaction_info',
         transactionNumber: 'FT99999999',
-        amountPaid: 200,
+        amountPaid: 499,
       });
     expect(dup1.status).toBe(409);
     expect(dup1.body.error).toBe('PENDING_PAYMENT_EXISTS');
@@ -254,7 +258,7 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
       .field('fullName', 'Chaltu Gemechu')
       .field('paymentMethod', 'Telebirr')
       .field('verificationMethod', 'screenshot')
-      .field('amountPaid', '200')
+      .field('amountPaid', '499')
       .attach('receiptImage', tinyPng, { filename: 'receipt.png', contentType: 'image/png' });
     expect(sub2.status).toBe(201);
     expect(sub2.body.submission.receiptImageUrl).toMatch(/^\/uploads\/receipts\/receipt-/);
@@ -311,7 +315,7 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
       .set('Authorization', `Bearer ${adminToken}`);
     expect(statsAfter.status).toBe(200);
     expect(statsAfter.body.pendingVerifications).toBe(0);
-    expect(statsAfter.body.totalRevenue).toBe(200);
+    expect(statsAfter.body.totalRevenue).toBe(499);
     expect(statsAfter.body.activePaidUsers).toBe(1);
 
     // 8. Admin manages users (deactivate & reactivate)
@@ -320,7 +324,7 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
       .set('Authorization', `Bearer ${adminToken}`);
     expect(usersList.status).toBe(200);
     expect(usersList.body.users).toHaveLength(1);
-    expect(usersList.body.users[0].totalPaid).toBe(200);
+    expect(usersList.body.users[0].totalPaid).toBe(499);
 
     const deactivateRes = await request(app)
       .patch(`/api/admin/users/${user1Id}`)
@@ -391,7 +395,7 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
         paymentMethod: 'CBE',
         verificationMethod: 'transaction_info',
         transactionNumber: 'FT99887766',
-        amountPaid: 200,
+        amountPaid: 499,
         shopId: shop1Id,
       });
     expect(payRes.status).toBe(201);

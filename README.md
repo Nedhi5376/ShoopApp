@@ -44,7 +44,7 @@ ShopAPP/
   - Local 4-digit salted SHA-256 PIN lock & recovery key (`expo-secure-store` + `expo-crypto`), plus email OTP PIN reset.
   - Cloud JWT authentication (`15m` access token + `30d` rotated refresh token persisted in PostgreSQL `refresh_tokens`), auth rate limiting, strict multi-tenant shop isolation (`requireShopMember`), and RFC 6238 TOTP 2FA with recovery codes for platform admins.
 - **Backups & Sync**: Checksummed JSON export/import, Cloud Backup, Google Drive Backup, and incremental cloud sync (`POST /sync/push`, `GET /sync/pull`).
-- **Hybrid Licensing & Manual Payments**: 30-day free trial → Free Basic Mode (never locks read access or daily sales) → 200 ETB one-time activation via activation code (`DSB-XXXX-XXXX`) or manual payment verification (`CBE`, `Telebirr`, `E-Birr`, `Coopebirr`).
+- **Hybrid Licensing & Manual Payments**: 15-day shared free trial (per account/device across all shops, with offline clock-rollback protection via `lastSeenTimestamp` and server time sync; existing users' saved `trialEndsAt` values are preserved) → Strict Read-Only after expiry (viewing records & exporting backups remain unrestricted; creating or modifying products, sales, purchases, customers, suppliers, or expenses requires activation) → 200 ETB one-time activation via activation code (`DSB-XXXX-XXXX`) or manual payment verification (`CBE`, `Telebirr`, `E-Birr`, `Coopebirr`).
 
 ---
 

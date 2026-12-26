@@ -12,7 +12,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService } from '@/services/cloudAuthService';
-import { getRemainingFreeUses } from '@/services/licensePolicy';
+import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import { fetchPaymentAccounts, redeemActivationCodeRemote } from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency } from '@/utils/format';
@@ -22,7 +22,7 @@ export default function UpgradeScreen() {
   const router = useRouter();
 
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
   const shop = usePrototypeStore((s) => s.shop);
   const activateLicense = usePrototypeStore((s) => s.activateLicense);
   const linkAccountPhone = usePrototypeStore((s) => s.linkAccountPhone);
@@ -38,12 +38,21 @@ export default function UpgradeScreen() {
   const [redeeming, setRedeeming] = useState(false);
   const [showCodeBox, setShowCodeBox] = useState(false);
 
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const liveFee = usePrototypeStore((s) => s.remoteLicenseConfig.subscriptionFee);
   const liveCurrency = usePrototypeStore((s) => s.remoteLicenseConfig.currency);
-  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
-  const usedDisplay = Math.min(freeUseLimit, Math.max(0, freeUsesUsed));
-  const progressPct = freeUseLimit > 0 ? Math.min(100, Math.round((usedDisplay / freeUseLimit) * 100)) : 100;
+  const liveSupportPhone =
+    usePrototypeStore((s) => s.remoteLicenseConfig.supportPhone) ??
+    APP_CONFIG.license.supportPhone;
+  const announcementText = (
+    usePrototypeStore((s) => s.remoteLicenseConfig.announcementText) ?? ''
+  ).trim();
+  const remainingTrialDays = getRemainingTrialDays(license, getEffectiveNowMs(lastSeenTimestamp));
+  const usedDisplay =
+    license.status === 'active'
+      ? 0
+      : Math.min(trialDays, Math.max(0, trialDays - remainingTrialDays));
+  const progressPct = trialDays > 0 ? Math.min(100, Math.round((usedDisplay / trialDays) * 100)) : 100;
 
   useEffect(() => {
     void fetchPaymentAccounts();
@@ -51,7 +60,7 @@ export default function UpgradeScreen() {
 
   const priceLabel = formatCurrency(liveFee, liveCurrency);
 
-  const isLimitReached = license.status !== 'active' && remainingFreeUses <= 0;
+  const isLimitReached = license.status !== 'active' && remainingTrialDays <= 0;
 
   const badgeTone =
     license.status === 'active'
@@ -71,14 +80,14 @@ export default function UpgradeScreen() {
     license.status === 'active'
       ? t('upgrade.premiumActiveDesc')
       : isLimitReached || license.status === 'free_basic'
-        ? t('upgrade.freeBasicDesc', { limit: freeUseLimit })
-        : t('upgrade.trialDaysLeft', { remaining: remainingFreeUses, limit: freeUseLimit });
+        ? t('upgrade.freeBasicDesc', { limit: trialDays })
+        : t('upgrade.trialDaysLeft', { remaining: remainingTrialDays, limit: trialDays });
 
   const freeFeatures = [
-    t('upgrade.freeFeature1', { limit: freeUseLimit }),
+    t('upgrade.freeFeature1', { limit: trialDays }),
     t('upgrade.freeFeature2'),
     t('upgrade.freeFeature3'),
-    t('upgrade.freeFeature4', { limit: freeUseLimit }),
+    t('upgrade.freeFeature4', { limit: trialDays }),
   ];
 
   const premiumFeatures = [
@@ -138,7 +147,7 @@ export default function UpgradeScreen() {
     <View style={styles.container}>
       <ScreenHeader
         title={t('upgrade.title')}
-        subtitle={t('upgrade.subtitle', { limit: freeUseLimit })}
+        subtitle={t('upgrade.subtitle', { limit: trialDays })}
         showBack
       />
       <KeyboardAvoidingView
@@ -148,6 +157,12 @@ export default function UpgradeScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
+        {announcementText ? (
+          <View style={styles.announcementBanner}>
+            <Ionicons name="megaphone-outline" size={18} color={Colors.info} />
+            <Text style={styles.announcementText}>{announcementText}</Text>
+          </View>
+        ) : null}
         <AppCard style={styles.statusCard}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardHeading}>{t('upgrade.currentPlan')}</Text>
@@ -168,7 +183,7 @@ export default function UpgradeScreen() {
                 />
               </View>
               <Text style={styles.metaText}>
-                {t('upgrade.usesUsed', { used: usedDisplay, limit: freeUseLimit })}
+                {t('upgrade.usesUsed', { used: usedDisplay, limit: trialDays })}
               </Text>
             </View>
           ) : null}
@@ -239,7 +254,7 @@ export default function UpgradeScreen() {
             {t('upgrade.paymentDesc', { price: priceLabel })}
           </Text>
           <Text style={styles.metaText}>
-            {t('settings.support')}: {APP_CONFIG.license.supportPhone}
+            {t('settings.support')}: {liveSupportPhone}
           </Text>
 
           <Pressable
@@ -305,6 +320,18 @@ const styles = StyleSheet.create({
   cardHeading: { ...Typography.h3 },
   bodyText: { ...Typography.body, fontSize: 14, color: Colors.textSecondary },
   metaText: { ...Typography.caption, color: Colors.textMuted },
+  announcementBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.infoSoft,
+    borderWidth: 1,
+    borderColor: Colors.info,
+  },
+  announcementText: { ...Typography.captionMedium, color: Colors.info, flex: 1 },
   tierCard: { gap: Spacing.sm },
   premiumCard: {
     gap: Spacing.sm,

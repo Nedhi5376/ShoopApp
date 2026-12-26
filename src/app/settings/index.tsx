@@ -13,7 +13,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService } from '@/services/cloudAuthService';
-import { getRemainingFreeUses } from '@/services/licensePolicy';
+import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import { fetchPaymentAccounts, redeemActivationCodeRemote } from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency } from '@/utils/format';
@@ -27,7 +27,7 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
   const shops = usePrototypeStore((s) => s.shops);
   const switchShop = usePrototypeStore((s) => s.switchShop);
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
   const pendingSyncCount = usePrototypeStore((s) => s.pendingSyncCount);
   const activateLicense = usePrototypeStore((s) => s.activateLicense);
   const setPinAndUnlock = usePrototypeStore((s) => s.setPinAndUnlock);
@@ -45,6 +45,15 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
   const [showCodeInput, setShowCodeInput] = useState(false);
   const liveFee = usePrototypeStore((s) => s.remoteLicenseConfig.subscriptionFee);
   const liveCurrency = usePrototypeStore((s) => s.remoteLicenseConfig.currency);
+  const liveSupportPhone =
+    usePrototypeStore((s) => s.remoteLicenseConfig.supportPhone) ??
+    APP_CONFIG.license.supportPhone;
+  const liveSupportEmail =
+    usePrototypeStore((s) => s.remoteLicenseConfig.supportEmail) ??
+    APP_CONFIG.license.supportEmail;
+  const announcementText = (
+    usePrototypeStore((s) => s.remoteLicenseConfig.announcementText) ?? ''
+  ).trim();
 
   useEffect(() => {
     void fetchPaymentAccounts();
@@ -52,9 +61,9 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
 
   const currentLangLabel =
     APP_CONFIG.languages.find((l) => l.code === language)?.label ?? language;
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
-  const remainingFreeUses = getRemainingFreeUses(license, freeUsesUsed, freeUseLimit);
-  const isLimitReached = license.status !== 'active' && remainingFreeUses <= 0;
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
+  const remainingTrialDays = getRemainingTrialDays(license, getEffectiveNowMs(lastSeenTimestamp));
+  const isLimitReached = license.status !== 'active' && remainingTrialDays <= 0;
 
   const handleSavePin = () => {
     if (!/^\d{4}$/.test(newPin)) {
@@ -71,6 +80,12 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
     <View style={styles.container}>
       <ScreenHeader title={t('settings.title')} showBack={!isTab} showMenu={isTab} />
       <ScrollView contentContainerStyle={styles.content}>
+        {announcementText ? (
+          <View style={styles.announcementBanner}>
+            <Ionicons name="megaphone-outline" size={18} color={Colors.info} />
+            <Text style={styles.announcementText}>{announcementText}</Text>
+          </View>
+        ) : null}
         <AppCard style={styles.sectionCard}>
           <SettingRow
             icon="language-outline"
@@ -153,8 +168,8 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
           {license.status !== 'active' ? (
             <Text style={styles.metaText}>
               {t('settings.freeUsesRemaining', {
-                remaining: remainingFreeUses,
-                limit: freeUseLimit,
+                remaining: remainingTrialDays,
+                limit: trialDays,
               })}
             </Text>
           ) : null}
@@ -192,7 +207,7 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
             {t('settings.privacy')}: {t('settings.privacyDesc')}
           </Text>
           <Text style={styles.metaText}>
-            {t('settings.support')}: {APP_CONFIG.license.supportPhone} • {APP_CONFIG.license.supportEmail}
+            {t('settings.support')}: {liveSupportPhone} • {liveSupportEmail}
           </Text>
         </AppCard>
 
@@ -390,6 +405,18 @@ const styles = StyleSheet.create({
   licenseTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
   cardHeading: { ...Typography.h3, flex: 1 },
   metaText: { ...Typography.caption },
+  announcementBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.infoSoft,
+    borderWidth: 1,
+    borderColor: Colors.info,
+  },
+  announcementText: { ...Typography.captionMedium, color: Colors.info, flex: 1 },
   codeToggle: {
     flexDirection: 'row',
     alignItems: 'center',

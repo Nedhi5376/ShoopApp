@@ -130,7 +130,7 @@ describe('Mobile App Pay & Verification Tab', () => {
     // Default Telebirr details
     expect(screen.getByText('0924736862')).toBeTruthy();
     expect(screen.getByText('Nadhii Jemal Abdulla')).toBeTruthy();
-    expect(screen.getByText('200 ETB')).toBeTruthy();
+    expect(screen.getByText('499 ETB')).toBeTruthy();
 
     // Switch to CBE Bank
     await fireEvent.press(screen.getByTestId('method-card-CBE'));

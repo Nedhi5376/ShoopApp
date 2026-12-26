@@ -188,7 +188,7 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
 
     await renderWithI18n(<UpgradeScreen />);
     expect(screen.getByText('Plan & Upgrade')).toBeTruthy();
-    expect(screen.getAllByText('Free Starter (15 Uses)').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('15-Day Free Trial').length).toBeGreaterThan(0);
     expect(screen.getByText('Lifetime Offline Premium')).toBeTruthy();
     expect(screen.getAllByText('Pay & Verify (Telebirr / CBE / E-Birr)').length).toBeGreaterThan(0);
 

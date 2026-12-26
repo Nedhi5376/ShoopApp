@@ -253,4 +253,7 @@ export interface RemoteLicenseConfig {
   freeUseLimit: number;
   maxFreeProducts: number;
   maxFreeCustomers: number;
+  supportPhone?: string;
+  supportEmail?: string;
+  announcementText?: string;
 }

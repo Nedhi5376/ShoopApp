@@ -18,7 +18,7 @@ import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { EmptyState } from '@/components/ui/StateViews';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
-import { canCreateCustomer } from '@/services/licensePolicy';
+import { canCreateCustomer, getEffectiveNowMs } from '@/services/licensePolicy';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import {
   calculateCustomerDebt,
@@ -45,8 +45,8 @@ export default function CustomersScreen() {
   const sales = usePrototypeStore((s) => s.sales);
   const payments = usePrototypeStore((s) => s.payments);
   const license = usePrototypeStore((s) => s.license);
-  const freeUsesUsed = usePrototypeStore((s) => s.freeUsesUsed);
-  const freeUseLimit = usePrototypeStore((s) => s.remoteLicenseConfig.freeUseLimit);
+  const lastSeenTimestamp = usePrototypeStore((s) => s.lastSeenTimestamp);
+  const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const currency = usePrototypeStore((s) => s.shop.currency);
   const addCustomer = usePrototypeStore((s) => s.addCustomer);
   const recordCustomerDebt = usePrototypeStore((s) => s.recordCustomerDebt);
@@ -101,7 +101,12 @@ export default function CustomersScreen() {
   };
 
   const onSave = (values: CustomerForm) => {
-    const allowed = canCreateCustomer(license, customers.length, freeUsesUsed, freeUseLimit);
+    const allowed = canCreateCustomer(
+      license,
+      customers.length,
+      getEffectiveNowMs(lastSeenTimestamp),
+      trialDays
+    );
     if (!allowed.ok) {
       setLimitError(allowed.error.message);
       return;
