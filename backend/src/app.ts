@@ -14,6 +14,7 @@ import { ensureUploadsDir, UPLOADS_ROOT_DIR } from './utils/uploads';
 
 export function createApp(store: BackendStore = new InMemoryBackendStore()) {
   const app = express();
+  app.set('trust proxy', 1);
   ensureUploadsDir();
 
   app.use(

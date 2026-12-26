@@ -69,7 +69,7 @@ describe('Mobile App Pay & Verification Tab', () => {
   });
 
   it('switches payment methods, shows official account details, copies values, and toggles Method A / B', async () => {
-    global.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = jest.fn(async (url: string) => {
       if (String(url).includes('/api/payment-accounts')) {
         return {
           ok: true,
@@ -163,7 +163,7 @@ describe('Mobile App Pay & Verification Tab', () => {
       phone: '+251911000001',
     });
 
-    global.fetch = jest.fn(async (url: string) => {
+    globalThis.fetch = jest.fn(async (url: string) => {
       if (String(url).includes('/api/payment-accounts')) {
         return {
           ok: true,

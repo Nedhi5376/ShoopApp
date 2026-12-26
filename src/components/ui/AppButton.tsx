@@ -107,7 +107,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.9,
+    transform: [{ scale: 0.985 }],
   },
   disabled: {
     opacity: 0.5,

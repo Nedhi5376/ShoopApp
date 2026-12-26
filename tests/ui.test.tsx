@@ -178,7 +178,7 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
       cloudShopId: 'shop-1',
       phone: '+251911000001',
     });
-    global.fetch = jest.fn(async () => ({
+    globalThis.fetch = jest.fn(async () => ({
       ok: true,
       status: 200,
       json: async () => ({
@@ -221,7 +221,7 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
     const tabs = screen.getByTestId('tabs-navigator');
     expect(tabs.props.accessibilityState).toMatchObject({ busy: true });
     expect(tabs.props.style).toMatchObject({
-      height: 102,
+      height: 106,
       paddingBottom: 48,
       paddingTop: 6,
     });
@@ -236,7 +236,7 @@ describe('Phase 1 UI/UX prototype screens & states', () => {
 
     const fallbackTabs = screen.getByTestId('tabs-navigator');
     expect(fallbackTabs.props.style).toMatchObject({
-      height: 62,
+      height: 66,
       paddingBottom: 8,
       paddingTop: 6,
     });

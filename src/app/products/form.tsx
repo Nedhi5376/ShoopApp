@@ -355,7 +355,7 @@ export default function ProductFormScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled">
         {Number(watch('sellingPrice')) < Number(watch('buyingPrice')) ? (
-          <Text style={{ color: '#B45309' }}>{t('fix.belowCost')}</Text>
+          <Text style={{ color: Colors.warning }}>{t('fix.belowCost')}</Text>
         ) : null}
         {limitError ? (
           <View style={styles.limitBanner}>
@@ -1163,7 +1163,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   imageRemoveText: {
-    color: '#fff',
+    color: Colors.textOnPrimary,
     fontSize: 14,
     fontWeight: '700',
     lineHeight: 16,

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -43,6 +44,7 @@ export function ScreenHeader({
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeTop}>
+      <StatusBar style="dark" />
       <View style={styles.container}>
         <View style={styles.leftRow}>
           {showBack ? (

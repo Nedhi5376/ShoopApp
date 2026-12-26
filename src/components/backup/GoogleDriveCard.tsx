@@ -30,6 +30,7 @@ export function GoogleDriveCard({
   onRestoreContentReady,
   onFeedback,
 }: GoogleDriveCardProps) {
+  const { t } = useTranslation();
   const [session, setSession] = useState<GoogleDriveSession | null>(null);
   const [busyUpload, setBusyUpload] = useState(false);
   const [busyRestore, setBusyRestore] = useState(false);
@@ -105,7 +106,6 @@ export function GoogleDriveCard({
     onRestoreContentReady(res.data.content, 'Google Drive Backup');
   };
 
-  const { t } = useTranslation();
   const handleDisconnect = async () => {
     await googleDriveBackupService.clearSession();
     setSession(null);
@@ -115,7 +115,7 @@ export function GoogleDriveCard({
     <AppCard style={styles.card}>
       <View style={styles.headerRow}>
         <View style={styles.iconCircle}>
-          <Ionicons name="logo-google" size={20} color="#1D4ED8" />
+          <Ionicons name="logo-google" size={20} color={Colors.info} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{t('gdrive.title')}</Text>
@@ -217,8 +217,8 @@ function GoogleOAuthConnectButton({
 const styles = StyleSheet.create({
   card: {
     gap: Spacing.md,
-    borderColor: '#BFDBFE',
-    backgroundColor: '#F8FAFF',
+    borderColor: Colors.infoBorder,
+    backgroundColor: Colors.infoSurface,
   },
   headerRow: {
     flexDirection: 'row',
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: Radius.full,
-    backgroundColor: '#DBEAFE',
+    backgroundColor: Colors.infoSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },

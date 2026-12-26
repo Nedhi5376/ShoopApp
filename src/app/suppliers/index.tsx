@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
   topSection: { padding: Spacing.lg, paddingBottom: Spacing.sm, gap: Spacing.md },
   banner: {
     backgroundColor: Colors.errorSoft,
-    borderColor: '#FECACA',
+    borderColor: Colors.errorBorder,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',

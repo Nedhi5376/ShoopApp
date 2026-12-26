@@ -159,6 +159,7 @@
   },
   "dashboard": {
     "greeting": "Baga nagaan dhuftan, {{name}}",
+    "itemsCount": "meeshaalee {{count}}",
     "todaySales": "Gurgurtaa Har'aa",
     "todayPurchases": "Bittaa Har'aa",
     "customerDebts": "Liqii Maamiltootaa",

@@ -159,6 +159,7 @@
   },
   "dashboard": {
     "greeting": "ሰላም፣ {{name}}",
+    "itemsCount": "{{count}} ዕቃዎች",
     "todaySales": "የዛሬ ሽያጭ",
     "todayPurchases": "የዛሬ ግዢ",
     "customerDebts": "የደንበኞች እዳ",

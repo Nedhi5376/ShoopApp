@@ -159,6 +159,7 @@
   },
   "dashboard": {
     "greeting": "Welcome, {{name}}",
+    "itemsCount": "{{count}} items",
     "todaySales": "Today's Sales",
     "todayPurchases": "Today's Purchases",
     "customerDebts": "Customer Debts",

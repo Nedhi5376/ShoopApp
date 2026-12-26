@@ -1,19 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
 import { Badge } from '@/components/ui/Badge';
+import { LicenseStatusBanner } from '@/components/ui/LicenseStatusBanner';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService } from '@/services/cloudAuthService';
 import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
-import { fetchPaymentAccounts, redeemActivationCodeRemote } from '@/services/manualPaymentService';
+import {
+  fetchPaymentAccounts,
+  redeemActivationCodeRemote,
+  syncRemotePaymentStatusInBackground,
+} from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import { formatCurrency } from '@/utils/format';
 
@@ -37,6 +42,8 @@ export default function UpgradeScreen() {
   const [activatedMsg, setActivatedMsg] = useState<string | undefined>();
   const [redeeming, setRedeeming] = useState(false);
   const [showCodeBox, setShowCodeBox] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const syncRemoteLicenseStatus = usePrototypeStore((s) => s.syncRemoteLicenseStatus);
 
   const trialDays = usePrototypeStore((s) => s.remoteLicenseConfig.trialDays);
   const liveFee = usePrototypeStore((s) => s.remoteLicenseConfig.subscriptionFee);
@@ -57,6 +64,28 @@ export default function UpgradeScreen() {
   useEffect(() => {
     void fetchPaymentAccounts();
   }, []);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchPaymentAccounts();
+      await syncRemotePaymentStatusInBackground(
+        (remote) => {
+          syncRemoteLicenseStatus(
+            remote.subscriptionStatus,
+            remote.subscriptionFee,
+            remote.currency,
+            remote.trialEndsAt,
+            remote.serverTime ? Date.parse(remote.serverTime) : undefined
+          );
+        },
+        undefined,
+        shop.id
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  }, [shop.id, syncRemoteLicenseStatus]);
 
   const priceLabel = formatCurrency(liveFee, liveCurrency);
 
@@ -154,54 +183,55 @@ export default function UpgradeScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled">
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={Colors.primary}
+            colors={[Colors.primary]}
+          />
+        }>
         {announcementText ? (
           <View style={styles.announcementBanner}>
             <Ionicons name="megaphone-outline" size={18} color={Colors.info} />
             <Text style={styles.announcementText}>{announcementText}</Text>
           </View>
         ) : null}
-        <AppCard style={styles.statusCard}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.cardHeading}>{t('upgrade.currentPlan')}</Text>
-            <Badge label={statusLabel} tone={badgeTone} />
-          </View>
-          <Text style={styles.bodyText}>{statusDesc}</Text>
-          {license.status !== 'active' ? (
-            <View style={styles.usageWrap}>
-              <View style={styles.usageBarTrack}>
-                <View
-                  style={[
-                    styles.usageBarFill,
-                    {
-                      width: `${progressPct}%`,
-                      backgroundColor: isLimitReached ? Colors.error : Colors.warning,
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={styles.metaText}>
-                {t('upgrade.usesUsed', { used: usedDisplay, limit: trialDays })}
-              </Text>
-            </View>
-          ) : null}
-          {license.linkedAccountPhone ? (
-            <Text style={styles.metaText}>
-              {t('upgrade.accountSaved', { phone: license.linkedAccountPhone })}
-            </Text>
-          ) : null}
-          {license.activationCode ? (
-            <Text style={styles.metaText}>
-              {t('settings.codeLabel', { code: license.activationCode })}
-            </Text>
-          ) : null}
+        <LicenseStatusBanner
+          isActive={license.status === 'active'}
+          isExpired={isLimitReached || license.status === 'free_basic'}
+          title={t('upgrade.currentPlan')}
+          description={statusDesc}
+          badgeLabel={statusLabel}
+          badgeTone={badgeTone}
+          progressPct={license.status !== 'active' ? progressPct : undefined}
+          progressLabel={
+            license.status !== 'active'
+              ? t('upgrade.usesUsed', { used: usedDisplay, limit: trialDays })
+              : undefined
+          }
+          extra={
+            <>
+              {license.linkedAccountPhone ? (
+                <Text style={styles.metaText}>
+                  {t('upgrade.accountSaved', { phone: license.linkedAccountPhone })}
+                </Text>
+              ) : null}
+              {license.activationCode ? (
+                <Text style={styles.metaText}>
+                  {t('settings.codeLabel', { code: license.activationCode })}
+                </Text>
+              ) : null}
+            </>
+          }>
           {license.status !== 'active' ? (
             <AppButton
               title={t('settings.payAndVerifyBtn')}
               onPress={() => router.push('/pay' as never)}
             />
           ) : null}
-        </AppCard>
+        </LicenseStatusBanner>
 
         <AppCard style={styles.tierCard}>
           <View style={styles.rowBetween}>

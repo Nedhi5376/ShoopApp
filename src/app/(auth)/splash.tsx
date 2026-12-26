@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
@@ -54,6 +55,7 @@ export default function SplashScreenView() {
 
   return (
     <View style={styles.container}>
+      <StatusBar style="light" />
       <View style={styles.logoCard}>
         <Image
           source={require('../../../assets/images/icon.png')}
@@ -103,7 +105,7 @@ const styles = StyleSheet.create({
   },
   tagline: {
     fontSize: 15,
-    color: '#D1FAE5',
+    color: Colors.onPrimaryMuted,
     textAlign: 'center',
     maxWidth: 280,
     lineHeight: 22,
@@ -115,7 +117,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    color: '#ECFDF5',
+    color: Colors.primarySoft,
     fontWeight: '600',
   },
 });

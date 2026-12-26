@@ -4,26 +4,25 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ActivityIndicator,
   AppState,
-  Image,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
-import { AppButton } from '@/components/ui/AppButton';
-import { AppCard } from '@/components/ui/AppCard';
-import { AppInput } from '@/components/ui/AppInput';
+import { CloudConnectModal } from '@/components/pay/CloudConnectModal';
+import { PaymentEvidenceForm } from '@/components/pay/PaymentEvidenceForm';
+import { PaymentStatusCards } from '@/components/pay/PaymentStatusCards';
+import { ProviderSection } from '@/components/pay/ProviderSection';
 import { Badge } from '@/components/ui/Badge';
-import { ModalSheet } from '@/components/ui/ModalSheet';
+import { LicenseStatusBanner } from '@/components/ui/LicenseStatusBanner';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { APP_CONFIG } from '@/constants/config';
-import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { cloudAuthService, type CloudSession } from '@/services/cloudAuthService';
 import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
 import {
@@ -37,53 +36,6 @@ import {
   type VerificationMethod,
 } from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
-import { formatDateTime } from '@/utils/format';
-
-interface ProviderTheme {
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  accent: string;
-  tint: string;
-  border: string;
-  numberColor: string;
-}
-
-const PROVIDER_THEMES: Record<ManualPaymentMethod, ProviderTheme> = {
-  Telebirr: {
-    label: 'Telebirr',
-    icon: 'phone-portrait-outline',
-    accent: '#16A34A',
-    tint: '#DCFCE7',
-    border: '#4ADE80',
-    numberColor: '#15803D',
-  },
-  CBE: {
-    label: 'CBE Bank',
-    icon: 'business-outline',
-    accent: '#7C1D78',
-    tint: '#FAF0FA',
-    border: '#C064BD',
-    numberColor: '#631460',
-  },
-  'E-Birr': {
-    label: 'E-Birr',
-    icon: 'wallet-outline',
-    accent: '#009E49',
-    tint: '#ECFDF3',
-    border: '#34D37B',
-    numberColor: '#007A38',
-  },
-  Coopebirr: {
-    label: 'Coopebirr',
-    icon: 'card-outline',
-    accent: '#008FD5',
-    tint: '#E6F6FD',
-    border: '#00AEEF',
-    numberColor: '#006B9F',
-  },
-};
-
-const PROVIDER_ORDER: ManualPaymentMethod[] = ['Telebirr', 'CBE', 'E-Birr', 'Coopebirr'];
 
 export default function PayTabScreen() {
   const { t } = useTranslation();
@@ -223,7 +175,6 @@ export default function PayTabScreen() {
     );
   }, [accounts, selectedMethod]);
 
-  const activeTheme = PROVIDER_THEMES[selectedMethod];
   const amountDisplay = `${subscriptionFee} ${currency}`;
 
   const handleCopy = async (fieldKey: string, value: string) => {
@@ -467,7 +418,7 @@ export default function PayTabScreen() {
 
       {copiedField ? (
         <View style={styles.toastBar} testID="copy-toast">
-          <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
+          <Ionicons name="checkmark-circle" size={16} color={Colors.textOnPrimary} />
           <Text style={styles.toastText}>{t('pay.copied')}</Text>
         </View>
       ) : null}
@@ -478,30 +429,31 @@ export default function PayTabScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled">
-        <AppCard style={styles.planSummaryCard}>
-          <View style={styles.planSummaryRow}>
-            <Ionicons
-              name={license.status === 'active' ? 'infinite-outline' : 'flash-outline'}
-              size={20}
-              color={license.status === 'active' ? Colors.primaryDark : '#B45309'}
-            />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.planSummaryTitle}>
-                {license.status === 'active'
-                  ? t('pay.planActiveTitle')
-                  : remainingTrialDays > 0 && license.status !== 'free_basic'
-                    ? t('pay.planTrialTitle', { remaining: remainingTrialDays, limit: trialDays })
-                    : t('pay.planTrialEndedTitle', { limit: trialDays })}
-              </Text>
-              <Text style={styles.planSummaryDesc}>
-                {license.status === 'active'
-                  ? t('pay.planActiveDesc')
-                  : t('pay.planUpgradeDesc', { price: amountDisplay })}
-              </Text>
-            </View>
-          </View>
-        </AppCard>
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={loadingStatus}
+            onRefresh={() => void loadRemoteState()}
+            tintColor={Colors.primary}
+            colors={[Colors.primary]}
+          />
+        }>
+        <LicenseStatusBanner
+          isActive={license.status === 'active'}
+          isExpired={license.status !== 'active' && (remainingTrialDays <= 0 || license.status === 'free_basic')}
+          title={
+            license.status === 'active'
+              ? t('pay.planActiveTitle')
+              : remainingTrialDays > 0 && license.status !== 'free_basic'
+                ? t('pay.planTrialTitle', { remaining: remainingTrialDays, limit: trialDays })
+                : t('pay.planTrialEndedTitle', { limit: trialDays })
+          }
+          description={
+            license.status === 'active'
+              ? t('pay.planActiveDesc')
+              : t('pay.planUpgradeDesc', { price: amountDisplay })
+          }
+        />
 
         {/* STEP 1 */}
         <View style={styles.stepHeaderRow}>
@@ -512,106 +464,15 @@ export default function PayTabScreen() {
         </View>
         <Text style={styles.stepSubtitle}>{t('pay.step1Desc')}</Text>
 
-        {/* 2-Column Payment Method Selector Grid */}
-        <View style={styles.methodGrid}>
-          {PROVIDER_ORDER.map((key) => {
-            const theme = PROVIDER_THEMES[key];
-            const selected = selectedMethod === key;
-            return (
-              <Pressable
-                key={key}
-                testID={`method-card-${key}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => setSelectedMethod(key)}
-                style={[
-                  styles.methodCard,
-                  selected
-                    ? {
-                        borderColor: theme.border,
-                        backgroundColor: theme.tint,
-                        borderWidth: 2,
-                      }
-                    : styles.methodCardUnselected,
-                ]}>
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.methodIconCircle,
-                      { backgroundColor: selected ? theme.accent : Colors.surfaceMuted },
-                    ]}>
-                    <Ionicons
-                      name={theme.icon}
-                      size={18}
-                      color={selected ? '#FFFFFF' : Colors.textSecondary}
-                    />
-                  </View>
-                  <Text
-                    style={[
-                      styles.methodLabel,
-                      selected && { fontWeight: '700', color: Colors.text },
-                    ]}>
-                    {theme.label}
-                  </Text>
-                </View>
-                <View style={styles.indicatorRow}>
-                  <View
-                    style={[
-                      styles.indicatorDot,
-                      { backgroundColor: selected ? theme.accent : 'transparent' },
-                    ]}
-                  />
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* Official Account Details Card */}
-        <View style={styles.accountCard}>
-          <View style={[styles.accountAccentBar, { backgroundColor: activeTheme.accent }]} />
-          <View style={styles.accountCardBody}>
-            <View style={styles.accountHeader}>
-              <View style={styles.accountHeaderLeft}>
-                <View style={[styles.providerBadgeIcon, { backgroundColor: activeTheme.tint }]}>
-                  <Ionicons name={activeTheme.icon} size={20} color={activeTheme.accent} />
-                </View>
-                <Text style={styles.accountProviderName}>{activeAccount.displayName}</Text>
-              </View>
-              <View style={[styles.typePill, { backgroundColor: activeTheme.tint }]}>
-                <Text style={[styles.typePillText, { color: activeTheme.accent }]}>
-                  {activeAccount.accountType}
-                </Text>
-              </View>
-            </View>
-
-            {/* Stacked Info Boxes */}
-            <CopyInfoBox
-              label={t('pay.accountNumberLabel')}
-              value={activeAccount.accountNumber}
-              valueColor={activeTheme.numberColor}
-              copied={copiedField === 'accountNumber'}
-              onCopy={() => void handleCopy('accountNumber', activeAccount.accountNumber)}
-              testID="copy-account-number"
-            />
-            <CopyInfoBox
-              label={t('pay.accountNameLabel')}
-              value={activeAccount.accountName}
-              valueColor={Colors.text}
-              copied={copiedField === 'accountName'}
-              onCopy={() => void handleCopy('accountName', activeAccount.accountName)}
-              testID="copy-account-name"
-            />
-            <CopyInfoBox
-              label={t('pay.amountToPayLabel')}
-              value={amountDisplay}
-              valueColor="#D97706"
-              copied={copiedField === 'amountToPay'}
-              onCopy={() => void handleCopy('amountToPay', String(subscriptionFee))}
-              testID="copy-amount"
-            />
-          </View>
-        </View>
+        <ProviderSection
+          selectedMethod={selectedMethod}
+          onSelectMethod={setSelectedMethod}
+          activeAccount={activeAccount}
+          amountDisplay={amountDisplay}
+          subscriptionFee={subscriptionFee}
+          copiedField={copiedField}
+          onCopy={(key, val) => void handleCopy(key, val)}
+        />
 
         {/* STEP 2 */}
         <View style={styles.stepHeaderRow}>
@@ -622,395 +483,57 @@ export default function PayTabScreen() {
         </View>
         <Text style={styles.stepSubtitle}>{t('pay.step2Desc')}</Text>
 
-        {/* Post-submission / Pending / Active / Rejected Status Cards */}
-        {isPending && latestSubmission ? (
-          <AppCard style={styles.pendingCard} testID="pending-verification-card">
-            <View style={styles.statusHeaderRow}>
-              <View style={styles.pendingIconCircle}>
-                <Ionicons name="time-outline" size={24} color="#D97706" />
-              </View>
-              <View style={styles.statusHeaderText}>
-                <Text style={styles.pendingTitle}>{t('pay.pendingTitle')}</Text>
-                <Text style={styles.pendingSubtitle}>{t('pay.pendingSubtitle')}</Text>
-              </View>
-              <Badge label={t('pay.pendingBadge')} tone="warning" />
-            </View>
-
-            <View style={styles.summaryRows}>
-              <SummaryItem label={t('pay.submittedByLabel')} value={latestSubmission.fullName} />
-              <SummaryItem label={t('pay.paymentMethodLabel')} value={latestSubmission.paymentMethod} />
-              <SummaryItem
-                label={t('pay.amountLabel')}
-                value={`${latestSubmission.amountPaid} ${currency}`}
-              />
-              {latestSubmission.transactionNumber ? (
-                <SummaryItem
-                  label={t('pay.transactionIdLabel')}
-                  value={latestSubmission.transactionNumber}
-                />
-              ) : null}
-              <SummaryItem
-                label={t('pay.submittedAtLabel')}
-                value={formatDateTime(latestSubmission.createdAt)}
-              />
-            </View>
-
-            <Text style={styles.duplicateGuardText}>{t('pay.duplicateGuard')}</Text>
-
-            <AppButton
-              title={loadingStatus ? t('pay.checkingStatus') : t('pay.refreshStatus')}
-              variant="outline"
-              loading={loadingStatus}
-              onPress={() => void loadRemoteState()}
-            />
-          </AppCard>
-        ) : null}
-
-        {isRejected && latestSubmission ? (
-          <AppCard style={styles.rejectedCard} testID="rejected-banner">
-            <View style={styles.statusHeaderRow}>
-              <Ionicons name="alert-circle" size={22} color={Colors.error} />
-              <View style={styles.statusHeaderText}>
-                <Text style={styles.rejectedTitle}>{t('pay.rejectedTitle')}</Text>
-                <Text style={styles.rejectedSubtitle}>
-                  {latestSubmission.adminNote || t('pay.rejectedFallback')}
-                </Text>
-              </View>
-            </View>
-          </AppCard>
-        ) : null}
-
-        {isApproved ? (
-          <AppCard style={styles.approvedCard} testID="approved-card">
-            <View style={styles.statusHeaderRow}>
-              <View style={styles.approvedIconCircle}>
-                <Ionicons name="checkmark-circle" size={24} color={Colors.success} />
-              </View>
-              <View style={styles.statusHeaderText}>
-                <Text style={styles.approvedTitle}>{t('pay.approvedTitle')}</Text>
-                <Text style={styles.approvedSubtitle}>{t('pay.approvedSubtitle')}</Text>
-              </View>
-              <Badge label={t('pay.approvedBadge')} tone="success" />
-            </View>
-          </AppCard>
-        ) : null}
+        <PaymentStatusCards
+          isPending={isPending}
+          isRejected={isRejected}
+          isApproved={isApproved}
+          latestSubmission={latestSubmission}
+          currency={currency}
+          loadingStatus={loadingStatus}
+          onRefreshStatus={() => void loadRemoteState()}
+        />
 
         {!isPending ? (
-          <>
-            {/* Segmented Toggle Tabs */}
-            <View style={styles.segmentedRow}>
-              <Pressable
-                testID="tab-method-a"
-                accessibilityRole="button"
-                accessibilityState={{ selected: verificationMethod === 'transaction_info' }}
-                onPress={() => {
-                  setFormError(null);
-                  setVerificationMethod('transaction_info');
-                }}
-                style={[
-                  styles.segmentBtn,
-                  verificationMethod === 'transaction_info'
-                    ? styles.segmentBtnMethodAActive
-                    : styles.segmentBtnInactive,
-                ]}>
-                <Ionicons
-                  name="document-text-outline"
-                  size={17}
-                  color={
-                    verificationMethod === 'transaction_info' ? '#FFFFFF' : Colors.textSecondary
-                  }
-                />
-                <Text
-                  style={[
-                    styles.segmentBtnText,
-                    verificationMethod === 'transaction_info'
-                      ? styles.segmentBtnTextActive
-                      : styles.segmentBtnTextInactive,
-                  ]}
-                  numberOfLines={2}>
-                  {t('pay.methodATab')}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                testID="tab-method-b"
-                accessibilityRole="button"
-                accessibilityState={{ selected: verificationMethod === 'screenshot' }}
-                onPress={() => {
-                  setFormError(null);
-                  setVerificationMethod('screenshot');
-                }}
-                style={[
-                  styles.segmentBtn,
-                  verificationMethod === 'screenshot'
-                    ? styles.segmentBtnMethodBActive
-                    : styles.segmentBtnInactive,
-                ]}>
-                <Ionicons
-                  name="image-outline"
-                  size={17}
-                  color={verificationMethod === 'screenshot' ? '#FFFFFF' : Colors.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.segmentBtnText,
-                    verificationMethod === 'screenshot'
-                      ? styles.segmentBtnTextActive
-                      : styles.segmentBtnTextInactive,
-                  ]}
-                  numberOfLines={2}>
-                  {t('pay.methodBTab')}
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* Dynamic Form Container */}
-            <AppCard style={styles.formCard}>
-              {verificationMethod === 'transaction_info' ? (
-                <View style={styles.formInner}>
-                  <Text style={styles.formInstruction}>{t('pay.methodAInstruction')}</Text>
-                  <AppInput
-                    label={t('pay.fullNameLabel')}
-                    required
-                    value={fullName}
-                    onChangeText={setFullName}
-                    placeholder={t('pay.fullNamePlaceholder')}
-                    testID="input-full-name"
-                  />
-                  <AppInput
-                    label={t('pay.transactionNumberLabel')}
-                    required
-                    value={transactionNumber}
-                    onChangeText={setTransactionNumber}
-                    placeholder={t('pay.transactionNumberPlaceholder')}
-                    testID="input-transaction-number"
-                  />
-                  <AppInput
-                    label={t('pay.amountPaidLabel')}
-                    required
-                    value={amountPaid}
-                    onChangeText={setAmountPaid}
-                    placeholder={String(subscriptionFee)}
-                    keyboardType="numeric"
-                    testID="input-amount-paid"
-                  />
-                </View>
-              ) : (
-                <View style={styles.formInner}>
-                  <Text style={styles.formInstruction}>{t('pay.methodBInstruction')}</Text>
-
-                  {receiptAsset ? (
-                    <View style={styles.previewWrap} testID="receipt-preview">
-                      <Image
-                        source={{ uri: receiptAsset.uri }}
-                        style={styles.previewImage}
-                        resizeMode="cover"
-                      />
-                      <View style={styles.previewActions}>
-                        <AppButton
-                          title={t('pay.changeImage')}
-                          variant="outline"
-                          compact
-                          onPress={() => void handlePickFromGallery()}
-                        />
-                        <AppButton
-                          title={t('pay.removeImage')}
-                          variant="danger"
-                          compact
-                          onPress={() => setReceiptAsset(null)}
-                        />
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.uploadGrid}>
-                      <Pressable
-                        testID="btn-browse-device"
-                        accessibilityRole="button"
-                        onPress={() => void handlePickFromGallery()}
-                        style={[styles.uploadBox, styles.uploadBoxGallery]}>
-                        <View style={styles.uploadIconBlue}>
-                          <Ionicons name="images-outline" size={24} color="#2563EB" />
-                        </View>
-                        <Text style={styles.uploadBoxTitle}>{t('pay.browseDevice')}</Text>
-                        <Text style={styles.uploadBoxSub}>{t('pay.browseDeviceSub')}</Text>
-                      </Pressable>
-
-                      <Pressable
-                        testID="btn-take-photo"
-                        accessibilityRole="button"
-                        onPress={() => void handleTakePhoto()}
-                        style={[styles.uploadBox, styles.uploadBoxCamera]}>
-                        <View style={styles.uploadIconPurple}>
-                          <Ionicons name="camera-outline" size={24} color="#7C3AED" />
-                        </View>
-                        <Text style={styles.uploadBoxTitle}>{t('pay.takePhoto')}</Text>
-                        <Text style={styles.uploadBoxSub}>{t('pay.takePhotoSub')}</Text>
-                      </Pressable>
-                    </View>
-                  )}
-
-                  <AppInput
-                    label={t('pay.fullNameLabel')}
-                    required
-                    value={fullName}
-                    onChangeText={setFullName}
-                    placeholder={t('pay.fullNamePlaceholder')}
-                    testID="input-full-name-screenshot"
-                  />
-                  <AppInput
-                    label={t('pay.screenshotNoteLabel')}
-                    value={screenshotNote}
-                    onChangeText={setScreenshotNote}
-                    placeholder={t('pay.screenshotNotePlaceholder')}
-                    testID="input-screenshot-note"
-                  />
-                </View>
-              )}
-
-              {formError ? <Text style={styles.formError}>{formError}</Text> : null}
-
-              <Pressable
-                testID="btn-submit-verification"
-                accessibilityRole="button"
-                disabled={submitting}
-                onPress={() => void handleSubmit()}
-                style={({ pressed }) => [
-                  styles.submitBtn,
-                  pressed && !submitting && { opacity: 0.88 },
-                  submitting && { opacity: 0.65 },
-                ]}>
-                {submitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Ionicons name="shield-checkmark-outline" size={20} color="#FFFFFF" />
-                    <Text style={styles.submitBtnText}>{t('pay.submitBtn')}</Text>
-                  </>
-                )}
-              </Pressable>
-            </AppCard>
-          </>
+          <PaymentEvidenceForm
+            verificationMethod={verificationMethod}
+            onChangeMethod={(m) => {
+              setFormError(null);
+              setVerificationMethod(m);
+            }}
+            fullName={fullName}
+            onChangeFullName={setFullName}
+            transactionNumber={transactionNumber}
+            onChangeTransactionNumber={setTransactionNumber}
+            amountPaid={amountPaid}
+            onChangeAmountPaid={setAmountPaid}
+            subscriptionFee={subscriptionFee}
+            screenshotNote={screenshotNote}
+            onChangeScreenshotNote={setScreenshotNote}
+            receiptAsset={receiptAsset}
+            onPickFromGallery={() => void handlePickFromGallery()}
+            onTakePhoto={() => void handleTakePhoto()}
+            onRemoveReceipt={() => setReceiptAsset(null)}
+            formError={formError}
+            submitting={submitting}
+            onSubmit={() => void handleSubmit()}
+          />
         ) : null}
       </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Connect Cloud Account Modal if user hasn't signed in to backend yet */}
-      <ModalSheet
+      <CloudConnectModal
         visible={authModalOpen}
-        title={t('pay.connectModalTitle')}
-        onClose={() => setAuthModalOpen(false)}>
-        <Text style={styles.modalDesc}>{t('pay.connectModalDesc')}</Text>
-
-        <View style={styles.authModeRow}>
-          <Pressable
-            onPress={() => setAuthMode('register')}
-            style={[
-              styles.authModeChip,
-              authMode === 'register' && styles.authModeChipActive,
-            ]}>
-            <Text
-              style={[
-                styles.authModeText,
-                authMode === 'register' && styles.authModeTextActive,
-              ]}>
-              {t('pay.createAccount')}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setAuthMode('login')}
-            style={[styles.authModeChip, authMode === 'login' && styles.authModeChipActive]}>
-            <Text
-              style={[
-                styles.authModeText,
-                authMode === 'login' && styles.authModeTextActive,
-              ]}>
-              {t('pay.signIn')}
-            </Text>
-          </Pressable>
-        </View>
-
-        <AppInput
-          label={t('pay.phoneLabel')}
-          required
-          value={authPhone}
-          onChangeText={setAuthPhone}
-          placeholder={t('pay.phonePlaceholder')}
-          keyboardType="phone-pad"
-        />
-        <AppInput
-          label={t('pay.passwordLabel')}
-          required
-          value={authPassword}
-          onChangeText={setAuthPassword}
-          placeholder={t('pay.passwordPlaceholder')}
-          secureTextEntry
-        />
-        {authError ? <Text style={styles.formError}>{authError}</Text> : null}
-
-        <AppButton
-          title={
-            authMode === 'register'
-              ? t('pay.createAccountAndSubmit')
-              : t('pay.signInAndSubmit')
-          }
-          loading={authBusy}
-          onPress={() => void handleCloudConnectAndSubmit()}
-        />
-      </ModalSheet>
-    </View>
-  );
-}
-
-function CopyInfoBox({
-  label,
-  value,
-  valueColor,
-  copied,
-  onCopy,
-  testID,
-}: {
-  label: string;
-  value: string;
-  valueColor: string;
-  copied: boolean;
-  onCopy: () => void;
-  testID?: string;
-}) {
-  return (
-    <View style={styles.infoBox}>
-      <View style={styles.infoBoxLeft}>
-        <Text style={styles.infoBoxLabel}>{label}</Text>
-        <Text style={[styles.infoBoxValue, { color: valueColor }]} selectable>
-          {value}
-        </Text>
-      </View>
-      <Pressable
-        testID={testID}
-        accessibilityRole="button"
-        onPress={onCopy}
-        style={({ pressed }) => [
-          styles.copyBtn,
-          copied && styles.copyBtnSuccess,
-          pressed && { opacity: 0.75 },
-        ]}>
-        <Ionicons
-          name={copied ? 'checkmark' : 'copy-outline'}
-          size={15}
-          color={copied ? '#15803D' : Colors.textSecondary}
-        />
-        <Text style={[styles.copyBtnText, copied && { color: '#15803D' }]}>
-          {copied ? 'Copied!' : 'Copy'}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function SummaryItem({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.summaryRow}>
-      <Text style={styles.summaryLabel}>{label}</Text>
-      <Text style={styles.summaryValue}>{value}</Text>
+        onClose={() => setAuthModalOpen(false)}
+        authMode={authMode}
+        onChangeAuthMode={setAuthMode}
+        authPhone={authPhone}
+        onChangeAuthPhone={setAuthPhone}
+        authPassword={authPassword}
+        onChangeAuthPassword={setAuthPassword}
+        authError={authError}
+        authBusy={authBusy}
+        onSubmit={() => void handleCloudConnectAndSubmit()}
+      />
     </View>
   );
 }
@@ -1025,12 +548,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#0F172A',
+    backgroundColor: Colors.text,
     paddingVertical: 8,
     paddingHorizontal: Spacing.md,
   },
   toastText: {
-    color: '#FFFFFF',
+    color: Colors.textOnPrimary,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -1052,447 +575,22 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
   },
   step2Pill: {
-    backgroundColor: '#EA580C',
+    backgroundColor: Colors.primaryDark,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: Radius.full,
   },
   stepPillText: {
-    color: '#FFFFFF',
+    color: Colors.textOnPrimary,
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   stepTitle: {
     ...Typography.h3,
-    fontWeight: '700',
   },
   stepSubtitle: {
     ...Typography.caption,
-    fontSize: 13.5,
-    color: Colors.textSecondary,
-  },
-  methodGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-  },
-  methodCard: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    minWidth: 136,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    justifyContent: 'space-between',
-    gap: 6,
-    ...Shadows.card,
-  },
-  methodCardUnselected: {
-    backgroundColor: Colors.surface,
-    borderColor: Colors.border,
-  },
-  methodCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  methodIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  methodLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    flex: 1,
-  },
-  indicatorRow: {
-    alignItems: 'center',
-    height: 6,
-  },
-  indicatorDot: {
-    width: 22,
-    height: 4,
-    borderRadius: Radius.full,
-  },
-  accountCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: 'hidden',
-    ...Shadows.card,
-  },
-  accountAccentBar: {
-    height: 5,
-    width: '100%',
-  },
-  accountCardBody: {
-    padding: Spacing.lg,
-    gap: Spacing.sm,
-  },
-  accountHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-    marginBottom: Spacing.xs,
-  },
-  accountHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    flex: 1,
-  },
-  providerBadgeIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  accountProviderName: {
-    ...Typography.bodyMedium,
-    fontWeight: '700',
-    flex: 1,
-  },
-  typePill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.full,
-  },
-  typePillText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  infoBox: {
-    backgroundColor: Colors.surfaceMuted,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  infoBoxLeft: {
-    flex: 1,
-    gap: 2,
-  },
-  infoBoxLabel: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: Colors.textMuted,
-  },
-  infoBoxValue: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  copyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.sm,
-  },
-  copyBtnSuccess: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#DCFCE7',
-  },
-  copyBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  segmentedRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  segmentBtn: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderWidth: 1,
-  },
-  segmentBtnMethodAActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#1D4ED8',
-  },
-  segmentBtnMethodBActive: {
-    backgroundColor: '#D97706',
-    borderColor: '#B45309',
-  },
-  segmentBtnInactive: {
-    backgroundColor: Colors.surface,
-    borderColor: Colors.borderStrong,
-  },
-  segmentBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    flexShrink: 1,
-    textAlign: 'center',
-  },
-  segmentBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  segmentBtnTextInactive: {
-    color: Colors.textSecondary,
-  },
-  formCard: {
-    gap: Spacing.md,
-  },
-  formInner: {
-    gap: Spacing.md,
-  },
-  formInstruction: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  uploadGrid: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  uploadBox: {
-    flex: 1,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    minHeight: 132,
-  },
-  uploadBoxGallery: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#60A5FA',
-  },
-  uploadBoxCamera: {
-    backgroundColor: '#F5F3FF',
-    borderColor: '#A78BFA',
-  },
-  uploadIconBlue: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.full,
-    backgroundColor: '#DBEAFE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  uploadIconPurple: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.full,
-    backgroundColor: '#EDE9FE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  uploadBoxTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.text,
-    textAlign: 'center',
-  },
-  uploadBoxSub: {
-    fontSize: 11.5,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-  },
-  previewWrap: {
-    gap: Spacing.sm,
-    alignItems: 'center',
-  },
-  previewImage: {
-    width: '100%',
-    height: 200,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  previewActions: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  formError: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.error,
-  },
-  submitBtn: {
-    backgroundColor: '#059669',
-    minHeight: 50,
-    borderRadius: Radius.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-  },
-  submitBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    flexShrink: 1,
-    textAlign: 'center',
-  },
-  pendingCard: {
-    gap: Spacing.md,
-    borderColor: '#FCD34D',
-    backgroundColor: '#FFFBEB',
-  },
-  statusHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  pendingIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.full,
-    backgroundColor: '#FEF3C7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusHeaderText: {
-    flex: 1,
-    gap: 2,
-  },
-  pendingTitle: {
-    ...Typography.h3,
-    color: '#92400E',
-  },
-  pendingSubtitle: {
-    ...Typography.caption,
-    color: '#B45309',
-  },
-  summaryRows: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    gap: 6,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-  },
-  summaryLabel: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    flexShrink: 0,
-  },
-  summaryValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.text,
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-  duplicateGuardText: {
-    fontSize: 12.5,
-    color: '#92400E',
-    fontWeight: '600',
-  },
-  rejectedCard: {
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
-  },
-  rejectedTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.error,
-  },
-  rejectedSubtitle: {
-    fontSize: 13,
-    color: '#991B1B',
-  },
-  approvedCard: {
-    borderColor: Colors.primaryBorder,
-    backgroundColor: Colors.primarySoft,
-  },
-  approvedIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.full,
-    backgroundColor: '#DCFCE7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  approvedTitle: {
-    ...Typography.h3,
-    color: Colors.primaryDark,
-  },
-  approvedSubtitle: {
-    ...Typography.caption,
-    color: Colors.primaryDark,
-  },
-  modalDesc: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  authModeRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  authModeChip: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-  },
-  authModeChipActive: {
-    backgroundColor: Colors.primarySoft,
-    borderColor: Colors.primary,
-  },
-  authModeText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  authModeTextActive: {
-    color: Colors.primaryDark,
-    fontWeight: '700',
-  },
-  planSummaryCard: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-  },
-  planSummaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  planSummaryTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  planSummaryDesc: {
-    fontSize: 12.5,
     color: Colors.textSecondary,
   },
 });

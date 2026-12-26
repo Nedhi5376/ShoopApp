@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -39,6 +39,7 @@ export default function SyncScreen() {
     confirmPassword?: string;
   }>({});
   const [busyAction, setBusyAction] = useState<'auth' | 'sync' | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -176,6 +177,19 @@ export default function SyncScreen() {
 
   const isBusy = busyAction !== null;
 
+  const handlePullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const loaded = await cloudAuthService.getSession();
+      setSession(loaded);
+      if (loaded) {
+        await handleSyncNow();
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
   return (
     <View style={styles.container}>
       <ScreenHeader title={t('sync.title')} subtitle={t('sync.subtitle')} showBack />
@@ -185,7 +199,15 @@ export default function SyncScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled">
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handlePullRefresh()}
+            tintColor={Colors.primary}
+            colors={[Colors.primary]}
+          />
+        }>
         <AppCard style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.label}>{t('sync.statusLabel')}</Text>
@@ -360,8 +382,8 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: Colors.border },
   label: { ...Typography.caption, flex: 1 },
   val: { ...Typography.bodyMedium, flexShrink: 1, textAlign: 'right' },
-  bannerSuccess: { backgroundColor: Colors.successSoft, borderColor: '#BBF7D0' },
-  bannerError: { backgroundColor: Colors.errorSoft, borderColor: '#FECACA' },
+  bannerSuccess: { backgroundColor: Colors.successSoft, borderColor: Colors.successBorder },
+  bannerError: { backgroundColor: Colors.errorSoft, borderColor: Colors.errorBorder },
   bannerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   bannerText: { flex: 1, fontSize: 13, fontWeight: '600' },
   actionsStack: { gap: Spacing.sm },
@@ -381,7 +403,7 @@ const styles = StyleSheet.create({
   },
   modeTabActive: {
     backgroundColor: Colors.surface,
-    shadowColor: '#000',
+    shadowColor: Colors.shadow,
     shadowOpacity: 0.06,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },

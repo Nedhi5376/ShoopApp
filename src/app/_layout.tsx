@@ -1,5 +1,12 @@
 import '@/i18n';
 
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+} from '@expo-google-fonts/plus-jakarta-sans';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -9,7 +16,7 @@ import { AppState, Pressable, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DrawerProvider } from '@/components/navigation/AppDrawer';
-import { Colors } from '@/constants/theme';
+import { Colors, Spacing } from '@/constants/theme';
 import i18n from '@/i18n';
 import {
   setRemoteLicenseConfigListener,
@@ -21,8 +28,20 @@ void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const saveError = usePrototypeStore((s) => s.saveError);
+  const [fontsLoaded, fontError] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+  });
+
   useEffect(() => {
-    void SplashScreen.hideAsync();
+    if (fontsLoaded || fontError) {
+      void SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded, fontError]);
+
+  useEffect(() => {
     setRemoteLicenseConfigListener((cfg, serverTimeMs) => {
       usePrototypeStore.getState().updateRemoteLicenseConfig(cfg, serverTimeMs);
     });
@@ -53,8 +72,8 @@ export default function RootLayout() {
             <Pressable
               accessibilityRole="alert"
               onPress={() => usePrototypeStore.setState({ saveError: false })}
-              style={{ backgroundColor: '#B91C1C', padding: 12, paddingTop: 40 }}>
-              <Text style={{ color: '#FFFFFF' }}>{i18n.t('fix.saveFailed')}</Text>
+              style={{ backgroundColor: Colors.error, padding: Spacing.md, paddingTop: 40 }}>
+              <Text style={{ color: Colors.textOnPrimary }}>{i18n.t('fix.saveFailed')}</Text>
             </Pressable>
           ) : null}
           <Stack

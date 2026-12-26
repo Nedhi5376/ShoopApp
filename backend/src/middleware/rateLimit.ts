@@ -32,12 +32,7 @@ export function createRateLimiter(options: {
       }
     }
 
-    const ip =
-      (typeof req.headers['x-forwarded-for'] === 'string'
-        ? req.headers['x-forwarded-for'].split(',')[0]?.trim()
-        : undefined) ||
-      req.ip ||
-      'unknown';
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const key = `${req.path}:${ip}`;
     const existing = buckets.get(key);
 

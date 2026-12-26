@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   },
   inputError: {
     borderColor: Colors.error,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: Colors.errorSoftAlt,
   },
   inputDisabled: {
     backgroundColor: Colors.surfaceMuted,

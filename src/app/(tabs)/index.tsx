@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import { StatusBar } from 'expo-status-bar';
+import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SummaryCard } from '@/components/cards/SummaryCard';
@@ -13,6 +14,10 @@ import { Badge } from '@/components/ui/Badge';
 import { resolveCategoryDef, resolveFeatureConfig } from '@/constants/businessCategories';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { getEffectiveNowMs, getRemainingTrialDays } from '@/services/licensePolicy';
+import {
+  fetchPaymentAccounts,
+  syncRemotePaymentStatusInBackground,
+} from '@/services/manualPaymentService';
 import { usePrototypeStore } from '@/store/usePrototypeStore';
 import {
   calculateSalesFinancials,
@@ -30,8 +35,10 @@ export default function DashboardScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { openDrawer } = useDrawer();
+  const [refreshing, setRefreshing] = useState(false);
 
   const shop = usePrototypeStore((s) => s.shop);
+  const syncRemoteLicenseStatus = usePrototypeStore((s) => s.syncRemoteLicenseStatus);
   const products = usePrototypeStore((s) => s.products);
   const productVariants = usePrototypeStore((s) => s.productVariants);
   const productUnits = usePrototypeStore((s) => s.productUnits);
@@ -130,7 +137,7 @@ export default function DashboardScreen() {
       icon: 'receipt-outline' as const,
       iconBg: Colors.primarySoft,
       iconColor: Colors.primaryDark,
-      title: `${s.invoiceNumber} • ${s.items.length} items`,
+      title: `${s.invoiceNumber} • ${t('dashboard.itemsCount', { count: s.items.length })}`,
       subtitle: formatDateTime(s.createdAt),
       amount: formatCurrency(s.totalAmount, shop.currency),
       badgeLabel: t(`sales.${s.paymentMethod}`),
@@ -176,12 +183,43 @@ export default function DashboardScreen() {
     featureTags.push(t('dashboard.weightLengthEnabled'));
   }
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchPaymentAccounts();
+      await syncRemotePaymentStatusInBackground(
+        (remote) => {
+          syncRemoteLicenseStatus(
+            remote.subscriptionStatus,
+            remote.subscriptionFee,
+            remote.currency,
+            remote.trialEndsAt,
+            remote.serverTime ? Date.parse(remote.serverTime) : undefined
+          );
+        },
+        undefined,
+        shop.id
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  }, [shop.id, syncRemoteLicenseStatus]);
+
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
+      <StatusBar style="light" />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={Colors.textOnPrimary}
+            colors={[Colors.primary]}
+          />
+        }>
         {/* Original rich Emerald brand header with top-left hamburger menu */}
         <View style={styles.topBanner}>
           <View style={styles.headerTop}>
@@ -206,7 +244,7 @@ export default function DashboardScreen() {
 
           <View style={styles.statusRow}>
             <View style={styles.datePill}>
-              <Ionicons name="calendar-outline" size={12} color="#D1FAE5" />
+              <Ionicons name="calendar-outline" size={12} color={Colors.onPrimaryMuted} />
               <Text style={styles.dateText} numberOfLines={1}>
                 {formatShortDate(new Date().toISOString())}
               </Text>
@@ -609,7 +647,7 @@ const styles = StyleSheet.create({
   },
   greeting: {
     fontSize: 13,
-    color: '#D1FAE5',
+    color: Colors.onPrimaryMuted,
     fontWeight: '500',
   },
   menuBtn: {
@@ -658,7 +696,7 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: '#ECFDF5',
+    color: Colors.primarySoft,
   },
   body: {
     paddingHorizontal: Spacing.lg,
@@ -677,7 +715,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm + 2,
   },
   planBannerPressed: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: Colors.onPrimaryMuted,
   },
   planIconWrap: {
     width: 28,
@@ -735,7 +773,7 @@ const styles = StyleSheet.create({
   heroCard: {
     overflow: 'hidden',
     borderColor: Colors.primaryBorder,
-    shadowColor: '#0F172A',
+    shadowColor: Colors.shadow,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -939,7 +977,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingVertical: Spacing.md,
     backgroundColor: Colors.successSoft,
-    borderColor: '#BBF7D0',
+    borderColor: Colors.successBorder,
   },
   healthyText: {
     ...Typography.captionMedium,

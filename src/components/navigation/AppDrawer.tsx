@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRightWidth: 1,
     borderRightColor: Colors.border,
-    shadowColor: '#0F172A',
+    shadowColor: Colors.shadow,
     shadowOffset: { width: 4, height: 0 },
     shadowOpacity: 0.12,
     shadowRadius: 12,
@@ -354,7 +354,7 @@ const styles = StyleSheet.create({
   currencyMeta: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#D1FAE5',
+    color: Colors.onPrimaryMuted,
   },
   closeBtn: {
     width: 40,
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   },
   ownerName: {
     fontSize: 12,
-    color: '#D1FAE5',
+    color: Colors.onPrimaryMuted,
   },
   scroll: {
     flex: 1,

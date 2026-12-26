@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/theme';
 
-const TAB_BAR_BASE_HEIGHT = 54;
+const TAB_BAR_BASE_HEIGHT = 58;
 const TAB_BAR_MIN_BOTTOM_PADDING = 8;
 
 export default function TabsLayout() {
@@ -35,7 +35,7 @@ export default function TabsLayout() {
           paddingTop: 6,
         },
         tabBarLabelStyle: {
-          fontSize: 10.5,
+          fontSize: 11.5,
           fontWeight: '600',
         },
         tabBarButton: ({
