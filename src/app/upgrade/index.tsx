@@ -106,7 +106,7 @@ export default function UpgradeScreen() {
       ? t('settings.licenseActive')
       : isLimitReached || license.status === 'free_basic'
         ? t('settings.licenseFreeBasic')
-        : t('settings.licenseTrial');
+        : t('settings.licenseTrial', { limit: trialDays });
 
   const statusDesc =
     license.status === 'active'
@@ -238,7 +238,7 @@ export default function UpgradeScreen() {
 
         <AppCard style={styles.tierCard}>
           <View style={styles.rowBetween}>
-            <Text style={styles.cardHeading}>{t('upgrade.freeTierTitle')}</Text>
+            <Text style={styles.cardHeading}>{t('upgrade.freeTierTitle', { limit: trialDays })}</Text>
             <Badge label={t('upgrade.freeTierPrice')} tone="neutral" />
           </View>
           {freeFeatures.map((feat) => (

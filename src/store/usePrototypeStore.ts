@@ -1578,7 +1578,9 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
       };
       const nextSharedTrialEndsAt =
         nextLicense.status !== 'active' && nextTrialEndsAt
-          ? pickEarliestTrialEndsAt([state.sharedTrialEndsAt, nextTrialEndsAt]) ?? nextTrialEndsAt
+          ? trialEndsAt
+            ? nextTrialEndsAt
+            : pickEarliestTrialEndsAt([state.sharedTrialEndsAt, nextTrialEndsAt]) ?? nextTrialEndsAt
           : state.sharedTrialEndsAt;
       if (nextSharedTrialEndsAt && nextSharedTrialEndsAt !== state.sharedTrialEndsAt) {
         void foundationPersistence.saveSharedTrialEndsAt(nextSharedTrialEndsAt).catch(reportSaveError);
@@ -1670,9 +1672,16 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
                 nextConfig.trialDays,
                 nextLastSeen
               );
+              const safeTrialDays = Math.max(0, nextConfig.trialDays);
+              const maxAllowedEndsAtMs = nextLastSeen + safeTrialDays * DAY_MS;
+              const preservedMs = Date.parse(preservedEndsAt);
+              const effectiveEndsAt =
+                Number.isFinite(preservedMs) && preservedMs > maxAllowedEndsAtMs
+                  ? new Date(maxAllowedEndsAtMs).toISOString()
+                  : preservedEndsAt;
               const candidate: LicenseInfo = {
                 ...state.license,
-                trialEndsAt: preservedEndsAt,
+                trialEndsAt: effectiveEndsAt,
                 feeAmount: nextConfig.subscriptionFee,
                 currency: nextConfig.currency,
               };
@@ -1684,14 +1693,30 @@ export const usePrototypeStore = create<PrototypeState>((set, get) => ({
 
       const nextSharedTrialEndsAt =
         nextLicense.status !== 'active' && nextLicense.trialEndsAt
-          ? resolveSharedTrialEndsAt(
-              [state.sharedTrialEndsAt, nextLicense.trialEndsAt],
-              nextConfig.trialDays,
-              nextLastSeen
-            )
+          ? (() => {
+              const resolved = resolveSharedTrialEndsAt(
+                [state.sharedTrialEndsAt, nextLicense.trialEndsAt],
+                nextConfig.trialDays,
+                nextLastSeen
+              );
+              const maxAllowedEndsAtMs = nextLastSeen + Math.max(0, nextConfig.trialDays) * DAY_MS;
+              const resolvedMs = Date.parse(resolved);
+              return Number.isFinite(resolvedMs) && resolvedMs > maxAllowedEndsAtMs
+                ? new Date(maxAllowedEndsAtMs).toISOString()
+                : resolved;
+            })()
           : state.sharedTrialEndsAt;
 
+      const licenseChanged =
+        nextLicense.trialEndsAt !== state.license.trialEndsAt ||
+        nextLicense.status !== state.license.status ||
+        nextLicense.feeAmount !== state.license.feeAmount ||
+        nextLicense.currency !== state.license.currency;
+
       void foundationPersistence.saveRemoteLicenseConfig(nextConfig).catch(reportSaveError);
+      if (licenseChanged) {
+        void foundationPersistence.saveLicense(state.shop.id, nextLicense).catch(reportSaveError);
+      }
       if (nextSharedTrialEndsAt && nextSharedTrialEndsAt !== state.sharedTrialEndsAt) {
         void foundationPersistence.saveSharedTrialEndsAt(nextSharedTrialEndsAt).catch(reportSaveError);
       }

@@ -822,18 +822,21 @@ export class InMemoryBackendStore implements BackendStore {
     shopId: string,
     updates: { status: LicenseStatus; trialDays?: number }
   ): Promise<LicenseRecord | null> {
-    if (!this.shops.has(shopId)) return null;
+    const shop = this.shops.get(shopId);
+    if (!shop) return null;
     const existing = this.licenses.get(shopId);
-    const now = new Date().toISOString();
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const nextTrialEndsAt =
+      updates.trialDays !== undefined
+        ? new Date(nowMs + updates.trialDays * 86400000).toISOString()
+        : existing?.trialEndsAt;
     const updated: LicenseRecord = {
       id: existing?.id ?? crypto.randomUUID(),
       shopId,
       status: updates.status,
       activatedAt: updates.status === 'active' ? existing?.activatedAt ?? now : existing?.activatedAt,
-      trialEndsAt:
-        updates.trialDays !== undefined
-          ? new Date(Date.now() + updates.trialDays * 86400000).toISOString()
-          : existing?.trialEndsAt,
+      trialEndsAt: nextTrialEndsAt,
       linkedAccountPhone: existing?.linkedAccountPhone,
       feeAmount: existing?.feeAmount ?? backendConfig.defaultLicenseFee,
       currency: existing?.currency ?? backendConfig.defaultCurrency,
@@ -841,6 +844,20 @@ export class InMemoryBackendStore implements BackendStore {
       createdAt: existing?.createdAt ?? now,
     };
     this.licenses.set(shopId, updated);
+    if (updates.trialDays !== undefined && nextTrialEndsAt) {
+      const existingTrial = this.accountTrials.get(shop.ownerId);
+      const nextTrialStatus: AccountTrialRecord['status'] =
+        Date.parse(nextTrialEndsAt) <= nowMs ? 'EXPIRED' : 'ACTIVE';
+      this.accountTrials.set(shop.ownerId, {
+        id: existingTrial?.id ?? crypto.randomUUID(),
+        userId: shop.ownerId,
+        startedAt: existingTrial?.startedAt ?? now,
+        trialEndsAt: nextTrialEndsAt,
+        status: nextTrialStatus,
+        createdAt: existingTrial?.createdAt ?? now,
+        updatedAt: now,
+      });
+    }
     return updated;
   }
 
@@ -1462,10 +1479,45 @@ export class InMemoryBackendStore implements BackendStore {
   }
 
   async updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord> {
+    const previousTrialDays = this.appSettings.trialDays;
     this.appSettings = {
       ...this.appSettings,
       ...updates,
     };
+    if (
+      updates.trialDays !== undefined &&
+      Number.isFinite(updates.trialDays) &&
+      updates.trialDays !== previousTrialDays
+    ) {
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const safeDays = Math.max(0, updates.trialDays);
+      for (const [userId, trial] of this.accountTrials.entries()) {
+        if (trial.status !== 'ACTIVE') continue;
+        const startedMs = Date.parse(trial.startedAt);
+        if (!Number.isFinite(startedMs)) continue;
+        const nextEndsMs = startedMs + safeDays * 86400000;
+        const nextEndsAt = new Date(nextEndsMs).toISOString();
+        const nextTrialStatus: AccountTrialRecord['status'] =
+          nextEndsMs <= nowMs ? 'EXPIRED' : 'ACTIVE';
+        this.accountTrials.set(userId, {
+          ...trial,
+          trialEndsAt: nextEndsAt,
+          status: nextTrialStatus,
+          updatedAt: nowIso,
+        });
+        for (const shop of this.shops.values()) {
+          if (shop.ownerId !== userId) continue;
+          const lic = this.licenses.get(shop.id);
+          if (!lic || lic.status !== 'trial') continue;
+          this.licenses.set(shop.id, {
+            ...lic,
+            trialEndsAt: nextEndsAt,
+            status: nextTrialStatus === 'EXPIRED' ? 'free_basic' : 'trial',
+          });
+        }
+      }
+    }
     return { ...this.appSettings };
   }
 

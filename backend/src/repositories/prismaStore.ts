@@ -1227,26 +1227,44 @@ export class PrismaBackendStore implements BackendStore {
     const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
     if (!shop) return null;
     const now = new Date();
-    const l = await this.prisma.license.upsert({
-      where: { shopId },
-      create: {
-        shopId,
-        status: updates.status,
-        activatedAt: updates.status === 'active' ? now : undefined,
-        trialEndsAt:
-          updates.trialDays !== undefined
-            ? new Date(Date.now() + updates.trialDays * 86400000)
-            : undefined,
-        deviceId: 'ADMIN-MANAGED',
-      },
-      update: {
-        status: updates.status,
-        activatedAt: updates.status === 'active' ? now : undefined,
-        trialEndsAt:
-          updates.trialDays !== undefined
-            ? new Date(Date.now() + updates.trialDays * 86400000)
-            : undefined,
-      },
+    const nextTrialEndsAt =
+      updates.trialDays !== undefined
+        ? new Date(now.getTime() + updates.trialDays * 86400000)
+        : undefined;
+    const l = await this.prisma.$transaction(async (tx) => {
+      const lic = await tx.license.upsert({
+        where: { shopId },
+        create: {
+          shopId,
+          ownerId: shop.ownerId,
+          status: updates.status,
+          activatedAt: updates.status === 'active' ? now : undefined,
+          trialEndsAt: nextTrialEndsAt,
+          deviceId: 'ADMIN-MANAGED',
+        },
+        update: {
+          status: updates.status,
+          activatedAt: updates.status === 'active' ? now : undefined,
+          trialEndsAt: nextTrialEndsAt,
+        },
+      });
+      if (nextTrialEndsAt) {
+        const nextTrialStatus = nextTrialEndsAt.getTime() <= now.getTime() ? 'EXPIRED' : 'ACTIVE';
+        await tx.accountTrial.upsert({
+          where: { userId: shop.ownerId },
+          create: {
+            userId: shop.ownerId,
+            startedAt: now,
+            trialEndsAt: nextTrialEndsAt,
+            status: nextTrialStatus,
+          },
+          update: {
+            trialEndsAt: nextTrialEndsAt,
+            status: nextTrialStatus,
+          },
+        });
+      }
+      return lic;
     });
     return {
       id: l.id,
@@ -2159,6 +2177,7 @@ export class PrismaBackendStore implements BackendStore {
   }
 
   async updateAppSettings(updates: Partial<AppSettingsRecord>): Promise<AppSettingsRecord> {
+    const current = await this.getAppSettings();
     const entries = Object.entries(updates).filter(([, v]) => v !== undefined);
     await Promise.all(
       entries.map(([key, value]) =>
@@ -2169,6 +2188,40 @@ export class PrismaBackendStore implements BackendStore {
         })
       )
     );
+    if (
+      updates.trialDays !== undefined &&
+      Number.isFinite(updates.trialDays) &&
+      updates.trialDays !== current.trialDays
+    ) {
+      const safeDays = Math.max(0, updates.trialDays);
+      const now = new Date();
+      const activeTrials = await this.prisma.accountTrial.findMany({
+        where: { status: 'ACTIVE' },
+        select: { userId: true, startedAt: true },
+      });
+      await Promise.all(
+        activeTrials.map(async (trial) => {
+          const nextTrialEndsAt = new Date(trial.startedAt.getTime() + safeDays * 86400000);
+          const nextTrialStatus = nextTrialEndsAt.getTime() <= now.getTime() ? 'EXPIRED' : 'ACTIVE';
+          await this.prisma.$transaction([
+            this.prisma.accountTrial.update({
+              where: { userId: trial.userId },
+              data: {
+                trialEndsAt: nextTrialEndsAt,
+                status: nextTrialStatus,
+              },
+            }),
+            this.prisma.license.updateMany({
+              where: { shop: { ownerId: trial.userId }, status: 'trial' },
+              data: {
+                trialEndsAt: nextTrialEndsAt,
+                status: nextTrialStatus === 'EXPIRED' ? 'free_basic' : 'trial',
+              },
+            }),
+          ]);
+        })
+      );
+    }
     return this.getAppSettings();
   }
 

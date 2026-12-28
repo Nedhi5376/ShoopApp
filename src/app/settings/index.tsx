@@ -178,7 +178,7 @@ export default function SettingsScreen({ isTab = false }: { isTab?: boolean }) {
                   ? t('settings.licenseActive')
                   : isLimitReached || license.status === 'free_basic'
                     ? t('settings.licenseFreeBasic')
-                    : t('settings.licenseTrial')
+                    : t('settings.licenseTrial', { limit: trialDays })
               }
               tone={
                 license.status === 'active'
