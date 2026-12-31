@@ -147,6 +147,31 @@ describe('Phase 5: Digital Shop Book SaaS API (Shop Owner + App Owner Admin)', (
     expect(pull.status).toBe(200);
     expect(pull.body.events).toHaveLength(1);
 
+    // Non-premium (trial) shopB cannot sync until it upgrades to active premium
+    const trialPush = await request(app)
+      .post(`/api/v1/shops/${shopBId}/sync/push`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({
+        deviceId: 'ANDROID-B',
+        mutations: [
+          {
+            entityType: 'product',
+            entityId: 'prod-200',
+            operationType: 'create',
+            idempotencyKey: 'idem-prod-200-v1',
+            payload: { name: 'Salt 1kg', buyingPrice: 30, sellingPrice: 45, currentStock: 10 },
+          },
+        ],
+      });
+    expect(trialPush.status).toBe(403);
+    expect(trialPush.body.error).toBe('PREMIUM_REQUIRED');
+
+    const trialPull = await request(app)
+      .get(`/api/v1/shops/${shopBId}/sync/pull?since=0`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(trialPull.status).toBe(403);
+    expect(trialPull.body.error).toBe('PREMIUM_REQUIRED');
+
     // 11. Refresh token rotation & logout revocation
     const refreshed = await request(app)
       .post('/api/v1/auth/refresh')
